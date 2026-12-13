@@ -48,6 +48,15 @@ public sealed record EvalRecording(
     IReadOnlyList<EvalWord> Words,
     IReadOnlyList<EvalSpurt> Others)
 {
+    /// <summary>
+    /// How this recording's words are cut into true turns. Left out (AMI), the default meeting rule applies; a
+    /// session recording sets <see cref="TurnRules.OneHuman"/>, because its only other speakers are agents.
+    /// </summary>
+    public TurnRules? Turns { get; init; }
+
+    /// <summary>For a session recording: what the live host counted and the settings it ran with.</summary>
+    public LiveSession? Live { get; init; }
+
     /// <summary>The folder the JSON was loaded from, so <see cref="Audio"/> can be resolved.</summary>
     [JsonIgnore]
     public string Directory { get; init; } = "";
@@ -55,6 +64,18 @@ public sealed record EvalRecording(
     [JsonIgnore]
     public string AudioPath => Path.IsPathRooted(Audio) ? Audio : Path.Combine(Directory, Audio);
 }
+
+/// <summary>
+/// The live host's own view of a recorded session, from its JSONL: the counts in the <c>end</c> event (null when
+/// the host died before writing one) and every endpointer setting in force, so a replay can be compared like for like.
+/// </summary>
+public sealed record LiveSession(
+    int? Commits,
+    int? BargeIns,
+    int? ProbableCutOffs,
+    int? ProbableTalkedOver,
+    IReadOnlyDictionary<string, double> Endpointer,
+    bool MuteMicWhilePlaying);
 
 public static class Corpus
 {

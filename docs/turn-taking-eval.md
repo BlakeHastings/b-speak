@@ -83,7 +83,8 @@ A recording is `<id>.wav` (16 kHz mono) next to `<id>.json`:
 from the text (a word ending in `.`, `?` or `!`), so a recording transcribed with punctuation needs nothing else.
 `others` are talk spurts by anyone else, used to know when the floor really passed. The AMI importer joins each other
 participant's words into spurts when they are less than 0.5 s apart. Any folder of these pairs can be scored with
-`--corpus DIR`.
+`--corpus DIR`. Two optional fields serve session recordings (below): `turns` overrides how the words are cut into true
+turns, and `live` carries what the live host counted and the endpointer settings it ran with.
 
 ### Plugging in a different strategy
 
@@ -513,3 +514,106 @@ now, so they can start thinking, but to let them speak only after 1.2 s of quiet
 after 2.5 s if it does not. Most replies come about a tenth of a second sooner than today; the slowest tenth come
 about a second later. These are meetings, not someone talking to agents, and three of them; the owner's own
 recordings, in the same format, should confirm the thresholds before they are trusted.
+
+## Session recordings: the owner talking to agents
+
+Meetings are people talking to people. A b-speak session recording (`audio.recordSessionsDir`,
+[session-recording.md](session-recording.md)) is one person talking to agents, and it can be scored with the same
+metrics and strategies:
+
+```sh
+# converts session-*.wav and the .jsonl next to it into ~/.bspeak/eval/sessions (never the AMI corpus folder)
+dotnet run --project tools/BSpeak.TurnEval -c Release -- import-session ~/.bspeak/recordings/session-20261213-160306.wav
+
+# scores every imported session; any run option works, e.g. today against the recommendation
+dotnet run --project tools/BSpeak.TurnEval -c Release -- run --corpus sessions --per-recording \
+  --config silence --config two-stage,FloorMinSilenceMs=1200,FloorThreshold=0.7,FloorCapMs=2500
+```
+
+`--corpus sessions` means `~/.bspeak/eval/sessions` (a bare name is looked up under the eval root first). The owner's
+recordings stay in that folder: nothing from them is committed, and the tests use synthetic sessions built in the test.
+
+### How a session becomes ground truth
+
+Nothing in a session is labelled by hand, so the importer derives each part:
+
+- **The wearer's words** come from the local Whisper model (`large-v3-turbo` if installed, else `small.en`;
+  `--whisper-model PATH` to choose). Only stretches Silero calls speech are transcribed: speech runs are grouped into
+  chunks of at most 28 s, joined across silences shorter than 2 s and padded by 0.25 s, and a run longer than 28 s is
+  cut at its least voiced window. Times are shifted back into the session clock. Sentence ends come from Whisper's
+  punctuation.
+- **Word times** come from whisper.cpp's DTW timestamps (alignment heads for the model), not its segment times. On the
+  stand-in below, segment times put words up to a second early and placed "say" on the wrong side of a 1.5 s pause; a
+  DTW anchor sits near the word's onset, typically 50 to 150 ms late. Each word spans from its anchor less 200 ms to the
+  next word's start, so every boundary falls in the silence before a word, then each word is trimmed to the windows
+  Silero calls voiced (the same correction as AMI's). `--timestamps segments` uses the segment times instead.
+- **Hallucinations**: a word over audio Silero calls silent everywhere, including windows the host zeroed while an
+  agent played, is dropped. The exception is a word that ends within 0.25 s before voice (a quick "I" whose anchor
+  landed early), which is moved onto the voice onset.
+- **The others are the agents**: each playback from `playback-started` to its `playback-finished` or
+  `playback-interrupted` (or the end of the audio if neither was written). With `muteMicWhilePlaying` on, those
+  windows are digital silence in the WAV; the importer reads the setting from the session header and reports it.
+
+### The turn rule for one human
+
+AMI's rule (the floor passes when someone else talks for at least 1 s inside the wearer's pause) assumes other people
+who choose when to take the floor. In a session the only others are agents, and an agent speaks only when the room let
+it. So a true turn of the wearer ends between word *i* and word *i+1* when either:
+
+1. an agent's speech **started** after word *i* started and no later than word *i+1* started, however short it was. An
+   agent starting is the floor passing. The wearer talking on over one agent's speech (a barge-in) stays one turn,
+   since no new speech started inside it; or
+2. the wearer was silent for **5 s or more** between the two words (`--max-pause` to change it). With no agent
+   answering, a silence that long is a new thought: it is beyond the AMI within-turn pause p99 (3.4 s) and twice the
+   recommended floor cap (2.5 s).
+
+Everything else (cut-off, talk-over, fragment, latencies) is defined exactly as above.
+
+### Live counts against the harness
+
+`run` prints, for each session, the live host's own counts from the JSONL `end` event beside the harness's. They
+measure different things:
+
+- The **live probable cut-off** is "your next onset came within 2 s of a commit, before any agent spoke". It needs
+  no words, so it counts a quick follow-up thought after a finished sentence the same as a resumed one, never counts
+  a resumption after 2 s, and only judges the first onset after each commit.
+- The **harness cut-off** is "a commit inside a true turn, before its last word starts". A pause of 2 to 5 s that the
+  wearer resumes from counts here and not live; a follow-up that the turn rule ends counts live and not here.
+- The column **live rule on the replay** applies the live definition to the replayed commits and Whisper's words, so
+  a gap between it and the live count is the replay or the transcript, and a gap between it and the harness count is
+  the definition. The table also lists any endpointer setting the session ran with that differs from the replay's
+  (use `--set` to match it).
+- **Live probable talked-over** (you barged in on an agent that started within 1.5 s of your commit) is not the
+  harness's **talk-over** (the floor opened inside a true turn), even when the counts agree.
+
+### Stand-in session (until the owner records one)
+
+No real session existed when this was written, so `synth-session --out DIR` builds one: the Kokoro fixture sentence "I
+was going to say that the meeting moved to Thursday." said three times by the wearer, the first time with a 1.5 s pause
+mid-sentence, with agent playback after each (silent in the headset) and one barge-in. It runs through the production
+`Endpointer` with Silero and is written by the production `TurnObserver` and `SessionRecorder`, so its JSONL is what a
+host writes. Whisper `small.en` with DTW recovers all 33 words. Agreement with the endpointer's own edges:
+
+| Whisper timing | Events | Matched | Raw median | Raw abs p90 | Trimmed median | Trimmed abs p90 |
+|---|---|---|---|---|---|---|
+| word start vs onset | 4 | 4 | +16 ms | 28 ms | 0 ms | 0 ms |
+| word end vs commit | 4 | 3 | +264 ms | 264 ms | +14 ms | 17 ms |
+
+"Onset" here is the endpointer's onset less `onsetMs`, "commit" its commit less `endOfTurnSilenceMs`. Raw word ends run
+to the next word by construction, so only the trimmed ends mean anything; trimmed edges are Silero's, as are the
+endpointer's, so their agreement is partly by construction. What the check does show is that the DTW anchors put the
+right words on each side of every pause, and the raw starts land within about 30 ms of where speech began.
+
+| Configuration | 2+ word turns cut off (ship) | Talk-overs: 2+ word turns | Unrepaired fragments | Ship latency median | Floor latency median |
+|---|---|---|---|---|---|
+| silence, today | 33.3% (1/3) | 33.3% (1) | 1 | 736 ms | 1440 ms |
+| two-stage, recommended | 33.3% (1/3) | 33.3% (1) | 1 | 736 ms | 1216 ms |
+
+| Live commits | Replayed commits | Live probable cut-offs | Live rule on the replay | Harness cut-offs | Live probable talked-over | Harness talk-overs |
+|---|---|---|---|---|---|---|
+| 4 | 4 | 1 | 1 | 1 | 1 | 1 |
+
+The 1.5 s pause is one cut-off by every definition, and the replay reproduces the live commits exactly. The talk-over
+counts agree only by coincidence: the live one is the barge-in on the second answer, the harness's is the floor opening
+inside the first turn's pause. Smart Turn hears the Kokoro voice as finished at the pause, so the recommendation does
+not hold the floor here; synthetic speech says nothing about its thresholds. The owner's sessions will.

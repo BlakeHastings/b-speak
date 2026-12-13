@@ -21,14 +21,31 @@ public sealed record TurnRules
     /// only needs to be covered entirely.
     /// </summary>
     public double MinFloorOverlapSeconds { get; init; } = 0.1;
+
+    /// <summary>
+    /// The one-human rule (session recordings, where the others are agents): instead of the overlap rule, the floor
+    /// passes between word i and word i+1 when another speaker's spurt starts after word i starts and no later than
+    /// word i+1 starts. An agent that began talking ended the wearer's turn, however long it spoke, and the wearer
+    /// talking on over one agent spurt (a barge-in) stays one turn.
+    /// </summary>
+    public bool FloorOnStart { get; init; }
+
+    /// <summary>When set, a silence between two of the wearer's words at least this long ends the turn on its own.</summary>
+    public double? MaxPauseSeconds { get; init; }
+
+    /// <summary>The rule for one human talking to agents (see <see cref="FloorOnStart"/>), with a 5 s silence limit.</summary>
+    public static TurnRules OneHuman(double maxPauseSeconds = 5.0) =>
+        new() { BackchannelMaxSeconds = 0, FloorOnStart = true, MaxPauseSeconds = maxPauseSeconds };
 }
 
 public static class Turns
 {
     /// <summary>
-    /// Cuts the wearer's words into true turns. The floor passes between word i and word i+1 when someone else's
-    /// non-backchannel spurt overlaps the silence between them (by at least <see cref="TurnRules.MinFloorOverlapSeconds"/>,
-    /// or all of it when it is shorter). Words that touch or overlap never split.
+    /// Cuts the wearer's words into true turns. By default the floor passes between word i and word i+1 when someone
+    /// else's non-backchannel spurt overlaps the silence between them (by at least <see cref="TurnRules.MinFloorOverlapSeconds"/>,
+    /// or all of it when it is shorter), and words that touch or overlap never split. With
+    /// <see cref="TurnRules.FloorOnStart"/> it passes when a spurt starts in (word i start, word i+1 start] instead,
+    /// and with <see cref="TurnRules.MaxPauseSeconds"/> a long enough silence also ends the turn.
     /// </summary>
     public static IReadOnlyList<TrueTurn> Build(IReadOnlyList<EvalWord> words, IReadOnlyList<EvalSpurt> others, TurnRules? rules = null)
     {
@@ -40,7 +57,11 @@ public static class Turns
         var first = 0;
         for (var i = 0; i < words.Count - 1; i++)
         {
-            if (!FloorPassed(words[i].End, words[i + 1].Start, floor, rules)) continue;
+            var passed = rules.FloorOnStart
+                ? floor.Any(o => o.Start > words[i].Start && o.Start <= words[i + 1].Start)
+                : FloorPassed(words[i].End, words[i + 1].Start, floor, rules);
+            if (!passed && rules.MaxPauseSeconds is { } max) passed = words[i + 1].Start - words[i].End >= max;
+            if (!passed) continue;
             turns.Add(Make(words, first, i));
             first = i + 1;
         }

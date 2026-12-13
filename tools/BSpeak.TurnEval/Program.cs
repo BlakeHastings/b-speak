@@ -10,9 +10,10 @@ CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 
 var command = args.Length > 0 ? args[0] : "help";
-var opts = Args.Parse(args.Skip(1));
+var positional = args.Length > 1 && !args[1].StartsWith("--") ? args[1] : null;
+var opts = Args.Parse(args.Skip(positional is null ? 1 : 2));
 var root = opts.One("root") ?? Corpus.DefaultRoot;
-var corpusDir = opts.One("corpus") ?? Path.Combine(root, "corpus");
+var corpusDir = Runner.ResolveCorpus(opts.One("corpus"), root);
 
 switch (command)
 {
@@ -23,6 +24,17 @@ switch (command)
         await new AmiImporter(Path.Combine(root, "ami"), corpusDir, http, Console.Error).ImportAsync(meetings);
         return 0;
     }
+    case "import-session":
+        return await Runner.ImportSessionAsync(positional, opts, root);
+    case "synth-session":
+    {
+        var speech = opts.One("speech") ?? Path.Combine("tests", "BSpeak.Infrastructure.Tests", "Fixtures", "kokoro-af_heart-meeting.wav");
+        var outDir = opts.One("out") ?? throw new ArgumentException("synth-session needs --out DIR.");
+        var model = await VadCache.EnsureModelAsync(opts.One("model") ?? VadCache.DefaultModelPath);
+        var (wav, events) = StandInSession.Build(speech, model, outDir);
+        Console.WriteLine($"Wrote {wav} and {events}.");
+        return 0;
+    }
     case "run":
         return await Runner.RunAsync(opts, corpusDir);
     default:
@@ -30,6 +42,13 @@ switch (command)
             bspeak-turneval: measure how often endpointing cuts people off and ships fragments.
 
               import-ami [--meetings ES2002b,IS1009b,TS3003b]   download AMI meetings into the corpus
+              import-session SESSION.wav [--out DIR]           convert a b-speak session recording (WAV plus its JSONL) into
+                                                               ROOT/sessions (owner data, kept apart from the AMI corpus);
+                                                               --whisper-model PATH (default large-v3-turbo if installed,
+                                                               else small.en), --max-pause SECONDS (default 5),
+                                                               --timestamps dtw|segments (default dtw)
+              synth-session --out DIR [--speech FIXTURE.wav]   build a stand-in session from a fixture voice, through the
+                                                               production endpointer and recorder, for testing the path
               run [options]                                    replay the corpus and score the commits
 
             run options:
@@ -51,7 +70,8 @@ switch (command)
               --smart-turn-model PATH        Smart Turn model (default ~/.bspeak/models/smart-turn-v3.2-cpu.onnx)
               --jobs N                       recordings processed in parallel (default 4)
 
-            common: --root DIR (default ~/.bspeak/eval), --corpus DIR (default ROOT/corpus)
+            common: --root DIR (default ~/.bspeak/eval), --corpus DIR (default ROOT/corpus; a bare name such as
+                    sessions means ROOT/sessions when that folder exists)
             """);
         return command == "help" ? 0 : 1;
 }
@@ -106,7 +126,7 @@ namespace BSpeak.TurnEval
                 var ids = only.Split(',', StringSplitOptions.TrimEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 recordings = recordings.Where(r => ids.Contains(r.Id)).ToList();
             }
-            if (recordings.Count == 0) { Console.Error.WriteLine($"No recordings in {corpusDir}. Run import-ami first."); return 1; }
+            if (recordings.Count == 0) { Console.Error.WriteLine($"No recordings in {corpusDir}. Run import-ami (or import-session) first."); return 1; }
 
             var jobs = int.Parse(opts.One("jobs") ?? "4", CultureInfo.InvariantCulture);
             var scores = new ConcurrentDictionary<(int Config, string Id), Score>();
@@ -138,12 +158,12 @@ namespace BSpeak.TurnEval
                 var masked = probabilities.Select((p, i) => mask[i] ? 0f : p).ToArray();
                 var words = trim ? Alignment.TrimToVoice(recording.Words, masked) : recording.Words;
                 scoredWords[recording.Id] = words;
-                var turns = Turns.Build(words, recording.Others, rules);
+                var turns = Turns.Build(words, recording.Others, recording.Turns ?? rules);
                 turnsById[recording.Id] = turns;
 
                 var onset = configs[0].Options.OnsetThreshold;
                 crosstalk[recording.Id] = (mask.Count(m => m), mask.Select((m, i) => m && probabilities[i] >= onset).Count(x => x));
-                pauses[recording.Id] = PauseStats.Compute(words, recording.Others, turns, masked, configs[0].Options.OffsetThreshold, rules);
+                pauses[recording.Id] = PauseStats.Compute(words, recording.Others, turns, masked, configs[0].Options.OffsetThreshold, recording.Turns ?? rules);
 
                 // Smart Turn hears exactly what the strategy is fed: masked windows are silence.
                 var scorers = new Dictionary<bool, SmartTurnCache>();
@@ -232,6 +252,24 @@ namespace BSpeak.TurnEval
                 PrintPauses(all);
             }
 
+            var sessions = recordings.Where(r => r.Live is not null).OrderBy(r => r.Id, StringComparer.Ordinal).ToList();
+            if (sessions.Count > 0)
+            {
+                Console.WriteLine();
+                Console.WriteLine($"Live against replayed, first configuration ({configs[0].Label}). The live heuristic: next onset within 2 s of a commit, before any agent speech.");
+                Console.WriteLine("| Recording | Live commits | Replayed commits | Live probable cut-offs | Live rule on the replay | Harness cut-offs | Live probable talked-over | Harness talk-overs | Settings that differ from the replay |");
+                Console.WriteLine("|---|---|---|---|---|---|---|---|---|");
+                foreach (var r in sessions)
+                {
+                    var live = r.Live!;
+                    var s = scores[(0, r.Id)];
+                    var liveRule = SessionImporter.LiveRuleCutOffs(replays[(0, r.Id)].Commits, scoredWords[r.Id], r.Others);
+                    Console.WriteLine($"| {r.Id} | {Show(live.Commits)} | {s.Commits} | {Show(live.ProbableCutOffs)} | {liveRule} | {s.CutOffs} | " +
+                                      $"{Show(live.ProbableTalkedOver)} | {s.TalkOvers} | {Differences(live, configs[0].Options)} |");
+                }
+                static string Show(int? v) => v?.ToString(CultureInfo.InvariantCulture) ?? "n/a";
+            }
+
             if (int.TryParse(opts.One("spotcheck"), out var n) && n > 0)
             {
                 if (opts.Has("diff") && configs.Count >= 2)
@@ -247,6 +285,75 @@ namespace BSpeak.TurnEval
         }
 
         private static string Meeting(string id) => id.Contains('.') ? id[..id.LastIndexOf('.')] : id;
+
+        /// <summary>
+        /// --corpus as given, except that a bare name (no folder separators) means ROOT/name when that folder exists, so
+        /// <c>--corpus sessions</c> scores the imported session recordings.
+        /// </summary>
+        public static string ResolveCorpus(string? corpus, string root)
+        {
+            if (corpus is null) return Path.Combine(root, "corpus");
+            if (!Path.IsPathRooted(corpus) && corpus.IndexOfAny(['/', '\\']) < 0 && Directory.Exists(Path.Combine(root, corpus)))
+                return Path.Combine(root, corpus);
+            return corpus;
+        }
+
+        /// <summary>Endpointer settings the live session ran with that differ from the replay's, e.g. "EndOfTurnSilenceMs 1000 (replay 750)".</summary>
+        private static string Differences(LiveSession live, AudioOptions replay)
+        {
+            var diffs = new List<string>();
+            foreach (var (name, value) in live.Endpointer.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+            {
+                if (name.Equals("deviceSampleRate", StringComparison.OrdinalIgnoreCase)) continue; // the WAV is already 16 kHz
+                var p = typeof(AudioOptions).GetProperty(name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
+                if (p?.GetValue(replay) is not { } v) continue;
+                var ours = Convert.ToDouble(v, CultureInfo.InvariantCulture);
+                if (Math.Abs(ours - value) > 1e-6) diffs.Add($"{p.Name} {value:G} (replay {ours:G})");
+            }
+            if (live.MuteMicWhilePlaying) diffs.Add("muteMicWhilePlaying on: agent playback is zeroed in the WAV");
+            return diffs.Count == 0 ? "none" : string.Join("; ", diffs);
+        }
+
+        /// <summary>import-session: converts one session recording into the neutral format under ROOT/sessions.</summary>
+        public static async Task<int> ImportSessionAsync(string? wavPath, Args opts, string root)
+        {
+            wavPath ??= opts.One("session");
+            if (wavPath is null || !File.Exists(wavPath)) { Console.Error.WriteLine("import-session needs the path of a session-*.wav (its .jsonl beside it)."); return 1; }
+            var eventsPath = SessionImporter.EventsPathFor(wavPath);
+            if (!File.Exists(eventsPath)) { Console.Error.WriteLine($"{eventsPath} is missing: the JSONL must sit next to the WAV."); return 1; }
+            var outDir = opts.One("out") ?? Path.Combine(root, "sessions");
+            var whisperModel = opts.One("whisper-model") ?? WhisperWordTranscriber.DefaultModelPath;
+            var maxPause = double.Parse(opts.One("max-pause") ?? "5", CultureInfo.InvariantCulture);
+
+            var (samples, rate) = SessionWav.Read(wavPath);
+            if (rate != Replay.SampleRate) samples = Resampling.Resample(samples, rate, Replay.SampleRate);
+            var events = SessionEvent.Parse(await File.ReadAllTextAsync(eventsPath));
+            var vadModel = await VadCache.EnsureModelAsync(opts.One("model") ?? VadCache.DefaultModelPath);
+            var windows = Replay.Windows(samples);
+            float[] probabilities;
+            using (var vad = new SileroVad(vadModel))
+            {
+                vad.Reset();
+                probabilities = [.. windows.Select(vad.Probability)];
+            }
+
+            var id = SessionImporter.IdFor(wavPath);
+            var clock = Stopwatch.StartNew();
+            var dtw = (opts.One("timestamps") ?? "dtw").ToLowerInvariant() switch
+            {
+                "dtw" => true,
+                "segments" => false,
+                var other => throw new ArgumentException($"--timestamps must be dtw or segments, not '{other}'."),
+            };
+            await using var whisper = new WhisperWordTranscriber(whisperModel, dtw);
+            var import = await SessionImporter.ImportAsync(id, id + ".wav", samples, events, probabilities, whisper, TurnRules.OneHuman(maxPause));
+            SessionImporter.Save(import, samples, outDir);
+            Console.WriteLine($"Whisper model {Path.GetFileName(whisperModel)} ({WhisperSpeechToText.Runtime}), word times from {(whisper.UsesDtw ? "DTW anchors" : "segment times")}, {clock.Elapsed.TotalSeconds:F1} s.");
+            Console.WriteLine(SessionImporter.Describe(import));
+            Console.WriteLine();
+            Console.WriteLine($"Wrote {Path.Combine(outDir, id)}.json and .wav. Score with: run --corpus {(outDir == Path.Combine(root, "sessions") ? "sessions" : outDir)} --per-recording");
+            return 0;
+        }
 
         private const string FloorHeader =
             "| Configuration | 2+ word turns cut off (ship) | Talk-overs: 2+ word turns | Talk-overs / min | Fragments | Unrepaired fragments | Ship latency median | Ship latency p90 | Floor latency median | Floor latency p90 | Floor held | Smart Turn calls / min |\n" +

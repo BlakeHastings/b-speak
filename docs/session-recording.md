@@ -77,4 +77,4 @@ Example, from the fixture test (a sentence with a 1.6 s pause inserted mid-way):
 
 ## Relation to the turn-taking eval corpus
 
-The offline turn-taking harness (`docs/turn-taking-eval.md`, `tools/BSpeak.TurnEval`) had not merged when this was written, so its corpus format could not be matched. Follow-up: once it lands, add a converter (or teach the harness to read this format directly). Everything it should need is here: the endpointer's exact input, the settings that produced the recorded turns, the turn boundaries in samples, and the transcripts.
+The turn-taking harness (`docs/turn-taking-eval.md`, `tools/BSpeak.TurnEval`) converts a recording with `import-session path/to/session-*.wav` (the JSONL must sit beside the WAV) into `~/.bspeak/eval/sessions`, kept apart from the AMI corpus, and scores it with `run --corpus sessions`. The wearer's words come from local Whisper, the others are the agents' playback spans, and the live counts in the `end` event are printed beside the harness's. See "Session recordings" in that document for the turn rule and how the two cut-off counts differ.
