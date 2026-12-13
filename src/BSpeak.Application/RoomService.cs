@@ -346,11 +346,26 @@ public sealed class RoomService
 
     // ================= audio pipeline (capture side)
 
-    public void SpeechOnset() => Run(() => _room.BeginUserTurn(_clock.Now));
+    /// <param name="seq">The capture side's number for this onset, carried again by its transcript. Null when typed.</param>
+    public void SpeechOnset(int? seq = null) => Run(() => _room.BeginUserTurn(_clock.Now, seq));
 
     /// <summary>A finished transcript (empty when the turn was abandoned or held no words).</summary>
-    /// <param name="tentative">You stopped but may not be done: the room waits the longer tentative gap before giving an agent the floor.</param>
-    public void Utterance(string transcript, bool tentative = false) => Run(() => _room.RecordUtterance(transcript, _clock.Now, tentative));
+    /// <param name="seq">
+    /// The number its onset carried. With one (the mic), the floor waits for <see cref="ReleaseUserFloor"/>; without one
+    /// (typed), it opens the room's user gap later.
+    /// </param>
+    public void Utterance(string transcript, int? seq = null) => Run(() => _room.RecordUtterance(transcript, _clock.Now, seq));
+
+    /// <summary>
+    /// The capture side decided an agent may have the floor after every mic utterance up to <paramref name="through"/>
+    /// (Smart Turn heard you finish, or the silence reached the cap or the fixed gap). Grants it at once if a speech is
+    /// waiting and you are not speaking.
+    /// </summary>
+    public void ReleaseUserFloor(int through) => Run(() =>
+    {
+        _room.ReleaseUserFloor(through, _clock.Now);
+        _room.TryGrantFloor(_clock.Now);
+    });
 
     // ================= audio pipeline (render side)
 

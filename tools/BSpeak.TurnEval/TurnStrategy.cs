@@ -62,6 +62,14 @@ public sealed class TurnOptions
     public int FloorMinSilenceMs { get; set; }
 
     /// <summary>
+    /// False: <see cref="FloorCapMs"/> is silence since the last voiced window, so a brief sound above the onset
+    /// threshold starts it over. True: the cap runs on the clock from where the silence stood at the ship (the last
+    /// voiced window before the commit), so noise after the ship cannot extend it; only a new ship (you carried on)
+    /// does. Without noise the two open the floor at the same moment.
+    /// </summary>
+    public bool FloorCapFromShip { get; set; }
+
+    /// <summary>
     /// 0 cuts an utterance at <see cref="AudioOptions.MaxUtteranceSeconds"/> as today. Above 0, an utterance past the cap
     /// is cut at the first pause this long instead (or at twice the cap, whichever comes first).
     /// </summary>
@@ -143,6 +151,7 @@ public sealed class TurnStrategy : IFloorStrategy, ICountsModelCalls
     private readonly int _onsetFrames, _minSpeechFrames, _endFrames, _preRollFrames, _maxFrames;
     private readonly int _firstCheckFrames, _recheckFrames, _shipCapFrames, _floorCapFrames, _capPauseFrames, _floorMinFrames;
     private readonly GapFloor? _gapFloor;
+    private readonly bool _capFromShip;
 
     private State _state = State.Idle;
     private int _index = -1;
@@ -157,6 +166,7 @@ public sealed class TurnStrategy : IFloorStrategy, ICountsModelCalls
     private bool _pending;
     private bool _userSpeaking;
     private int _quietFrames;
+    private int _capFrom;
 
     private (int Start, int End) _lastAsked = (-1, -1);
     private float _lastAnswer;
@@ -183,6 +193,7 @@ public sealed class TurnStrategy : IFloorStrategy, ICountsModelCalls
         _floorCapFrames = GapFloor.Frames(t.FloorCapMs);
         _capPauseFrames = t.CapPauseMs > 0 ? GapFloor.Frames(t.CapPauseMs) : 0;
         _floorMinFrames = t.FloorMinSilenceMs > 0 ? GapFloor.Frames(t.FloorMinSilenceMs) : 0;
+        _capFromShip = t.FloorCapFromShip;
         if (floor == FloorRule.Gap) _gapFloor = new GapFloor(t.FloorGapMs);
     }
 
@@ -273,7 +284,9 @@ public sealed class TurnStrategy : IFloorStrategy, ICountsModelCalls
     /// <summary>
     /// The floor opens only after something shipped, while you are not speaking (no announced onset), when Smart Turn
     /// says done at a check point (or at the ship itself), or once the silence reaches the floor cap. The silence count
-    /// is the endpointer's: windows below the onset threshold since the last speech, carried on after the ship.
+    /// is the endpointer's: windows below the onset threshold since the last speech, carried on after the ship. With
+    /// <see cref="TurnOptions.FloorCapFromShip"/> the cap instead counts on the clock from where that silence stood at
+    /// the ship.
     /// </summary>
     private bool SmartFloor(EndpointResult result, float probability)
     {
@@ -282,14 +295,15 @@ public sealed class TurnStrategy : IFloorStrategy, ICountsModelCalls
         switch (result.Kind)
         {
             case EndpointKind.Onset: _userSpeaking = true; break;
-            case EndpointKind.Committed: _userSpeaking = false; _pending = true; shippedNow = true; break;
+            case EndpointKind.Committed: _userSpeaking = false; _pending = true; shippedNow = true; _capFrom = _index - _quietFrames; break;
             case EndpointKind.Abandoned: _userSpeaking = false; break;
         }
         if (!_pending || _userSpeaking) return false;
+        var capped = _capFromShip ? _index - _capFrom >= _floorCapFrames : _quietFrames >= _floorCapFrames;
         var check = _floorMinFrames == 0
             ? shippedNow ? _quietFrames >= _firstCheckFrames : IsCheckPoint(_quietFrames)
             : _quietFrames >= _floorMinFrames && (shippedNow || (_quietFrames - _floorMinFrames) % _recheckFrames == 0);
-        if (_quietFrames >= _floorCapFrames || (check && Ask() >= _floorThreshold))
+        if (capped || (check && Ask() >= _floorThreshold))
         {
             _pending = false;
             return true;

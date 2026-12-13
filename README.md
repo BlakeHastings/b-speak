@@ -47,13 +47,20 @@ Without a mic, or to test: `bspeak utterance post "Atlas, what's the status?"` t
 | `tts.providers` | `["phonon-server", "phonon", "kokoro"]` | Tried in order: the first that runs on this machine speaks, and the next takes over if it fails. `phonon-server` runs Gradium's streaming server in Docker for you (container `bspeak-phonon`, left running between hosts; `docker rm -f bspeak-phonon` removes it); `phonon` is their CLI; Kokoro runs anywhere. `openai` with `tts.openAi.endpoint` adds any `/v1/audio/speech` server (Gradium's streaming `ptts-openai-server`, a LiteLLM gateway) |
 | `tts.phonon.voices`, `tts.kokoro.voices` | six built-in voices each | Phonon names come from Gradium's catalog; voices map across providers by position |
 | `audio.inputDevice`, `audio.outputDevice` | `default` | A name fragment or index from `bspeak device list` |
-| `audio.endOfTurnSilenceMs` | `750` | How long a pause ends your turn |
+| `audio.endOfTurnSilenceMs` | `750` | How long a pause ends your turn and sends your words to the agents (they start thinking; they may not speak yet) |
+| `turn.smartTurn` | `true` | Decide when an agent may start talking (the floor) with Pipecat's Smart Turn model (8.7 MB, downloaded on first use), which hears whether you sound finished. `false`, or a missing or failing model, opens the floor `turn.floorFallbackGapMs` after you stop. `bspeak host get` shows which rule is in force under `audio.floor` |
+| `turn.floorMinSilenceMs` | `1200` | The floor never opens before this much silence. Lower answers sooner and talks over more thinking pauses |
+| `turn.floorThreshold` | `0.7` | How sure Smart Turn must be that you finished. Higher holds the floor more often (fewer talk-overs, more waits up to the cap). Measured under ONNX Runtime 1.22.0 |
+| `turn.floorRecheckMs` | `300` | While Smart Turn hears "not done", ask again this often. Lower notices you finished sooner, at more CPU |
+| `turn.floorCapMs` | `2500` | The floor opens at this much silence whatever Smart Turn says, counted from your last speech before the turn was sent, so noise cannot stretch it. Lower bounds the slowest replies, and talks over more long pauses |
+| `turn.floorFallbackGapMs` | `1000` | Without Smart Turn: the floor opens this long after you stop. Lower answers sooner and talks over more |
+| `room.userGapMs` | `700` | The pause after one agent finishes before the next may start, and after a typed `bspeak utterance post` |
 | `audio.keepAliveDb` | `-80` | A faint noise floor between speeches so wireless headsets do not power down and clip the next sentence; `null` turns it off |
 | `audio.recordSessionsDir` | `null` (off) | Opt-in: records your voice. Each host run writes a WAV of the mic exactly as the turn detector heard it, and a JSONL of turn events, into this folder (relative paths are under `~/.bspeak`). Nothing is written anywhere else and nothing is uploaded. For tuning turn-taking; see [docs/session-recording.md](docs/session-recording.md) |
 | `audio.enabled` | `true` | `false` runs without devices |
 | `room.shutdownWhenEmptySeconds` | `10` | Once the last agent has left and nothing is left to play, the host stops after this many seconds unless someone joins. A host nobody has joined yet keeps running. `null` or `0` keeps it running until `bspeak host delete` |
 
-The host log is `~/.bspeak/host.log`; `bspeak host get` shows audio state, devices, who is in the room, and `turnTaking`: how many turns ended, how many times you talked over an agent, and two counts of probable cut-offs (you started again within 2 s of a turn ending, before any agent spoke; or an agent started within 1.5 s and you talked over it). They are heuristics, so they say "probable".
+The host log is `~/.bspeak/host.log`; `bspeak host get` shows audio state, devices, who is in the room, and `turnTaking`: how many turns ended, how many times you talked over an agent, two counts of probable cut-offs (you started again within 2 s of a turn ending, before any agent spoke; or an agent started within 1.5 s and you talked over it), and `floorReleases`: how many times the floor opened because Smart Turn heard you finish, because the cap was reached, or by the fixed gap. The cut-off counts are heuristics, so they say "probable".
 
 ## Layout
 

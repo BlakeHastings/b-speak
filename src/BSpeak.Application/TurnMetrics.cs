@@ -27,7 +27,29 @@ public sealed record TurnVerdict(TurnVerdictKind Kind, double SecondsAfterCommit
 /// committed): the agent probably started over the rest of your thought.
 /// </param>
 public sealed record TurnStats(int Commits, int BargeIns, int ProbableCutOffs, int ProbableTalkedOver,
-    double CutOffWindowSeconds, double TalkedOverWindowSeconds);
+    double CutOffWindowSeconds, double TalkedOverWindowSeconds)
+{
+    /// <summary>Times the capture side let an agent have the floor after you stopped, by why.</summary>
+    public FloorReleaseCounts FloorReleases { get; init; } = new(0, 0, 0);
+}
+
+/// <summary>Why the capture side let an agent have the floor after a turn of yours.</summary>
+public enum FloorReleaseReason
+{
+    /// <summary>Smart Turn heard you finish, after the minimum silence.</summary>
+    SmartTurn,
+
+    /// <summary>Smart Turn kept hearing "not done", and the silence reached the cap.</summary>
+    Cap,
+
+    /// <summary>No Smart Turn (off, missing or failing): a fixed gap after you stopped.</summary>
+    Fallback,
+}
+
+/// <param name="SmartTurn">Released because Smart Turn heard you finish.</param>
+/// <param name="Cap">Released at the cap while Smart Turn still heard "not done".</param>
+/// <param name="Fallback">Released by the fixed gap, without Smart Turn.</param>
+public sealed record FloorReleaseCounts(int SmartTurn, int Cap, int Fallback);
 
 /// <summary>
 /// Live heuristics for "how often does it cut me off", fed from the capture side in one time base (seconds of
@@ -45,10 +67,21 @@ public sealed class TurnMetrics(double cutOffWindowSeconds = TurnMetrics.Default
     private bool _agentPlaying;
     private TurnVerdict? _pending;
     private int _commits, _bargeIns, _cutOffs, _talkedOver;
+    private readonly int[] _releases = new int[3];
 
     public TurnStats Snapshot()
     {
-        lock (_gate) return new TurnStats(_commits, _bargeIns, _cutOffs, _talkedOver, cutOffWindowSeconds, talkedOverWindowSeconds);
+        lock (_gate)
+            return new TurnStats(_commits, _bargeIns, _cutOffs, _talkedOver, cutOffWindowSeconds, talkedOverWindowSeconds)
+            {
+                FloorReleases = new FloorReleaseCounts(_releases[0], _releases[1], _releases[2]),
+            };
+    }
+
+    /// <summary>The capture side let an agent have the floor after your turn.</summary>
+    public void FloorReleased(FloorReleaseReason reason)
+    {
+        lock (_gate) _releases[(int)reason]++;
     }
 
     /// <summary>The endpointer heard you start speaking.</summary>

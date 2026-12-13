@@ -42,7 +42,14 @@ public sealed class Endpointer
         _maxFrames = Frames(o.MaxUtteranceSeconds * 1000);
     }
 
-    private static int Frames(int ms) => Math.Max(1, (int)Math.Round(ms / WindowMs));
+    /// <summary>Windows in this many milliseconds, as every turn rule rounds them (at least one).</summary>
+    public static int Frames(int ms) => Math.Max(1, (int)Math.Round(ms / WindowMs));
+
+    /// <summary>After the last <see cref="Process"/>: inside speech (not trailing in a pause, not idle).</summary>
+    public bool Speaking => _state == State.Speaking;
+
+    /// <summary>After the last <see cref="Process"/>: windows in the current segment, pre-roll included; 0 when idle.</summary>
+    public int SegmentWindows => _state == State.Idle ? 0 : _segment.Count;
 
     public EndpointResult Process(float[] window, float probability)
     {

@@ -123,12 +123,35 @@ public sealed class PhononServerOptions
     public int StartTimeoutSeconds { get; set; } = 240;
 }
 
-/// <summary>End of turn settings (the <c>turn</c> section of config.json).</summary>
+/// <summary>
+/// End of turn settings (the <c>turn</c> section of config.json): when an agent may start talking after you stop (the
+/// floor). Shipping your words to the agents is unchanged (<c>audio.endOfTurnSilenceMs</c>). Measured on the AMI
+/// meeting corpus with the int8 model under Microsoft.ML.OnnxRuntime 1.22.0 (docs/turn-taking-eval.md); its scores
+/// move with the ONNX Runtime version, so re-check the threshold after an upgrade.
+/// </summary>
 public sealed class TurnOptions
 {
     /// <summary>
-    /// Fetch and list Pipecat's Smart Turn model, which hears from intonation whether the user has finished.
-    /// Off by default: nothing uses it yet, so it is not downloaded unless asked for.
+    /// Use Pipecat's Smart Turn model, which hears from intonation whether you have finished, to decide when the floor
+    /// opens. Downloaded on first use (8.7 MB). False, or a model that is missing or fails, uses <see cref="FloorFallbackGapMs"/>.
     /// </summary>
-    public bool SmartTurn { get; set; }
+    public bool SmartTurn { get; set; } = true;
+
+    /// <summary>The floor never opens before this much silence; Smart Turn is first asked here.</summary>
+    public int FloorMinSilenceMs { get; set; } = 1200;
+
+    /// <summary>Smart Turn's probability of "finished" that opens the floor. Higher holds it more often.</summary>
+    public float FloorThreshold { get; set; } = 0.7f;
+
+    /// <summary>While Smart Turn hears "not done" and you stay quiet, ask again this often.</summary>
+    public int FloorRecheckMs { get; set; } = 300;
+
+    /// <summary>
+    /// The floor opens at this much silence whatever Smart Turn says, counted on the clock from your last speech before
+    /// the turn shipped, so noise after the ship cannot stretch it.
+    /// </summary>
+    public int FloorCapMs { get; set; } = 2500;
+
+    /// <summary>Without Smart Turn: the floor opens this long after you stop.</summary>
+    public int FloorFallbackGapMs { get; set; } = 1000;
 }

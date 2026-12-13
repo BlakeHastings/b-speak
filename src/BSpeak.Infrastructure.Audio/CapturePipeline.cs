@@ -8,8 +8,11 @@ namespace BSpeak.Infrastructure.Audio;
 /// The capture side: mic frames at the device rate, resampled to 16 kHz, cut into 32 ms windows, scored
 /// by voice detection and segmented by the endpointer. Onset tells the room you started speaking; a
 /// committed turn goes to speech to text on its own worker so capture never stalls; an abandoned turn
-/// closes the turn with an empty transcript. An optional <see cref="ICaptureObserver"/> sees every window
-/// and result (session recording, turn metrics) without taking part.
+/// closes the turn with an empty transcript. Each onset gets a sequence number that its transcript (or its
+/// abandonment) carries, so the room matches them exactly. After every window the <see cref="UserFloor"/>
+/// decides whether an agent may now have the floor, and the room hears it through
+/// <see cref="RoomService.ReleaseUserFloor"/>. An optional <see cref="ICaptureObserver"/> sees every window,
+/// result and release (session recording, turn metrics) without taking part.
 /// </summary>
 public sealed class CapturePipeline(
     ICaptureSource capture,
@@ -19,9 +22,16 @@ public sealed class CapturePipeline(
     RoomService room,
     AudioOptions options,
     ILogger logger,
-    ICaptureObserver? observer = null)
+    ICaptureObserver? observer = null,
+    UserFloor? floor = null)
 {
-    private readonly Channel<float[]> _utterances = Channel.CreateUnbounded<float[]>(new UnboundedChannelOptions { SingleReader = true });
+    private readonly Channel<(float[] Audio, int Seq)> _utterances = Channel.CreateUnbounded<(float[], int)>(new UnboundedChannelOptions { SingleReader = true });
+    private readonly UserFloor _floor = floor ?? new UserFloor(new FloorOptions(), options.OnsetThreshold, judge: null, "no end of turn model given", logger);
+    private int _seq;
+    private int _lastShipped;
+
+    /// <summary>The floor rule in use.</summary>
+    public UserFloor Floor => _floor;
 
     public Task RunAsync(CancellationToken ct) => Task.WhenAll(
         Task.Run(() => CaptureLoopAsync(ct), ct),
@@ -48,9 +58,16 @@ public sealed class CapturePipeline(
                     pending.RemoveRange(0, Endpointer.WindowSamples);
                     // Suppress by zeroing, never by dropping: the endpointer counts silence to end a turn.
                     if (options.MuteMicWhilePlaying && render.IsActive) Array.Clear(window);
-                    var result = endpointer.Process(window, vad.Probability(window));
+                    var probability = vad.Probability(window);
+                    var result = endpointer.Process(window, probability);
                     observer?.Window(window, result);
                     Handle(result);
+                    if (_floor.Observe(window, probability, result, endpointer.Speaking, endpointer.SegmentWindows) is { } release)
+                    {
+                        logger.LogDebug("[capture] floor released ({Reason})", release.Reason);
+                        room.ReleaseUserFloor(_lastShipped);
+                        observer?.FloorReleased(release);
+                    }
                 }
             }
         }
@@ -65,14 +82,15 @@ public sealed class CapturePipeline(
         {
             case EndpointKind.Onset:
                 logger.LogDebug("[capture] speech onset");
-                room.SpeechOnset();
+                room.SpeechOnset(++_seq);
                 break;
             case EndpointKind.Committed:
                 logger.LogDebug("[capture] utterance {Seconds:F1}s", result.Audio!.Length / 16_000.0);
-                _utterances.Writer.TryWrite(result.Audio);
+                _lastShipped = _seq;
+                _utterances.Writer.TryWrite((result.Audio, _seq));
                 break;
             case EndpointKind.Abandoned:
-                room.Utterance("");
+                room.Utterance("", _seq);
                 break;
         }
     }
@@ -81,7 +99,7 @@ public sealed class CapturePipeline(
     {
         try
         {
-            await foreach (var audio in _utterances.Reader.ReadAllAsync(ct))
+            await foreach (var (audio, seq) in _utterances.Reader.ReadAllAsync(ct))
             {
                 var text = "";
                 var started = DateTime.UtcNow;
@@ -89,7 +107,7 @@ public sealed class CapturePipeline(
                 catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "[stt] transcription failed"); }
                 logger.LogInformation("[stt] \"{Text}\" ({Ms} ms)", text, (int)(DateTime.UtcNow - started).TotalMilliseconds);
                 observer?.Transcribed(text);
-                room.Utterance(text);
+                room.Utterance(text, seq);
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }

@@ -17,10 +17,11 @@ public sealed record RoomSettings(TimeSpan UserGap, TimeSpan IdleTimeout, IReadO
     public TimeSpan ContinuationWindow { get; init; } = TimeSpan.FromSeconds(3);
 
     /// <summary>
-    /// The gap used instead of <see cref="UserGap"/> after an utterance the capture side marked tentative
-    /// (you stopped, but may not be done), before the floor goes to an agent.
+    /// After an utterance from the mic, the capture side decides when the floor opens (<see cref="Room.ReleaseUserFloor"/>),
+    /// since it is the side that hears the silence. If that release has not come this long after the transcript
+    /// arrived, the floor opens anyway, so a capture side that never answers cannot hold it forever.
     /// </summary>
-    public TimeSpan TentativeGap { get; init; } = TimeSpan.FromSeconds(2);
+    public TimeSpan FloorHoldCeiling { get; init; } = TimeSpan.FromSeconds(3);
 
     public static RoomSettings Default { get; } = new(
         TimeSpan.FromMilliseconds(700),
@@ -73,13 +74,23 @@ public sealed class Room(RoomSettings? settings = null) : AggregateRoot, IRoomVi
     /// <summary>The utterance the next one may continue, or null when nothing can be continued.</summary>
     private ChainHead? _chain;
 
-    /// <summary>The floor is not granted before this: the gap after your last utterance (longer when it was tentative).</summary>
+    /// <summary>
+    /// The floor is not granted before this: the user gap after a typed utterance or noise, or, after an utterance from
+    /// the mic, the ceiling on waiting for the capture side to release it.
+    /// </summary>
     private DateTimeOffset? _holdUntil;
+
+    /// <summary>The capture side released the floor for every mic utterance up to this sequence number.</summary>
+    private int _releasedThrough;
+
+    /// <summary>The newest mic utterance recorded before its release came, or null when none is waiting.</summary>
+    private int? _awaitingRelease;
 
     /// <summary>Onsets older than this are dropped, so a transcript that never arrives cannot hold the floor forever.</summary>
     private static readonly TimeSpan StaleOnset = TimeSpan.FromMinutes(2);
 
-    private sealed record Onset(DateTimeOffset At, int Epoch);
+    /// <param name="Seq">The capture side's number for this onset, which its transcript carries; null when typed.</param>
+    private sealed record Onset(DateTimeOffset At, int Epoch, int? Seq);
 
     /// <param name="Text">The whole thought so far (every part merged, wake word removed).</param>
     /// <param name="FocusBefore">Focus as it was before the first part, so the merged thought is addressed as if said at once.</param>
@@ -223,9 +234,10 @@ public sealed class Room(RoomSettings? settings = null) : AggregateRoot, IRoomVi
     /// remembers what was true when it happened, so whether it continues the previous utterance is decided here,
     /// not seconds later when its transcript arrives. You count as speaking until every onset is closed.
     /// </summary>
-    public void BeginUserTurn(DateTimeOffset now)
+    /// <param name="seq">The capture side's number for this onset; its transcript carries the same one. Null when typed.</param>
+    public void BeginUserTurn(DateTimeOffset now, int? seq = null)
     {
-        _onsets.Add(new Onset(now, _agentSpeechEpoch));
+        _onsets.Add(new Onset(now, _agentSpeechEpoch, seq));
         if (UserSpeaking) return;
         UserSpeaking = true;
         Raise(new UserStartedSpeaking());
@@ -238,9 +250,11 @@ public sealed class Room(RoomSettings? settings = null) : AggregateRoot, IRoomVi
     /// A finished utterance from speech to text. It becomes exactly one of: a control action,
     /// <see cref="UserSpoke"/> addressed by the resolver, or <see cref="UtteranceDiscarded"/>.
     /// </summary>
-    /// <param name="tentative">
-    /// The capture side thinks you stopped but may not be done: the floor waits <see cref="RoomSettings.TentativeGap"/>
-    /// instead of <see cref="RoomSettings.UserGap"/> before going to an agent.
+    /// <param name="seq">
+    /// The capture side's number for the onset this transcript closes, or null when typed. A typed utterance holds the
+    /// floor for <see cref="RoomSettings.UserGap"/>. One from the mic holds it until the capture side releases it
+    /// (<see cref="ReleaseUserFloor"/>), at most <see cref="RoomSettings.FloorHoldCeiling"/>; if the release came
+    /// first, nothing more is added.
     /// </param>
     /// <remarks>
     /// An utterance continues the previous one (<see cref="UserSpoke.Continues"/>) when its onset came within the
@@ -248,22 +262,29 @@ public sealed class Room(RoomSettings? settings = null) : AggregateRoot, IRoomVi
     /// a new id, and its text, addressing and focus are worked out on the whole thought, as if said in one breath.
     /// Control phrases, turn phrases and discards never merge, and all of them except noise end the chain.
     /// </remarks>
-    public void RecordUtterance(string text, DateTimeOffset now, bool tentative = false)
+    public void RecordUtterance(string text, DateTimeOffset now, int? seq = null)
     {
         text = (text ?? "").Trim();
         var empty = Words.Normalize(text).Length == 0;
-        var onset = TakeOnset(empty);
+        var onset = TakeOnset(seq);
         UserSpeaking = _onsets.Count > 0;
         UserStoppedAt = now;
+        var released = seq is int s && s <= _releasedThrough;
 
         if (empty)
         {
-            // Noise or an abandoned onset closes its own turn and leaves the chain and any hold alone.
-            _holdUntil = Later(_holdUntil, now + Settings.UserGap);
+            // Noise or an abandoned onset closes its own turn and leaves the chain alone. It can only lengthen a hold,
+            // unless the capture side already released the floor past it.
+            if (!released) _holdUntil = Later(_holdUntil, now + Settings.UserGap);
             Raise(new UtteranceDiscarded(DiscardReason.Empty));
             return;
         }
-        _holdUntil = now + (tentative ? Settings.TentativeGap : Settings.UserGap);
+        if (seq is null) _holdUntil = now + Settings.UserGap;
+        else if (!released)
+        {
+            _holdUntil = now + Settings.FloorHoldCeiling;
+            _awaitingRelease = seq;
+        }
         var head = onset is { } o && _chain is { } c && o.Epoch == c.Epoch && o.At - c.At <= Settings.ContinuationWindow ? c : null;
 
         var control = Settings.ControlPhrases.Match(text);
@@ -348,20 +369,34 @@ public sealed class Room(RoomSettings? settings = null) : AggregateRoot, IRoomVi
     }
 
     /// <summary>
-    /// The onset this transcript closes. Transcripts arrive in onset order, so a real one takes the oldest. An empty
-    /// one is usually an abandoned onset, which capture reports at once, ahead of transcripts still being worked on,
-    /// so it takes the newest. Null when the utterance had no onset, which is then never a continuation.
+    /// The onset this transcript closes: the one with its sequence number, or for a typed utterance (no number) the
+    /// oldest typed onset. Null when the utterance had no onset, which is then never a continuation.
     /// </summary>
-    private Onset? TakeOnset(bool empty)
+    private Onset? TakeOnset(int? seq)
     {
-        if (_onsets.Count == 0) return null;
-        var i = empty ? _onsets.Count - 1 : 0;
+        var i = _onsets.FindIndex(o => o.Seq == seq);
+        if (i < 0) return null;
         var onset = _onsets[i];
         _onsets.RemoveAt(i);
         return onset;
     }
 
     // ---------- the floor
+
+    /// <summary>
+    /// The capture side heard enough of a pause (and, when it has one, the end of turn model heard you finish) to let
+    /// an agent have the floor after every mic utterance up to <paramref name="through"/>. Lifts the hold those
+    /// utterances put on the floor; one whose transcript has not arrived yet still holds it as an onset (you count as
+    /// speaking until it does), and adds nothing more when it arrives. A later utterance waits for its own release.
+    /// It never grants the floor while you are speaking: <see cref="TryGrantFloor"/> still checks that.
+    /// </summary>
+    public void ReleaseUserFloor(int through, DateTimeOffset now)
+    {
+        _releasedThrough = Math.Max(_releasedThrough, through);
+        if (_awaitingRelease is int waiting && waiting > through) return;
+        _awaitingRelease = null;
+        if (_holdUntil is { } hold && hold > now) _holdUntil = now;
+    }
 
     /// <summary>
     /// A reply to the newest thing said to this participant (addressed to it, to everyone, or while it held focus).
@@ -437,7 +472,7 @@ public sealed class Room(RoomSettings? settings = null) : AggregateRoot, IRoomVi
 
     /// <summary>
     /// Grants the floor to the oldest queued speech when nobody holds it, you are not speaking,
-    /// and the gap since you stopped (the longer tentative gap when you may not be done) and since the last
+    /// and the hold after your last utterance (the user gap, or until the capture side releases it) and the gap since the last
     /// speech ended has passed. Otherwise does nothing.
     /// </summary>
     public FloorSlot? TryGrantFloor(DateTimeOffset now)

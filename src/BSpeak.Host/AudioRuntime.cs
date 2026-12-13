@@ -8,7 +8,8 @@ namespace BSpeak.Host;
 /// <param name="Tts">The text to speech provider speaking now.</param>
 /// <param name="TtsSkipped">Providers passed over on the way down the list, with why.</param>
 /// <param name="Recording">The WAV this run is recording to, when audio.recordSessionsDir is set.</param>
-public sealed record AudioStatus(string State, string? Error, string? Input, string? Output, string Stt, string Tts, IReadOnlyList<string> TtsSkipped, string? Recording = null);
+/// <param name="Floor">The rule deciding when an agent may speak after you stop: Smart Turn, or the fixed gap and why.</param>
+public sealed record AudioStatus(string State, string? Error, string? Input, string? Output, string Stt, string Tts, IReadOnlyList<string> TtsSkipped, string? Recording = null, string? Floor = null);
 
 /// <summary>
 /// Brings the audio side up in the background: downloads missing models, loads the speech engines,
@@ -22,6 +23,7 @@ public sealed class AudioRuntime(BSpeakConfig config, RoomService room, Playback
     private CaptureDevice? _capture;
     private RenderDevice? _render;
     private TextToSpeechChain? _tts;
+    private UserFloor? _floor;
 
     /// <summary>The playback device once audio is up, for volume changes.</summary>
     public RenderDevice? Render => _render;
@@ -38,8 +40,12 @@ public sealed class AudioRuntime(BSpeakConfig config, RoomService room, Playback
     /// <summary>The session recording's WAV and JSONL, when <c>audio.recordSessionsDir</c> is set and recording started.</summary>
     public string? Recording { get; private set; }
 
+    /// <summary>The capture side's floor rule, once audio is up.</summary>
+    public UserFloor? Floor => _floor;
+
     public AudioStatus Status => new(_state, _error, _capture?.DeviceName, _render?.DeviceName, Describe(config.Stt),
-        _tts?.Active ?? $"not started (will try {string.Join(", then ", config.Tts.Providers)})", _tts?.Skipped ?? [], Recording);
+        _tts?.Active ?? $"not started (will try {string.Join(", then ", config.Tts.Providers)})", _tts?.Skipped ?? [], Recording,
+        _floor?.Mode ?? (_state is "off" or "failed" ? $"typed only: the floor opens {config.Room.UserGapMs} ms after each typed utterance" : null));
 
     private static string Describe(SttOptions o) => o.Provider.Equals("whisper", StringComparison.OrdinalIgnoreCase)
         ? $"whisper {o.Model}{(WhisperSpeechToText.Runtime == "unknown" ? "" : $" on {WhisperSpeechToText.Runtime}")}"
@@ -58,8 +64,9 @@ public sealed class AudioRuntime(BSpeakConfig config, RoomService room, Playback
         try
         {
             _state = "downloading models";
-            var store = new ModelStore(Profile.ModelsDir, config.Stt, config.Tts, logger);
+            var store = new ModelStore(Profile.ModelsDir, config.Stt, config.Tts, logger, config.Turn);
             await store.EnsureCoreAsync(ct);
+            var floor = await StartFloorAsync(store, ct);
 
             _state = "loading models";
             var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
@@ -83,8 +90,8 @@ public sealed class AudioRuntime(BSpeakConfig config, RoomService room, Playback
 
             var playback = new AudioPlayback(_render, tts, logger);
             playback.Attach(room);
-            var observer = new TurnObserver(Turns, logger, StartRecording(), config.Audio);
-            var capture = new CapturePipeline(_capture, _render, vad, stt, room, config.Audio, logger, observer);
+            var observer = new TurnObserver(Turns, logger, StartRecording(), config.Audio, floor);
+            var capture = new CapturePipeline(_capture, _render, vad, stt, room, config.Audio, logger, observer, floor);
             router.Use(playback);
             _state = "ready";
             logger.LogInformation("[audio] ready. Talk whenever you like.");
@@ -103,7 +110,38 @@ public sealed class AudioRuntime(BSpeakConfig config, RoomService room, Playback
         {
             _capture?.Dispose();
             _render?.Dispose();
+            // Smart Turn is left to the process exit: a call may still be running on the thread pool, and disposing an
+            // ONNX session under a running call is not safe.
         }
+    }
+
+    /// <summary>
+    /// The floor rule: Smart Turn when <c>turn.smartTurn</c> is on and the model downloads and loads (loaded and warmed
+    /// here, not at the first pause, since the first call is slow), otherwise the fixed gap. Logs which, once.
+    /// </summary>
+    private async Task<UserFloor> StartFloorAsync(ModelStore store, CancellationToken ct)
+    {
+        var options = config.ToFloorOptions();
+        UserFloor floor;
+        if (!config.Turn.SmartTurn) floor = new UserFloor(options, config.Audio.OnsetThreshold, judge: null, "turn.smartTurn is off", logger);
+        else
+        {
+            try
+            {
+                // Two threads, as the harness measured it.
+                var detector = new SmartTurnDetector(await store.EnsureSmartTurnAsync(ct), threads: 2);
+                detector.CompletionProbability(new float[16_000]);
+                floor = new UserFloor(options, config.Audio.OnsetThreshold, audio => Task.Run(() => detector.CompletionProbability(audio)), logger: logger);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "[turn] Smart Turn could not start");
+                floor = new UserFloor(options, config.Audio.OnsetThreshold, judge: null, $"Smart Turn could not start: {ex.Message}", logger);
+            }
+        }
+        _floor = floor;
+        logger.LogInformation("[turn] floor rule: {Mode}", floor.Mode);
+        return floor;
     }
 
     /// <summary>

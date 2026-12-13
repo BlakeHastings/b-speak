@@ -3,7 +3,7 @@ using BSpeak.Domain;
 
 namespace BSpeak.Application.Tests;
 
-/// <summary>Continuations and the tentative floor hold through the service, as an agent sees them.</summary>
+/// <summary>Continuations and the floor hold after a mic utterance, through the service, as an agent sees them.</summary>
 public sealed class ContinuationTests
 {
     private static string Violation(Action act) => Assert.Throws<DomainViolation>(act).Code;
@@ -71,21 +71,20 @@ public sealed class ContinuationTests
     }
 
     [Fact]
-    public void A_tentative_stop_holds_the_floor_and_a_normal_one_does_not()
+    public void A_mic_utterance_holds_the_floor_until_capture_releases_it_and_a_typed_one_waits_the_user_gap()
     {
         var h = new Harness();
         h.Room.Join("Atlas");
-        h.Room.SpeechOnset();
+        h.Room.SpeechOnset(1);
         h.Room.PostSpeech("Atlas", "Waiting for you.", null);
-        h.Room.Utterance("Atlas, the thing is", tentative: true);    // withdraws it: posted before what you said
+        h.Room.Utterance("Atlas, the thing is", 1);                   // withdraws it: posted before what you said
         h.Room.PostSpeech("Atlas", "Go on.", replyTo: 1);
 
-        h.Clock.Advance(1.5);
+        h.Clock.Advance(2);
         h.Room.Tick();
-        Assert.DoesNotContain("play s2", h.Playback.Calls);
-        h.Clock.Advance(0.5);
-        h.Room.Tick();
-        Assert.Contains("play s2", h.Playback.Calls);
+        Assert.DoesNotContain("play s2", h.Playback.Calls);           // the user gap passed long ago; capture has not released
+        h.Room.ReleaseUserFloor(1);
+        Assert.Contains("play s2", h.Playback.Calls);                 // granted at once
         h.PlayThrough("s2");
 
         h.Clock.Advance(5);
@@ -95,6 +94,22 @@ public sealed class ContinuationTests
         h.Clock.Advance(0.7);
         h.Room.Tick();
         Assert.Contains("play s3", h.Playback.Calls);
+    }
+
+    [Fact]
+    public void Without_a_release_the_floor_opens_at_the_ceiling()
+    {
+        var h = new Harness();
+        h.Room.Join("Atlas");
+        h.Room.SpeechOnset(1);
+        h.Room.Utterance("Atlas, the thing is", 1);
+        h.Room.PostSpeech("Atlas", "Go on.", replyTo: 1);
+        h.Clock.Advance(2.9);
+        h.Room.Tick();
+        Assert.DoesNotContain("play s1", h.Playback.Calls);
+        h.Clock.Advance(0.1);
+        h.Room.Tick();
+        Assert.Contains("play s1", h.Playback.Calls);
     }
 
     [Fact]

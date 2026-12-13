@@ -115,8 +115,8 @@ public sealed class SmartTurnTests
     [Fact]
     public void Smart_turn_is_listed_only_when_enabled()
     {
-        var off = new ModelStore(ModelsDir, new SttOptions(), new TtsOptions(), NullLogger.Instance);
-        var on = new ModelStore(ModelsDir, new SttOptions(), new TtsOptions(), NullLogger.Instance, new TurnOptions { SmartTurn = true });
+        var off = new ModelStore(ModelsDir, new SttOptions(), new TtsOptions(), NullLogger.Instance, new TurnOptions { SmartTurn = false });
+        var on = new ModelStore(ModelsDir, new SttOptions(), new TtsOptions(), NullLogger.Instance, new TurnOptions());  // on by default
         Assert.DoesNotContain(off.List(), f => f.Name.Contains("Smart Turn"));
         Assert.Contains(on.List(), f => f.Name.Contains("Smart Turn") && f.Path == ModelPath);
     }

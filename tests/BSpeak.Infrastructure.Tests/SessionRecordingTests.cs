@@ -210,7 +210,14 @@ public sealed class SessionRecordingTests(ITestOutputHelper output) : IDisposabl
         Assert.Equal(2, events.Count(e => Type(e) == "transcript"));
         var cutOff = Assert.Single(events, e => Type(e) == "probable-cut-off");
         Assert.InRange(cutOff.GetProperty("resumedAfterSeconds").GetDouble(), 0.5, 2.0);
-        Assert.Equal(new TurnStats(2, 0, 1, 0, 2.0, 1.5), metrics.Snapshot());
+        var stats = metrics.Snapshot();
+        Assert.Equal(new TurnStats(2, 0, 1, 0, 2.0, 1.5), stats with { FloorReleases = new FloorReleaseCounts(0, 0, 0) });
+        // No Smart Turn given: the fixed gap opened the floor, once after the first part (the 1.6 s pause is longer
+        // than the 1 s gap) and once after the end, and each release is in the recording.
+        var releases = events.Where(e => Type(e) == "floor-released").ToList();
+        Assert.Equal(new FloorReleaseCounts(0, 0, releases.Count), stats.FloorReleases);
+        Assert.All(releases, r => Assert.Equal("fallback", r.GetProperty("reason").GetString()));
+        Assert.InRange(releases.Count, 1, 2);
 
         // The WAV is the endpointer's input: every whole 32 ms window of the fixture, resampled to 16 kHz.
         var (samples, wavRate) = SessionWav.Read(recorder.WavPath);

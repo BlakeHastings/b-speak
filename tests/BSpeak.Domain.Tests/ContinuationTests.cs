@@ -4,7 +4,7 @@ namespace BSpeak.Domain.Tests;
 
 /// <summary>
 /// You pause long enough to end a turn, then carry on: the next utterance continues the first, so agents get
-/// the whole thought. And a tentative stop holds the floor longer, so nobody starts talking over you.
+/// the whole thought. And after you speak into the mic, the floor waits for the capture side to release it.
 /// </summary>
 public sealed class ContinuationTests
 {
@@ -21,10 +21,10 @@ public sealed class ContinuationTests
     }
 
     /// <summary>Voice detection fires at <paramref name="onset"/>; the transcript lands at <paramref name="recorded"/>.</summary>
-    private static UserSpoke? Say(Room room, string text, double onset, double recorded, bool tentative = false)
+    private static UserSpoke? Say(Room room, string text, double onset, double recorded, int? seq = null)
     {
-        room.BeginUserTurn(At(onset));
-        room.RecordUtterance(text, At(recorded), tentative);
+        room.BeginUserTurn(At(onset), seq);
+        room.RecordUtterance(text, At(recorded), seq);
         return room.TakeEvents().OfType<UserSpoke>().SingleOrDefault();
     }
 
@@ -215,19 +215,10 @@ public sealed class ContinuationTests
         Assert.Equal([null, null], room.TakeEvents().OfType<UserSpoke>().Select(s => s.Continues));
     }
 
-    [Fact]
-    public void A_tentative_stop_holds_the_floor_for_the_tentative_gap()
-    {
-        var room = RoomWith("Atlas");
-        room.RequestFloor("s1", "Atlas");
-        Say(room, "Atlas, look at the parser", 0, 1, tentative: true);
-        Assert.Null(room.TryGrantFloor(At(1.7)));
-        Assert.Null(room.TryGrantFloor(At(2.9)));
-        Assert.NotNull(room.TryGrantFloor(At(3)));
-    }
+    // ---------- the floor after you stop: typed utterances wait the user gap, mic ones wait for the capture side
 
     [Fact]
-    public void A_normal_stop_holds_the_floor_for_the_user_gap_only()
+    public void A_typed_utterance_holds_the_floor_for_the_user_gap_only()
     {
         var room = RoomWith("Atlas");
         room.RequestFloor("s1", "Atlas");
@@ -237,28 +228,101 @@ public sealed class ContinuationTests
     }
 
     [Fact]
-    public void Noise_cannot_cut_a_tentative_hold_short_but_a_final_utterance_replaces_it()
+    public void A_mic_utterance_holds_the_floor_until_the_capture_side_releases_it()
     {
         var room = RoomWith("Atlas");
         room.RequestFloor("s1", "Atlas");
-        Say(room, "Atlas, look at the parser", 0, 1, tentative: true);
-        Say(room, "", 1.2, 1.3);
+        Say(room, "Atlas, look at the parser", 0, 1, seq: 1);
+        Assert.Null(room.TryGrantFloor(At(1.7)));                    // the user gap no longer opens it
         Assert.Null(room.TryGrantFloor(At(2.5)));
+        room.ReleaseUserFloor(1, At(2.6));
+        Assert.NotNull(room.TryGrantFloor(At(2.6)));
+    }
 
-        Say(room, "and the lexer.", 2.6, 2.8);                       // you finished: the normal gap from here
-        Assert.Null(room.TryGrantFloor(At(3.4)));
+    [Fact]
+    public void A_capture_side_that_never_releases_the_floor_holds_it_only_up_to_the_ceiling()
+    {
+        var room = RoomWith("Atlas");
+        room.RequestFloor("s1", "Atlas");
+        Say(room, "Atlas, look at the parser", 0, 1, seq: 1);
+        Assert.Null(room.TryGrantFloor(At(3.9)));                    // ceiling 3 s after the transcript arrived
+        Assert.NotNull(room.TryGrantFloor(At(4)));
+    }
+
+    [Fact]
+    public void A_release_that_comes_before_the_transcript_opens_the_floor_only_once_it_arrives()
+    {
+        var room = RoomWith("Atlas");
+        room.RequestFloor("s1", "Atlas");
+        room.BeginUserTurn(At(0), seq: 1);
+        room.ReleaseUserFloor(1, At(1.5));                           // Smart Turn was quick, speech to text is slow
+        Assert.True(room.UserSpeaking);
+        Assert.Null(room.TryGrantFloor(At(1.6)));                    // the onset is still open: you count as speaking
+        room.RecordUtterance("Atlas, look at the parser.", At(2), seq: 1);
+        Assert.False(room.UserSpeaking);
+        Assert.NotNull(room.TryGrantFloor(At(2)));                   // released already: no gap added on arrival
+    }
+
+    [Fact]
+    public void A_release_never_grants_the_floor_while_you_are_speaking_again()
+    {
+        var room = RoomWith("Atlas");
+        room.RequestFloor("s1", "Atlas");
+        Say(room, "Atlas, look at the parser", 0, 1, seq: 1);
+        room.BeginUserTurn(At(1.5), seq: 2);
+        room.ReleaseUserFloor(1, At(1.6));
+        Assert.Null(room.TryGrantFloor(At(1.7)));
+    }
+
+    [Fact]
+    public void A_later_utterance_waits_for_its_own_release()
+    {
+        var room = RoomWith("Atlas");
+        room.RequestFloor("s1", "Atlas");
+        Say(room, "Atlas, look at the parser", 0, 1, seq: 1);
+        Say(room, "and the lexer.", 1.5, 3, seq: 2);
+        room.ReleaseUserFloor(1, At(3.1));                           // late, and only for the first part
+        Assert.Null(room.TryGrantFloor(At(3.2)));
+        room.ReleaseUserFloor(2, At(3.5));
         Assert.NotNull(room.TryGrantFloor(At(3.5)));
     }
 
     [Fact]
-    public void Settings_carry_the_window_and_the_tentative_gap()
+    public void Noise_cannot_cut_a_hold_short_but_the_release_ends_it()
     {
-        var room = new Room(RoomSettings.Default with { ContinuationWindow = TimeSpan.FromSeconds(1), TentativeGap = TimeSpan.FromSeconds(5) });
+        var room = RoomWith("Atlas");
+        room.RequestFloor("s1", "Atlas");
+        Say(room, "Atlas, look at the parser", 0, 1, seq: 1);
+        Say(room, "", 1.2, 1.3, seq: 2);                             // an abandoned onset
+        Assert.Null(room.TryGrantFloor(At(2.5)));
+        room.ReleaseUserFloor(1, At(2.6));
+        Assert.NotNull(room.TryGrantFloor(At(2.6)));
+    }
+
+    [Fact]
+    public void Transcripts_close_the_onset_with_their_sequence_number_not_by_arrival_order()
+    {
+        var room = RoomWith("Atlas");
+        Say(room, "Atlas, look at the parser", 0, 1, seq: 1);
+        room.BeginUserTurn(At(2), seq: 2);                           // inside the continuation window
+        room.BeginUserTurn(At(6), seq: 3);                           // outside it
+        room.RecordUtterance("", At(6.5), seq: 2);                   // speech to text heard nothing in the second
+        Assert.True(room.UserSpeaking);                              // the third is still open
+        room.RecordUtterance("and the lexer.", At(7), seq: 3);
+        // Matched by order, the third transcript would have taken the second onset (2 s) and continued the first.
+        Assert.Null(room.TakeEvents().OfType<UserSpoke>().Single().Continues);
+        Assert.False(room.UserSpeaking);
+    }
+
+    [Fact]
+    public void Settings_carry_the_window_and_the_ceiling()
+    {
+        var room = new Room(RoomSettings.Default with { ContinuationWindow = TimeSpan.FromSeconds(1), FloorHoldCeiling = TimeSpan.FromSeconds(5) });
         room.Join("Atlas", T0);
         room.RequestFloor("s1", "Atlas");
         room.TakeEvents();
-        Say(room, "Atlas, look at the parser", 0, 1, tentative: true);
-        Assert.Null(Say(room, "and the lexer.", 2.5, 3, tentative: true)!.Continues);
+        Say(room, "Atlas, look at the parser", 0, 1, seq: 1);
+        Assert.Null(Say(room, "and the lexer.", 2.5, 3, seq: 2)!.Continues);
         Assert.Null(room.TryGrantFloor(At(7.9)));
         Assert.NotNull(room.TryGrantFloor(At(8)));
     }

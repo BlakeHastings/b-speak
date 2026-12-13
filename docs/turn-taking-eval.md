@@ -419,7 +419,7 @@ median about 400 ms slower than the recommendation.
 | Floor: minimum silence before it can open | 1200 ms, counted from the last window at or above `OnsetThreshold` |
 | Floor: Smart Turn threshold | 0.7 (probability of "complete"; under ONNX Runtime 1.22.0) |
 | Floor: Smart Turn recheck | every 300 ms of continued silence after the 1200 ms check |
-| Floor: cap | 2500 ms of silence opens it regardless |
+| Floor: cap | 2500 ms of silence opens it regardless (production counts it from the ship: see below) |
 | Smart Turn input | the turn so far: from the onset, with the 250 ms pre-roll, of the first utterance since the floor last opened, to now (the model keeps the last 8 s) |
 | Room `UserGapMs` | replaced by the rule above after a user commit; still 700 ms after an agent's speech ends |
 | Speaking again before the floor opens | holds it (as today: an announced onset), and the next ship restarts the wait |
@@ -476,6 +476,45 @@ The longest new waits are where noise restarts the silence count: ami-ES2002b.D,
 gets the floor 4.7 s later (today 2.5 s): Smart Turn kept saying "not done", and brief sounds above the onset
 threshold (too short to be an utterance) kept the 2.5 s cap from being reached. A production version may want the cap
 to count from the ship rather than from the last voiced window.
+
+### The cap counted from the ship (what production does)
+
+`FloorCapFromShip=true` keeps the cap at 2500 ms of silence, but counts it on the clock from where the silence stood
+when the turn shipped (the last voiced window before the commit), so noise after the ship cannot push it back; only a
+new ship (you carried on) restarts it. Smart Turn's checks still follow the silence count as before. Without noise the
+two are identical.
+
+```sh
+dotnet run --project tools/BSpeak.TurnEval -c Release -- run --jobs 8 --crosstalk both \
+  --config two-stage,FloorMinSilenceMs=1200,FloorThreshold=0.7,FloorCapMs=2500 \
+  --config two-stage,FloorMinSilenceMs=1200,FloorThreshold=0.7,FloorCapMs=2500,FloorCapFromShip=true
+```
+
+| Configuration | Talk-overs: 2+ word turns (count, per min) | Unrepaired fragments | Floor latency median / p90 | Floor held | Smart Turn calls / min |
+|---|---|---|---|---|---|
+| recommended, cap from the last voiced window (masked) | 13.8% (143, 1.32) | 0.8% (11) | 1439 / 2597 ms | 323 | 5.4 |
+| **recommended, cap from the ship (masked)** | 14.0% (146, 1.34) | 0.8% (11) | 1438 / 2595 ms | 323 | 5.3 |
+| recommended, cap from the last voiced window (raw) | 13.1% (137, 1.26) | 0.8% (10) | 2512 / 11928 ms | 698 | 8.5 |
+| recommended, cap from the ship (raw) | 13.3% (140, 1.29) | 0.8% (10) | 2523 / 10229 ms | 687 | 8.2 |
+
+With crosstalk masked it costs 3 talk-overs (146 against 143; all three in TS3003b) and changes the latencies by a
+few milliseconds; it removes the noise-stretched waits, which matter more with a live microphone than in the masked
+corpus. With crosstalk left in, the floor p90 falls from 11.9 s to 10.2 s (what remains is other people's speech long
+enough to announce an onset, which holds the floor as it should). Production uses it.
+
+### In production
+
+`UserFloor` (`src/BSpeak.Infrastructure.Audio`) runs the rule above in `CapturePipeline`, after the endpointer, on
+every window: the recommended settings, the cap counted from the ship, and Smart Turn run off the capture thread. Its
+settings are `turn.floorMinSilenceMs`, `turn.floorThreshold`, `turn.floorRecheckMs` and `turn.floorCapMs` in
+config.json; without the model the floor opens `turn.floorFallbackGapMs` (1000 ms) after you stop, the "silence, ship
+750, floor +1000" row. `ProductionEquivalenceTests` (in `tests/BSpeak.TurnEval.Tests`) feeds audio through the real
+`CapturePipeline` with Smart Turn answering at once, then feeds the same windows and voice probabilities to
+`TurnStrategy` (two-stage, the recommended settings, `FloorCapFromShip=true`), and requires the same commits, the
+same Smart Turn calls and the same floor openings, window for window: on the Kokoro fixtures (4 openings) and, when
+the corpus is imported, on four minutes of raw ES2002b.D (21 commits, 10 openings, 23 Smart Turn calls). Live, an
+answer arrives about 45 ms after the window it was asked on, and one about a pause you already ended (a sound above
+the onset threshold, or an onset, in the meantime) is dropped; the harness has no such race.
 
 ### The 45 s length cap
 

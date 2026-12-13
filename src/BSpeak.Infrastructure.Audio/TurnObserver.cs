@@ -21,7 +21,8 @@ public sealed class TurnObserver : ICaptureObserver, IDisposable
     private long _samples;
     private int _utterances;
 
-    public TurnObserver(TurnMetrics metrics, ILogger logger, SessionRecorder? recorder = null, AudioOptions? options = null)
+    /// <param name="floor">The floor rule in use, recorded in the session header.</param>
+    public TurnObserver(TurnMetrics metrics, ILogger logger, SessionRecorder? recorder = null, AudioOptions? options = null, UserFloor? floor = null)
     {
         _metrics = metrics;
         _logger = logger;
@@ -47,6 +48,14 @@ public sealed class TurnObserver : ICaptureObserver, IDisposable
                 o.PreRollMs, o.MaxUtteranceSeconds, o.MuteMicWhilePlaying, o.DeviceSampleRate,
             },
             heuristics = new { stats.CutOffWindowSeconds, stats.TalkedOverWindowSeconds },
+            floor = floor is null ? null : new
+            {
+                rule = floor.UsesSmartTurn ? "smart-turn" : "fallback",
+                floor.FallbackReason,
+                floor.Options.MinSilenceMs, floor.Options.Threshold, floor.Options.RecheckMs, floor.Options.CapMs,
+                capFrom = "ship",
+                floor.Options.FallbackGapMs,
+            },
         });
     }
 
@@ -104,6 +113,30 @@ public sealed class TurnObserver : ICaptureObserver, IDisposable
         _recorder?.Event(new { type = "transcript", sample = pending.Sample, at = DateTimeOffset.UtcNow, utterance = pending.Utterance, text, arrivedAtSample = Samples });
     }
 
+    /// <summary>
+    /// The floor rule let an agent have the floor. <c>sample</c> is the end of the window where it opened;
+    /// <c>checkedAtSample</c> the end of the audio Smart Turn heard (earlier when its answer came back a window or two
+    /// later); <c>probability</c> Smart Turn's answer, or null for the cap and the fixed gap.
+    /// </summary>
+    public void FloorReleased(FloorRelease release)
+    {
+        _metrics.FloorReleased(release.Reason);
+        _recorder?.Event(new
+        {
+            type = "floor-released",
+            sample = (release.Window + 1) * Endpointer.WindowSamples,
+            at = DateTimeOffset.UtcNow,
+            reason = release.Reason switch
+            {
+                FloorReleaseReason.SmartTurn => "smart-turn",
+                FloorReleaseReason.Cap => "cap",
+                _ => "fallback",
+            },
+            probability = release.Probability is { } p ? Math.Round(p, 4) : (double?)null,
+            checkedAtSample = (release.CheckedWindow + 1) * Endpointer.WindowSamples,
+        });
+    }
+
     /// <summary>Agent playback from the room's event log, stamped with the capture clock when it is seen.</summary>
     public void Room(DomainEvent e)
     {
@@ -151,7 +184,7 @@ public sealed class TurnObserver : ICaptureObserver, IDisposable
     {
         if (_recorder is null) return;
         var stats = _metrics.Snapshot();
-        _recorder.Event(new { type = "end", sample = Samples, at = DateTimeOffset.UtcNow, stats.Commits, stats.BargeIns, stats.ProbableCutOffs, stats.ProbableTalkedOver });
+        _recorder.Event(new { type = "end", sample = Samples, at = DateTimeOffset.UtcNow, stats.Commits, stats.BargeIns, stats.ProbableCutOffs, stats.ProbableTalkedOver, stats.FloorReleases });
         _recorder.Dispose();
     }
 }

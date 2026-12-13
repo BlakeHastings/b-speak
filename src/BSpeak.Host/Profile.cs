@@ -9,13 +9,14 @@ namespace BSpeak.Host;
 /// <summary>Room settings (the <c>room</c> section of config.json).</summary>
 public sealed class RoomOptions
 {
+    /// <summary>
+    /// The gap before an agent may speak after another agent's speech ends, and after a typed utterance. After you
+    /// speak into the mic, the <c>turn</c> settings decide instead.
+    /// </summary>
     public int UserGapMs { get; set; } = 700;
 
     /// <summary>Start talking again within this long after an utterance and what you say continues it.</summary>
     public int ContinuationWindowMs { get; set; } = 3000;
-
-    /// <summary>The gap before an agent may speak after an utterance the capture side marked tentative.</summary>
-    public int TentativeGapMs { get; set; } = 2000;
 
     public int IdleTimeoutMinutes { get; set; } = 30;
 
@@ -49,7 +50,19 @@ public sealed class BSpeakConfig
         new ControlPhrases(Room.PausePhrases, Room.ResumePhrases))
     {
         ContinuationWindow = TimeSpan.FromMilliseconds(Room.ContinuationWindowMs),
-        TentativeGap = TimeSpan.FromMilliseconds(Room.TentativeGapMs),
+        // The capture side releases the floor at the latest at the cap (or the fixed gap), counted from audio that
+        // ended before the transcript arrived; the room waits a little longer than that on its own clock.
+        FloorHoldCeiling = TimeSpan.FromMilliseconds(Math.Max(Turn.FloorCapMs, Turn.FloorFallbackGapMs) + 500),
+    };
+
+    /// <summary>The capture side's floor rule settings, from <see cref="Turn"/>.</summary>
+    public FloorOptions ToFloorOptions() => new()
+    {
+        MinSilenceMs = Turn.FloorMinSilenceMs,
+        Threshold = Turn.FloorThreshold,
+        RecheckMs = Turn.FloorRecheckMs,
+        CapMs = Turn.FloorCapMs,
+        FallbackGapMs = Turn.FloorFallbackGapMs,
     };
 
     public SpeechRules ToSpeechRules() => new(Room.MaxSpeechLength);
@@ -90,6 +103,8 @@ public static class Profile
         // All settings: bspeak config get
         {
           // "audio": { "inputDevice": "default", "outputDevice": "default", "endOfTurnSilenceMs": 750 },
+          // When an agent may start talking after you stop: Smart Turn hears whether you finished.
+          // "turn": { "smartTurn": true, "floorMinSilenceMs": 1200, "floorThreshold": 0.7, "floorCapMs": 2500 },
           // "stt": { "provider": "whisper", "model": "small.en" },
           // Text to speech providers are tried in order; the first that runs on this machine speaks,
           // and if it fails later the next one takes over.

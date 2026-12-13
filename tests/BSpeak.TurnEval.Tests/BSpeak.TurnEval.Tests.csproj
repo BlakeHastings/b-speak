@@ -19,6 +19,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The Kokoro fixtures, for the production equivalence check. -->
+    <None Include="..\BSpeak.Infrastructure.Tests\Fixtures\kokoro-*.wav" Link="Fixtures\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\tools\BSpeak.TurnEval\BSpeak.TurnEval.csproj" />
   </ItemGroup>
 

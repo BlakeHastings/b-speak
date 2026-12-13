@@ -22,4 +22,7 @@ public interface ICaptureObserver
 
     /// <summary>Transcripts arrive in the order the turns committed.</summary>
     void Transcribed(string text);
+
+    /// <summary>The floor rule let an agent have the floor, right after the <see cref="Window"/> call for that window.</summary>
+    void FloorReleased(FloorRelease release) { }
 }

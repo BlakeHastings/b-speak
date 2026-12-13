@@ -2,7 +2,7 @@
 
 Two things for answering "how often does it cut me off?" from real use rather than guesswork:
 
-- **Live counts**, always on: `bspeak host get` shows `turnTaking` with the number of commits, barge-ins and the two probable cut-off heuristics below. The host log gets a `[turns]` line for each probable cut-off.
+- **Live counts**, always on: `bspeak host get` shows `turnTaking` with the number of commits, barge-ins, the two probable cut-off heuristics below, and floor releases by reason (`floorReleases`). The host log gets a `[turns]` line for each probable cut-off.
 - **Session recording**, off unless you turn it on: the mic exactly as the endpointer heard it, plus the turn events, so a session can be replayed offline against a changed endpointer.
 
 ## Privacy
@@ -43,17 +43,18 @@ One JSON object per line. Every line has `type`, `sample` (offset into the WAV, 
 
 | `type` | When | Other fields |
 |---|---|---|
-| `session` | first line | `version` (1), `sampleRate`, `windowSamples`, `wav` (file name), `audio` (what the samples are), `endpointer` (every endpointer setting in force: `onsetThreshold`, `offsetThreshold`, `onsetMs`, `minSpeechMs`, `endOfTurnSilenceMs`, `preRollMs`, `maxUtteranceSeconds`, `muteMicWhilePlaying`, `deviceSampleRate`), `heuristics` (`cutOffWindowSeconds`, `talkedOverWindowSeconds`) |
+| `session` | first line | `version` (1), `sampleRate`, `windowSamples`, `wav` (file name), `audio` (what the samples are), `endpointer` (every endpointer setting in force: `onsetThreshold`, `offsetThreshold`, `onsetMs`, `minSpeechMs`, `endOfTurnSilenceMs`, `preRollMs`, `maxUtteranceSeconds`, `muteMicWhilePlaying`, `deviceSampleRate`), `heuristics` (`cutOffWindowSeconds`, `talkedOverWindowSeconds`), `floor` (the floor rule in force: `rule` `smart-turn` or `fallback`, `fallbackReason` when there is one, `minSilenceMs`, `threshold`, `recheckMs`, `capMs`, `capFrom` (`ship`), `fallbackGapMs`) |
 | `onset` | the endpointer announced you started speaking (the end of the window where it did) | |
 | `committed` | the endpointer ended your turn | `utterance` (1, 2, ...), `startSample` (first sample of the audio sent to speech to text, pre-roll included) |
 | `abandoned` | a turn was dropped as too short to be speech | |
 | `transcript` | speech to text returned, seconds later | `utterance`, `text`; `sample` is the commit's offset, `arrivedAtSample` when the text arrived |
+| `floor-released` | the floor rule let an agent have the floor after your turn (the end of the window where it did) | `reason` (`smart-turn`, `cap` or `fallback`), `probability` (Smart Turn's answer, for `smart-turn` only), `checkedAtSample` (the end of the audio Smart Turn heard; earlier than `sample` when its answer came back a window or two later) |
 | `probable-cut-off` | a turn that began as a probable cut-off committed | `utterance`, `resumedAfterSeconds` |
 | `probable-talked-over` | a turn that began as a probable talked-over committed | `utterance`, `agentStartedAfterSeconds` |
 | `playback-started` | an agent's speech began playing | `speechId`, `participant` |
 | `playback-finished` | it played to the end | `speechId`, `participant` |
 | `playback-interrupted` | it was cut off (you talked, or playback failed) | `speechId`, `participant`, `heardThrough` (sentences heard) |
-| `end` | last line, on any clean stop (including the empty-room stop) | `commits`, `bargeIns`, `probableCutOffs`, `probableTalkedOver` |
+| `end` | last line, on any clean stop (including the empty-room stop) | `commits`, `bargeIns`, `probableCutOffs`, `probableTalkedOver`, `floorReleases` (`smartTurn`, `cap`, `fallback`) |
 
 Playback events come from the room's event log and are stamped with the capture clock when the observer sees them, a few milliseconds late at most.
 
@@ -73,7 +74,7 @@ Example, from the fixture test (a sentence with a 1.6 s pause inserted mid-way):
 
 ## Where it hooks in
 
-`CapturePipeline` takes an optional `ICaptureObserver` and makes one call per 32 ms window (`Window(window, result)`, right after the endpointer and before the room hears about it) and one per transcript (`Transcribed(text)`). It does not change endpointing. In the host the observer is `TurnObserver`, which owns the capture clock, feeds `TurnMetrics` (in the application layer, pure and unit tested), follows the room's event log for agent playback, and hands audio and events to `SessionRecorder`. `AudioRuntime.RunCaptureAsync` closes the observer when the host's stopping token is cancelled, which every stop path does: `bspeak host delete`, the empty-room stop, Ctrl+C.
+`CapturePipeline` takes an optional `ICaptureObserver` and makes one call per 32 ms window (`Window(window, result)`, right after the endpointer and before the room hears about it) one per transcript (`Transcribed(text)`), and one per floor release (`FloorReleased(release)`). It does not change endpointing or the floor. In the host the observer is `TurnObserver`, which owns the capture clock, feeds `TurnMetrics` (in the application layer, pure and unit tested), follows the room's event log for agent playback, and hands audio and events to `SessionRecorder`. `AudioRuntime.RunCaptureAsync` closes the observer when the host's stopping token is cancelled, which every stop path does: `bspeak host delete`, the empty-room stop, Ctrl+C.
 
 ## Relation to the turn-taking eval corpus
 

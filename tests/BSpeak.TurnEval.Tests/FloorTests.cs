@@ -276,6 +276,19 @@ public sealed class TurnStrategyTests
         Assert.All(scorer.Calls, c => Assert.True(c.End >= 65));
     }
 
+    [Theory]
+    [InlineData(false, 111)]  // the noise at window 60 starts the silence over: the cap is 50 windows after it
+    [InlineData(true, 70)]    // counted from the ship's silence (speech ended at window 19): 50 windows after that
+    public void Noise_after_the_ship_stretches_the_cap_unless_it_counts_from_the_ship(bool fromShip, int floorWindow)
+    {
+        var scorer = new FakeScorer((_, _) => 0.1f);
+        var turn = new TurnOptions { FloorMinSilenceMs = 1200, FloorCapMs = 1600, FloorCapFromShip = fromShip };
+        // One loud window at 60: too short to announce an onset, so the floor is not held for it.
+        var r = Run(new TurnStrategy(new AudioOptions(), turn, ShipRule.Silence, FloorRule.SmartTurn, scorer), Runs((0.9f, 20), (0f, 40), (0.6f, 1), (0f, 80)));
+        Assert.Equal(43 * Win, Assert.Single(r.Commits).Time, 6);
+        Assert.Equal(floorWindow * Win, Assert.Single(r.Floors), 6);
+    }
+
     [Fact]
     public void A_cap_that_waits_for_a_pause_cuts_at_the_first_pause_past_the_cap()
     {
