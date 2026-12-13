@@ -54,7 +54,8 @@ public sealed class RoomScreen
 
     private sealed record Speech(string Id, string Participant, string Text, DateTimeOffset QueuedAt);
 
-    public sealed record LogEntry(DateTimeOffset At, string Who, string Text, string? Style = null);
+    /// <param name="Utterance">The utterance id, for what you said, so a continuation can replace the part it continues.</param>
+    public sealed record LogEntry(DateTimeOffset At, string Who, string Text, string? Style = null, int? Utterance = null);
 
     private const int MaxLog = 200;
     private readonly List<Agent> _agents = [];
@@ -142,7 +143,10 @@ public sealed class RoomScreen
                 UserSpeaking = false;
                 UserSpeakingSince = null;
                 var to = S("addressedTo");
-                Add(at, to is null ? "you" : $"you > {to}", S("text") ?? "", "36");
+                int? I(string name) => data.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : null;
+                // A continuation carries the whole thought: it replaces the line for the part it continues.
+                if (I("continues") is { } earlier) _log.RemoveAll(e => e.Utterance == earlier);
+                Add(at, to is null ? "you" : $"you > {to}", S("text") ?? "", "36", I("utteranceId"));
                 break;
             }
             case "UtteranceDiscarded":
@@ -295,9 +299,9 @@ public sealed class RoomScreen
 
     private string TextOf(string speechId) => _speeches.TryGetValue(speechId, out var s) ? s.Text : "";
 
-    private void Add(DateTimeOffset at, string who, string text, string? style)
+    private void Add(DateTimeOffset at, string who, string text, string? style, int? utterance = null)
     {
-        _log.Add(new LogEntry(at, who, text, style));
+        _log.Add(new LogEntry(at, who, text, style, utterance));
         if (_log.Count > MaxLog) _log.RemoveRange(0, _log.Count - MaxLog);
     }
 

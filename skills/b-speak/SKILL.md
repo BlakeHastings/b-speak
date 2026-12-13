@@ -19,6 +19,8 @@ Conversation feels broken when the speaker goes quiet for half a minute while a 
 
 Each utterance has `forYou`: true when they named you, said "everyone", or named nobody while you were the one they were talking to. Other agents may share the room; let them answer what's meant for them.
 
+People pause mid-thought. An utterance with `continues` is them carrying on: it holds the whole thought and replaces the earlier one it names, so answer the whole thing, not the fragment.
+
 ## Speaking
 
 `bspeak speech post "<text>" --as <Name> --reply-to <utterance id>`

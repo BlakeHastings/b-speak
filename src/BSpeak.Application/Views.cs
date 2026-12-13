@@ -16,6 +16,9 @@ public sealed record InboxItem(long Seq, string Kind, DateTimeOffset At)
     public string? AddressedTo { get; init; }
     public string? Focus { get; init; }
     public bool? ForYou { get; init; }
+
+    /// <summary>For utterance: the earlier utterance this one continues. Its text is the whole thought; answer this one, not the earlier part.</summary>
+    public int? Continues { get; init; }
     public string? HandoffId { get; init; }
     public HandoffStatus? Status { get; init; }
     public string? By { get; init; }
@@ -46,7 +49,8 @@ public sealed record HandView(string SpeechId, string Participant, string Text);
 public sealed record TurnsView(TurnMode Mode, IReadOnlyList<HandView> Hands);
 
 /// <param name="ForYou">Addressed to you, to everyone, or unaddressed while you held focus.</param>
-public sealed record UtteranceView(int Id, string Text, string? AddressedTo, string? Focus, bool ForYou, DateTimeOffset At);
+/// <param name="Continues">The earlier utterance this one continues and replaces: the user carried on after a pause.</param>
+public sealed record UtteranceView(int Id, string Text, string? AddressedTo, string? Focus, bool ForYou, DateTimeOffset At, int? Continues = null);
 
 public sealed record UtteranceBatch(IReadOnlyList<UtteranceView> Utterances, bool TimedOut);
 

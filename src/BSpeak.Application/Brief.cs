@@ -52,6 +52,7 @@ public static class Brief
 
             - Every utterance carries `addressedTo`, `focus` and `forYou`. `forYou` is true when the user named you, said "everyone", or named nobody while you held focus.
             - Answer what is `forYou`. Stay quiet about the rest unless it is clearly about your work.
+            - An utterance with `continues` is the user carrying on after a pause. It holds the whole thought and replaces the earlier utterance it names, so answer it as one thing and drop any reply you started to the earlier part.
             - You get focus when the user names you and when you speak. The room gives the floor to one agent at a time, in order, and never while the user is talking, so just post and let the room schedule it.
 
             ## Hands up

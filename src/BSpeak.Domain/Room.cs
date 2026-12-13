@@ -10,6 +10,18 @@ public enum TurnMode { Open, HandsUp }
 /// <param name="Voices">TTS voices handed out to participants in order.</param>
 public sealed record RoomSettings(TimeSpan UserGap, TimeSpan IdleTimeout, IReadOnlyList<string> Voices, ControlPhrases ControlPhrases)
 {
+    /// <summary>
+    /// How soon after an utterance you may start talking again for what you say next to continue it rather than
+    /// start a new thought. Measured from when the utterance was recorded to the onset of the next one.
+    /// </summary>
+    public TimeSpan ContinuationWindow { get; init; } = TimeSpan.FromSeconds(3);
+
+    /// <summary>
+    /// The gap used instead of <see cref="UserGap"/> after an utterance the capture side marked tentative
+    /// (you stopped, but may not be done), before the floor goes to an agent.
+    /// </summary>
+    public TimeSpan TentativeGap { get; init; } = TimeSpan.FromSeconds(2);
+
     public static RoomSettings Default { get; } = new(
         TimeSpan.FromMilliseconds(700),
         TimeSpan.FromMinutes(30),
@@ -51,6 +63,27 @@ public sealed class Room(RoomSettings? settings = null) : AggregateRoot, IRoomVi
     private readonly Dictionary<string, int> _lastRelevant = new(StringComparer.Ordinal);
     private int _voiceCursor;
     private DateTimeOffset? _floorFreedAt;
+
+    /// <summary>Onsets whose transcript has not arrived yet, oldest first.</summary>
+    private readonly List<Onset> _onsets = [];
+
+    /// <summary>Counts agent speeches that started playing, so an onset can tell whether one played since an utterance.</summary>
+    private int _agentSpeechEpoch;
+
+    /// <summary>The utterance the next one may continue, or null when nothing can be continued.</summary>
+    private ChainHead? _chain;
+
+    /// <summary>The floor is not granted before this: the gap after your last utterance (longer when it was tentative).</summary>
+    private DateTimeOffset? _holdUntil;
+
+    /// <summary>Onsets older than this are dropped, so a transcript that never arrives cannot hold the floor forever.</summary>
+    private static readonly TimeSpan StaleOnset = TimeSpan.FromMinutes(2);
+
+    private sealed record Onset(DateTimeOffset At, int Epoch);
+
+    /// <param name="Text">The whole thought so far (every part merged, wake word removed).</param>
+    /// <param name="FocusBefore">Focus as it was before the first part, so the merged thought is addressed as if said at once.</param>
+    private sealed record ChainHead(int Id, string Text, DateTimeOffset At, int Epoch, string? FocusBefore);
 
     public RoomSettings Settings { get; } = settings ?? RoomSettings.Default;
     public IReadOnlyList<Participant> Participants => _participants;
@@ -157,6 +190,7 @@ public sealed class Room(RoomSettings? settings = null) : AggregateRoot, IRoomVi
     {
         if (!Listening) return;
         Listening = false;
+        _chain = null;
         Raise(new ListeningPaused(by));
     }
 
@@ -175,6 +209,7 @@ public sealed class Room(RoomSettings? settings = null) : AggregateRoot, IRoomVi
             throw new DomainViolation("wake-word-required", "wake-word mode needs a wake word, for example \"hey room\".");
         if (mode == ListeningMode.Always) wakeWord = null;
         if (mode == Mode && wakeWord == WakeWord) return;
+        _chain = null;
         Mode = mode;
         WakeWord = wakeWord;
         Raise(new ListeningModeChanged(mode, wakeWord));
@@ -182,47 +217,86 @@ public sealed class Room(RoomSettings? settings = null) : AggregateRoot, IRoomVi
 
     // ---------- what you say
 
-    /// <summary>Voice detection heard speech start. Raised before any transcript, so barge-in is instant.</summary>
+    /// <summary>
+    /// Voice detection heard speech start. Raised before any transcript, so barge-in is instant. Every onset is
+    /// later closed by exactly one <see cref="RecordUtterance"/> (an empty one when the turn was abandoned), and
+    /// remembers what was true when it happened, so whether it continues the previous utterance is decided here,
+    /// not seconds later when its transcript arrives. You count as speaking until every onset is closed.
+    /// </summary>
     public void BeginUserTurn(DateTimeOffset now)
     {
+        _onsets.Add(new Onset(now, _agentSpeechEpoch));
         if (UserSpeaking) return;
         UserSpeaking = true;
         Raise(new UserStartedSpeaking());
     }
 
+    /// <summary>An agent's speech started playing: what you say after this starts a new thought, not a continuation.</summary>
+    public void AgentStartedSpeaking() => _agentSpeechEpoch++;
+
     /// <summary>
     /// A finished utterance from speech to text. It becomes exactly one of: a control action,
     /// <see cref="UserSpoke"/> addressed by the resolver, or <see cref="UtteranceDiscarded"/>.
     /// </summary>
-    public void RecordUtterance(string text, DateTimeOffset now)
+    /// <param name="tentative">
+    /// The capture side thinks you stopped but may not be done: the floor waits <see cref="RoomSettings.TentativeGap"/>
+    /// instead of <see cref="RoomSettings.UserGap"/> before going to an agent.
+    /// </param>
+    /// <remarks>
+    /// An utterance continues the previous one (<see cref="UserSpoke.Continues"/>) when its onset came within the
+    /// continuation window after that utterance was recorded and no agent speech started playing in between. It gets
+    /// a new id, and its text, addressing and focus are worked out on the whole thought, as if said in one breath.
+    /// Control phrases, turn phrases and discards never merge, and all of them except noise end the chain.
+    /// </remarks>
+    public void RecordUtterance(string text, DateTimeOffset now, bool tentative = false)
     {
-        UserSpeaking = false;
-        UserStoppedAt = now;
         text = (text ?? "").Trim();
+        var empty = Words.Normalize(text).Length == 0;
+        var onset = TakeOnset(empty);
+        UserSpeaking = _onsets.Count > 0;
+        UserStoppedAt = now;
 
-        if (Words.Normalize(text).Length == 0) { Raise(new UtteranceDiscarded(DiscardReason.Empty)); return; }
+        if (empty)
+        {
+            // Noise or an abandoned onset closes its own turn and leaves the chain and any hold alone.
+            _holdUntil = Later(_holdUntil, now + Settings.UserGap);
+            Raise(new UtteranceDiscarded(DiscardReason.Empty));
+            return;
+        }
+        _holdUntil = now + (tentative ? Settings.TentativeGap : Settings.UserGap);
+        var head = onset is { } o && _chain is { } c && o.Epoch == c.Epoch && o.At - c.At <= Settings.ContinuationWindow ? c : null;
 
         var control = Settings.ControlPhrases.Match(text);
         if (!Listening)
         {
+            _chain = null;
             if (control == ControlAction.Resume) ResumeListening("voice");
             else Raise(new UtteranceDiscarded(DiscardReason.Paused));
             return;
         }
         if (control == ControlAction.Pause) { PauseListening("voice"); return; }
-        if (control == ControlAction.Resume) { Raise(new UtteranceDiscarded(DiscardReason.Control)); return; }
+        if (control == ControlAction.Resume) { _chain = null; Raise(new UtteranceDiscarded(DiscardReason.Control)); return; }
 
         if (Mode == ListeningMode.WakeWord)
         {
-            if (!Words.StartsWith(text, WakeWord!, out var rest) || Words.Normalize(rest).Length == 0)
+            // A continuation needs no wake word of its own: the part it continues had one.
+            if (Words.StartsWith(text, WakeWord!, out var rest))
             {
+                if (Words.Normalize(rest).Length == 0) { Raise(new UtteranceDiscarded(DiscardReason.NoWakeWord)); return; }
+                text = rest;
+            }
+            else if (head is null)
+            {
+                _chain = null;
                 Raise(new UtteranceDiscarded(DiscardReason.NoWakeWord));
                 return;
             }
-            text = rest;
         }
 
-        switch (TurnPhrases.Match(text))
+        var turn = TurnPhrases.Match(text);
+        if (turn is TurnAction.HandsUp or TurnAction.OpenFloor or TurnAction.AskHands || (turn == TurnAction.Next && _hands.Count > 0))
+            _chain = null;
+        switch (turn)
         {
             case TurnAction.HandsUp:
                 if (TurnMode == TurnMode.HandsUp) Raise(new UtteranceDiscarded(DiscardReason.Control));
@@ -240,21 +314,51 @@ public sealed class Room(RoomSettings? settings = null) : AggregateRoot, IRoomVi
                 return;
         }
 
-        var addressed = AddressResolver.Resolve(text, _participants.Select(p => p.Name));
-        if (addressed is not null && _hands.Any(h => h.Participant == addressed) && TurnPhrases.IsGoAhead(text, addressed))
+        var called = AddressResolver.Resolve(text, _participants.Select(p => p.Name));
+        if (called is not null && _hands.Any(h => h.Participant == called) && TurnPhrases.IsGoAhead(text, called))
         {
-            CallOn(addressed, "voice");
+            _chain = null;
+            CallOn(called, "voice");
             return;
         }
+
+        if (head is not null)
+        {
+            text = $"{head.Text} {text}";
+            Focus = head.FocusBefore is { } f && Find(f) is not null ? f : null;
+        }
+        var focusBefore = Focus;
+        var addressed = head is null ? called : AddressResolver.Resolve(text, _participants.Select(p => p.Name));
         if (addressed is not null && addressed != AddressResolver.Everyone) Focus = addressed;
 
         var id = ++UtteranceCount;
+        if (head is not null)
+        {
+            // Whoever the earlier part was meant for gets this one as their newest, so a reply to the part is stale.
+            foreach (var name in _lastRelevant.Where(kv => kv.Value == head.Id).Select(kv => kv.Key).ToList())
+                _lastRelevant[name] = id;
+        }
         if (addressed == AddressResolver.Everyone)
             foreach (var p in _participants) _lastRelevant[p.Name] = id;
         else if (addressed is not null) _lastRelevant[addressed] = id;
         else if (Focus is not null) _lastRelevant[Focus] = id;
 
-        Raise(new UserSpoke(id, text, addressed, Focus));
+        _chain = new ChainHead(id, text, now, _agentSpeechEpoch, focusBefore);
+        Raise(new UserSpoke(id, text, addressed, Focus, head?.Id));
+    }
+
+    /// <summary>
+    /// The onset this transcript closes. Transcripts arrive in onset order, so a real one takes the oldest. An empty
+    /// one is usually an abandoned onset, which capture reports at once, ahead of transcripts still being worked on,
+    /// so it takes the newest. Null when the utterance had no onset, which is then never a continuation.
+    /// </summary>
+    private Onset? TakeOnset(bool empty)
+    {
+        if (_onsets.Count == 0) return null;
+        var i = empty ? _onsets.Count - 1 : 0;
+        var onset = _onsets[i];
+        _onsets.RemoveAt(i);
+        return onset;
     }
 
     // ---------- the floor
@@ -333,13 +437,15 @@ public sealed class Room(RoomSettings? settings = null) : AggregateRoot, IRoomVi
 
     /// <summary>
     /// Grants the floor to the oldest queued speech when nobody holds it, you are not speaking,
-    /// and the gap since you stopped (or since the last speech ended) has passed. Otherwise does nothing.
+    /// and the gap since you stopped (the longer tentative gap when you may not be done) and since the last
+    /// speech ended has passed. Otherwise does nothing.
     /// </summary>
     public FloorSlot? TryGrantFloor(DateTimeOffset now)
     {
+        if (_onsets.RemoveAll(o => now - o.At > StaleOnset) > 0 && _onsets.Count == 0) UserSpeaking = false;
         if (FloorHolder is not null || UserSpeaking || _queue.Count == 0) return null;
-        var quietSince = Max(UserStoppedAt, _floorFreedAt);
-        if (quietSince is { } since && now - since < Settings.UserGap) return null;
+        if (_holdUntil is { } hold && now < hold) return null;
+        if (_floorFreedAt is { } freed && now - freed < Settings.UserGap) return null;
 
         var slot = _queue[0];
         _queue.RemoveAt(0);
@@ -389,6 +495,5 @@ public sealed class Room(RoomSettings? settings = null) : AggregateRoot, IRoomVi
     private Participant Require(string name) =>
         Find(name) ?? throw new DomainViolation("participant-unknown", $"'{name}' is not in the room. Join with participant post --name.");
 
-    private static DateTimeOffset? Max(DateTimeOffset? a, DateTimeOffset? b) =>
-        a is null ? b : b is null ? a : (a > b ? a : b);
+    private static DateTimeOffset Later(DateTimeOffset? a, DateTimeOffset b) => a is { } x && x > b ? x : b;
 }

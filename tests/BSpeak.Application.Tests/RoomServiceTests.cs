@@ -119,6 +119,7 @@ public sealed class RoomServiceTests
         h.Say("Atlas, run the tests.");
         await Task.Delay(50);
         Assert.False(wait.IsCompleted);
+        h.Clock.Advance(5);                                                // a new thought, not a continuation
         h.Say("Everyone, quick break.");
         var batch = await wait;
         Assert.Equal(2, Assert.Single(batch.Utterances).Id);

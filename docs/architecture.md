@@ -61,12 +61,12 @@ The capture pipeline also has one observer seam (`ICaptureObserver`: a call per 
 
 | Aggregate | Domain operations | Invariants it enforces |
 |---|---|---|
-| **Room** (one per host) | `Join`, `Leave`, `Touch`, `ExpireIdle`, `PauseListening`, `ResumeListening`, `SetMode`, `BeginUserTurn`, `RecordUtterance`, `RequestFloor`, `RaisesHand`, `CallOn`, `SetTurnMode`, `TryGrantFloor`, `ReleaseFloor`, `ReturnFloor` | Names are speakable, unique, not confusable with each other by ear, and use no reserved or control-phrase word; one floor holder at a time; the floor is never granted while you speak or inside the gap after; nothing but the resume phrase gets through while listening is paused |
+| **Room** (one per host) | `Join`, `Leave`, `Touch`, `ExpireIdle`, `PauseListening`, `ResumeListening`, `SetMode`, `BeginUserTurn`, `RecordUtterance`, `AgentStartedSpeaking`, `RequestFloor`, `RaisesHand`, `CallOn`, `SetTurnMode`, `TryGrantFloor`, `ReleaseFloor`, `ReturnFloor` | Names are speakable, unique, not confusable with each other by ear, and use no reserved or control-phrase word; one floor holder at a time; the floor is never granted while you speak or inside the gap after; nothing but the resume phrase gets through while listening is paused |
 | **Speech** (one per thing an agent says) | `Queue`, `Start`, `SentencePlayed`, `Finish`, `Interrupt`, `Withdraw`, `Revise` | Plain spoken text only: no code fences, inline code, bullets, headings, tables, bold, links or raw URLs; at most a configured length (600 characters by default); state moves Queued to Playing to Finished or Interrupted, or Queued to Withdrawn, and never back; only its own participant may withdraw or revise it, and only while it waits; a `--reply-to` speech is rejected if the conversation has moved on (see below) |
 
 `Speech` asks the room what it needs through a narrow `IRoomView` (is this participant here, how many utterances exist, which is the newest one meant for this participant), so the two aggregates stay separate.
 
-**Host-only commands.** `BeginUserTurn`, `RecordUtterance`, `TryGrantFloor`, `Start`, `SentencePlayed`, `Finish` and `Interrupt` are issued by the host itself: by the audio pipeline, by playback callbacks, or by policies. They live in the domain so their rules are tested, but no CLI or HTTP resource exposes them.
+**Host-only commands.** `BeginUserTurn`, `RecordUtterance`, `AgentStartedSpeaking`, `TryGrantFloor`, `Start`, `SentencePlayed`, `Finish` and `Interrupt` are issued by the host itself: by the audio pipeline, by playback callbacks, or by policies. They live in the domain so their rules are tested, but no CLI or HTTP resource exposes them.
 
 ### Participants and voices
 
@@ -94,7 +94,9 @@ The skill tells agents: answer when addressed; when nothing is addressed, the fo
 Only one voice plays at a time.
 
 - `speech post` queues a Speech and requests the floor. Requests are granted in order.
-- The floor is never granted while you are speaking, or until a short gap (700 ms by default) after you stop or after the previous speech ends, so you always get the chance to answer first.
+- The floor is never granted while you are speaking, or until a short gap (`room.userGapMs`, 700 ms by default) after you stop or after the previous speech ends, so you always get the chance to answer first. You count as speaking from voice onset until that turn's transcript arrives, and until every later onset's transcript has arrived too, so carrying on while the last part is still being transcribed keeps the floor shut.
+- **Floor hold.** The capture side can record an utterance as tentative (`RoomService.Utterance(text, tentative: true)`): you stopped, but may not be done. The floor then waits `room.tentativeGapMs` (2000 ms by default) instead of the user gap. A later real utterance replaces the hold with its own gap; noise and abandoned onsets can only lengthen it. Nothing marks utterances tentative yet; an end-of-turn model in the capture pipeline is meant to.
+- **Continuation.** People pause mid-thought long enough to end a turn. When you start speaking again within `room.continuationWindowMs` (3000 ms by default) of an utterance being recorded, and no agent speech started playing in between, the next utterance continues it. It gets a new id and `continues: <earlier id>`; its text is the whole thought so far, and its addressing and focus are worked out on that text as if said in one breath, so "Atlas, look at the parser ... and also the tests" stays addressed to Atlas. Whoever the earlier part was meant for gets the new id as their newest, so a `--reply-to` the part is rejected with `conversation-moved-on`. Chains keep merging (a third part continues the second). The check uses what was true at the continuation's onset, not when its transcript arrives seconds later. If an agent had started playing, it is a new thought: barge-in stops the agent as usual and the new utterance stands alone. Noise and abandoned onsets in between neither break the chain nor restart the window. Control phrases, turn phrases ("hands up", "next", "Atlas, go ahead"), and anything discarded (paused, no wake word) never merge, and they end the chain, as do pausing listening and changing the listening mode. In wake-word mode a continuation needs no wake word of its own (one is removed if said). An utterance with no onset is never a continuation. The room view shows the merged thought as one line.
 - When you start speaking during playback, playback stops at once (barge-in). With a headset the mic does not hear the speaker, so barge-in works in v1 without echo cancellation. The interrupted Speech records the last sentence you fully heard, so the agent knows what got through. A speech that had the floor but had not started playing is withdrawn, and once you finish a sentence everything still queued is withdrawn too: nothing resumes on its own, so each agent decides whether what it was going to say still fits.
 - **Hands up.** The room has a turn mode: `open` (above) or `hands-up` (said as "hands up" and "open floor", or `turns put`). In hands up, a new speech raises a hand instead of joining the line, unless it is a direct reply (its `--reply-to` is the newest utterance meant for that participant), which skips the line. Hands are never granted by themselves: the user calls on one ("Atlas, go ahead", or "next" for the first one up; `turns call` from the CLI or the room view), which moves it to the front of the line. One hand per participant (`hand-already-up`); `speech patch` revises a waiting speech and keeps its place, so an agent keeps working and keeps its hand current instead of stacking stale messages. Hands survive new utterances; going back to an open floor lowers them into the line in order. "Who has their hand up?" is answered aloud by the room in a voice no agent uses.
 - `--reply-to <utterance>` makes the speech conditional: if a newer utterance meant for this participant (addressed to it, to everyone, or unaddressed while it holds focus) arrived after it, the post is rejected with the rule `conversation-moved-on`, so the agent reads the new utterance before answering a stale one.
@@ -121,7 +123,7 @@ The host plays a short earcon (a distinct tone) on pause and resume so you know 
 | `ListeningPaused`, `ListeningResumed` | by (voice, cli, or cli:name) |
 | `ListeningModeChanged` | mode, wakeWord |
 | `UserStartedSpeaking` | none |
-| `UserSpoke` | utteranceId, text, addressedTo, focus |
+| `UserSpoke` | utteranceId, text, addressedTo, focus, continues (the utterance this one continues, or null) |
 | `UtteranceDiscarded` | reason (empty, paused, no-wake-word, control); never the text |
 | `FloorGranted` | speechId, participant |
 | `TurnModeChanged` | mode (open, hands-up), by |
@@ -167,7 +169,7 @@ The host plays a short earcon (a distinct tone) on pause and resume so you know 
 | Whenever | Then |
 |---|---|
 | `UserStartedSpeaking` while a speech holds the floor (**Barge-in**) | Interrupt it if playing; withdraw it (reason `interrupted`) if it had not started; stop playback and drop audio still in flight |
-| `UserSpoke` (**Drop stale speech**) | Withdraw every speech still waiting except raised hands (reason `user-spoke`): it was written before what the user just said. Agents see each in their inbox (`speech-withdrawn` with its text) and decide whether to say any of it again. Noise and coughs produce no `UserSpoke`, so they leave the queue alone |
+| `UserSpoke` (**Drop stale speech**) | Withdraw every speech still waiting except raised hands (reason `user-spoke`): it was written before what the user just said. A continuation is a `UserSpoke` too, so a reply queued against the part is withdrawn when the rest arrives; speech already withdrawn is not touched again. Agents see each in their inbox (`speech-withdrawn` with its text) and decide whether to say any of it again. Noise and coughs produce no `UserSpoke`, so they leave the queue alone |
 | `FloorGranted` (**Play on grant**) | Ask the render side to synthesize and play it |
 | `ListeningPaused`, `ListeningResumed` (**Earcon**) | Play the matching tone |
 | `HandRaised` (**Chime**) | Play a soft single tone |
@@ -208,14 +210,14 @@ Commands are `bspeak <resource> <verb>` with the HTTP verbs `get`, `list`, `post
 |---|---|---|
 | brief | `get` | The voice rules, room etiquette, the current participants and listening state. The agent reads this first |
 | participant | `post [--name]`, `list`, `delete` | Join (without a name the host picks a distinct one), see who is in the room, leave |
-| utterance | `list [--after <id>] [--for-you] [--wait] [--timeout]` | What the user said, with `addressedTo`, `focus` and `forYou`. `--for-you` skips utterances meant for others |
+| utterance | `list [--after <id>] [--for-you] [--wait] [--timeout]` | What the user said, with `addressedTo`, `focus`, `forYou` and `continues`. `--for-you` skips utterances meant for others |
 | speech | `post <text> [--reply-to] [--wait]`, `get`, `list`, `delete` | Say something; `--wait` returns when it finished or was interrupted; `delete` withdraws a queued speech |
 | listening | `get`, `put on\|off`, `patch --mode` | The toggle and the mode |
 | event | `list [--after] [--wait]` | The raw event log |
 | model | `list`, `pull` | Local model files. Runs in the CLI itself, so you see download progress |
 | device, config | `device list`, `config get` | Devices and settings. Edit `~/.bspeak/config.json` to change providers, models, voices and devices, then restart the host |
 | host | `get` (status), `delete` (stop) | `bspeak serve [--no-audio]` runs it in the foreground |
-| utterance | `post "<text>"` | Type as if you had said it: for testing, or without a mic |
+| utterance | `post "<text>"` | Type as if you had said it: for testing, or without a mic. It counts as an onset too, so a post within the continuation window of the last one, with no agent speech between, continues it |
 | selftest | `[--play]` | Speaks a sentence and transcribes it back through the real engines, no mic needed |
 
 | inbox | `list --as <name> [--after <seq>] [--wait]` | The voice agent's wait: utterances, updates on its handoffs, its own interruptions and withdrawn speech. Returns `next` to pass back, and a `context` block (who was heard last and how long ago, when you last spoke, when the user last spoke to you) for judging whether to open with a micro introduction |

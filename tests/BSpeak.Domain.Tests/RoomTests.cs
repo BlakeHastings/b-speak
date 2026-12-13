@@ -141,10 +141,13 @@ public sealed class RoomTests
     {
         var room = RoomWith();
         room.BeginUserTurn(T0);
-        room.BeginUserTurn(T0);
+        room.BeginUserTurn(T0);                                    // a second onset before the first transcript
         Single<UserStartedSpeaking>(room);
         room.RecordUtterance("  ...  ", T0);
         Assert.Equal(DiscardReason.Empty, Single<UtteranceDiscarded>(room).Reason);
+        Assert.True(room.UserSpeaking);                            // the second turn is still open
+        room.RecordUtterance("", T0);
+        Single<UtteranceDiscarded>(room);
         Assert.False(room.UserSpeaking);
     }
 

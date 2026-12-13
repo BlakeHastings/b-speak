@@ -187,7 +187,7 @@ public sealed class RoomService
             switch (e.Event)
             {
                 case UserSpoke u:
-                    items.Add(new InboxItem(e.Seq, "utterance", e.At) { UtteranceId = u.UtteranceId, Text = u.Text, AddressedTo = u.AddressedTo, Focus = u.Focus, ForYou = IsForYou(u, name) });
+                    items.Add(new InboxItem(e.Seq, "utterance", e.At) { UtteranceId = u.UtteranceId, Text = u.Text, AddressedTo = u.AddressedTo, Focus = u.Focus, ForYou = IsForYou(u, name), Continues = u.Continues });
                     break;
                 case HandoffUpdated h when h.From == name:
                     items.Add(new InboxItem(e.Seq, "handoff", e.At) { HandoffId = h.HandoffId, Status = h.Status, Text = h.Note, By = h.By });
@@ -348,7 +348,9 @@ public sealed class RoomService
 
     public void SpeechOnset() => Run(() => _room.BeginUserTurn(_clock.Now));
 
-    public void Utterance(string transcript) => Run(() => _room.RecordUtterance(transcript, _clock.Now));
+    /// <summary>A finished transcript (empty when the turn was abandoned or held no words).</summary>
+    /// <param name="tentative">You stopped but may not be done: the room waits the longer tentative gap before giving an agent the floor.</param>
+    public void Utterance(string transcript, bool tentative = false) => Run(() => _room.RecordUtterance(transcript, _clock.Now, tentative));
 
     // ================= audio pipeline (render side)
 
@@ -357,6 +359,8 @@ public sealed class RoomService
         if (!_speeches.TryGetValue(speechId, out var speech)) return;
         if (speech.State != SpeechState.Queued || _room.FloorHolder?.SpeechId != speechId) return;
         speech.Start(_grantedVoices.GetValueOrDefault(speechId) ?? VoiceOf(speech.Participant));
+        // Counts even for a goodbye from an agent that already left: the user heard an agent speak, so what they say next is a new thought.
+        _room.AgentStartedSpeaking();
     });
 
     public void SentencePlayed(string speechId, int index) => Run(() =>
@@ -567,7 +571,7 @@ public sealed class RoomService
         _log.After(0, int.MaxValue)
             .Where(s => s.Event is UserSpoke u && u.UtteranceId > after)
             .Select(s => (Stored: s, Spoke: (UserSpoke)s.Event))
-            .Select(x => new UtteranceView(x.Spoke.UtteranceId, x.Spoke.Text, x.Spoke.AddressedTo, x.Spoke.Focus, IsForYou(x.Spoke, name), x.Stored.At))
+            .Select(x => new UtteranceView(x.Spoke.UtteranceId, x.Spoke.Text, x.Spoke.AddressedTo, x.Spoke.Focus, IsForYou(x.Spoke, name), x.Stored.At, x.Spoke.Continues))
             .Where(u => !forYouOnly || u.ForYou)
             .ToList();
 

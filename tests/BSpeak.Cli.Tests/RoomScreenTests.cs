@@ -133,4 +133,17 @@ public sealed class RoomScreenTests
         Assert.Contains(rows, r => r.Plain.EndsWith("line 50"));
         Assert.DoesNotContain(rows, r => r.Plain.EndsWith("line 1"));
     }
+
+    [Fact]
+    public void A_continued_utterance_shows_as_one_line()
+    {
+        On("ParticipantJoined", new { name = "Atlas", voice = "Miles" });
+        On("UserSpoke", new { utteranceId = 1, text = "Atlas, look at the parser", addressedTo = "Atlas" }, 1);
+        On("SpeechWithdrawn", new { speechId = "s9", participant = "Atlas", reason = "user-spoke" }, 2);
+        On("UserSpoke", new { utteranceId = 2, text = "Atlas, look at the parser and the lexer.", addressedTo = "Atlas", continues = 1 }, 3);
+        On("UserSpoke", new { utteranceId = 3, text = "Thanks.", addressedTo = (string?)null }, 9);
+
+        var said = _screen.Log.Where(e => e.Who.StartsWith("you")).Select(e => e.Text).ToList();
+        Assert.Equal(["Atlas, look at the parser and the lexer.", "Thanks."], said);
+    }
 }

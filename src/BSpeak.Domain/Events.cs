@@ -40,7 +40,8 @@ public sealed record ListeningPaused(string By) : DomainEvent { public override 
 public sealed record ListeningResumed(string By) : DomainEvent { public override string Stream => "room"; }
 public sealed record ListeningModeChanged(ListeningMode Mode, string? WakeWord) : DomainEvent { public override string Stream => "room"; }
 public sealed record UserStartedSpeaking : DomainEvent { public override string Stream => "room"; }
-public sealed record UserSpoke(int UtteranceId, string Text, string? AddressedTo, string? Focus) : DomainEvent { public override string Stream => "room"; }
+/// <param name="Continues">The utterance this one continues: you picked up again after a short pause, so this one carries the whole thought and replaces it.</param>
+public sealed record UserSpoke(int UtteranceId, string Text, string? AddressedTo, string? Focus, int? Continues = null) : DomainEvent { public override string Stream => "room"; }
 public sealed record UtteranceDiscarded(DiscardReason Reason) : DomainEvent { public override string Stream => "room"; }
 public sealed record FloorGranted(string SpeechId, string Participant) : DomainEvent { public override string Stream => "room"; }
 

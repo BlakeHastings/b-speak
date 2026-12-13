@@ -10,6 +10,13 @@ namespace BSpeak.Host;
 public sealed class RoomOptions
 {
     public int UserGapMs { get; set; } = 700;
+
+    /// <summary>Start talking again within this long after an utterance and what you say continues it.</summary>
+    public int ContinuationWindowMs { get; set; } = 3000;
+
+    /// <summary>The gap before an agent may speak after an utterance the capture side marked tentative.</summary>
+    public int TentativeGapMs { get; set; } = 2000;
+
     public int IdleTimeoutMinutes { get; set; } = 30;
 
     /// <summary>
@@ -39,7 +46,11 @@ public sealed class BSpeakConfig
         TimeSpan.FromMilliseconds(Room.UserGapMs),
         TimeSpan.FromMinutes(Room.IdleTimeoutMinutes),
         Tts.RoomVoices,
-        new ControlPhrases(Room.PausePhrases, Room.ResumePhrases));
+        new ControlPhrases(Room.PausePhrases, Room.ResumePhrases))
+    {
+        ContinuationWindow = TimeSpan.FromMilliseconds(Room.ContinuationWindowMs),
+        TentativeGap = TimeSpan.FromMilliseconds(Room.TentativeGapMs),
+    };
 
     public SpeechRules ToSpeechRules() => new(Room.MaxSpeechLength);
 
