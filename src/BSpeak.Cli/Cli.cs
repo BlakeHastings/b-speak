@@ -328,7 +328,7 @@ public static class Cli
     {
         var config = Profile.LoadConfig();
         using var factory = LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true));
-        var store = new ModelStore(Profile.ModelsDir, config.Stt, config.Tts, factory.CreateLogger("bspeak"));
+        var store = new ModelStore(Profile.ModelsDir, config.Stt, config.Tts, factory.CreateLogger("bspeak"), config.Turn);
         switch (verb)
         {
             case "list":

@@ -189,6 +189,7 @@ Each capability is a port with swappable implementations, chosen in config.
 | Speech to text | Whisper (whisper.cpp via Whisper.net) | OpenAI-compatible `/v1/audio/transcriptions` |
 | Text to speech | An ordered list, stepping down automatically: Phonon 31M (Gradium, Apache 2.0) through Gradium's streaming `ptts-openai-server` in Docker (b-speak runs the container), then Gradium's `ptts` CLI, then Kokoro (KokoroSharp, in-process, runs anywhere .NET does) | Any OpenAI-compatible `/v1/audio/speech` (for example a LiteLLM gateway), streaming if it supports raw PCM; can sit anywhere in the list |
 | Voice activity detection | Silero VAD (ONNX) | n/a |
+| End of turn (not wired in yet) | Smart Turn v3.2 (Pipecat, BSD 2-Clause, ONNX int8): hears from intonation whether a pause ends the turn. Fetched only with `"turn": { "smartTurn": true }` | n/a |
 | Audio I/O | PortAudio (WASAPI on Windows) | n/a |
 
 - **Seamless local models.** `bspeak model pull` downloads the default local models into the profile folder, and the host pulls them on first use if missing. No server or endpoint to run.
@@ -246,6 +247,7 @@ An optional queue for passing work between agents. `Post` needs a participant in
 ## Not built yet
 
 - `provider put` and `device put`. Edit config.json for now.
+- Using the end of turn model in the endpointer. `SmartTurnDetector` runs (about 60 ms on 8 s of audio on the CPU) but nothing calls it yet; the turn still ends after a fixed silence.
 - A dedicated wake-word model (openWakeWord-style) to save running speech to text on everything. The transcript-match version of `wake-word` mode is built.
 - Acoustic echo cancellation for room speakers (v1 assumes a headset). See the WebRTC APM notes in the `dotnet-local-voice` skill.
 - MCP server adapter.

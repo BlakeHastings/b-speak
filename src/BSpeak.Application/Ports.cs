@@ -69,6 +69,17 @@ public interface IVoiceActivityDetector
     void Reset();
 }
 
+/// <summary>
+/// Judges from the sound of the user's turn so far (16 kHz mono) whether they have finished it, for example
+/// a falling, finished intonation against a trailing "so, um". Meant to run when the voice activity detector
+/// hears a pause, to tell a thinking pause from the end of a thought.
+/// </summary>
+public interface IEndOfTurnDetector
+{
+    /// <summary>The probability, 0 to 1, that the speaker has finished. Pass the whole turn; only the end may be used.</summary>
+    float CompletionProbability(ReadOnlySpan<float> audio16k);
+}
+
 public sealed record StoredEvent(long Seq, DateTimeOffset At, DomainEvent Event);
 
 /// <summary>Append-only log of accepted events. Every reader keeps its own position.</summary>

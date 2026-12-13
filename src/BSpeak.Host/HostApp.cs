@@ -261,7 +261,7 @@ public static class HostApp
         });
 
         api.MapGet("/devices", () => PortAudioSystem.List());
-        api.MapGet("/models", () => new ModelStore(Profile.ModelsDir, config.Stt, config.Tts, app.Logger).List());
+        api.MapGet("/models", () => new ModelStore(Profile.ModelsDir, config.Stt, config.Tts, app.Logger, config.Turn).List());
     }
 
     private static object Listening(RoomService room)

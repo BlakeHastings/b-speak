@@ -13,7 +13,7 @@ public sealed record ModelFile(string Name, string Path, string Source, bool Pre
 /// so a person never has to run a model server or fetch files by hand. Each text to speech provider
 /// fetches its own files only when the chain tries it, so a failed download just steps down.
 /// </summary>
-public sealed class ModelStore(string modelsDir, SttOptions stt, TtsOptions tts, ILogger logger)
+public sealed class ModelStore(string modelsDir, SttOptions stt, TtsOptions tts, ILogger logger, TurnOptions? turn = null)
 {
     private const string SileroUrl = "https://raw.githubusercontent.com/snakers4/silero-vad/master/src/silero_vad/data/silero_vad.onnx";
     private const string KokoroBase = "https://github.com/taylorchu/kokoro-onnx/releases/download/v0.2.0/";
@@ -25,13 +25,20 @@ public sealed class ModelStore(string modelsDir, SttOptions stt, TtsOptions tts,
     private const string PhononRepo = "https://huggingface.co/gradium/phonon-31m-en/resolve/92741c5b07d085ff840e26fea8ce43110b87852f/";
     private static readonly string[] PhononFiles = ["config.json", "tokenizer.json", "model.q8.gguf", "default-voice.safetensors"];
 
+    // Pipecat's Smart Turn v3.2, int8 build for the CPU (BSD 2-Clause), pinned to a Hugging Face revision and checksum.
+    private const string SmartTurnFile = "smart-turn-v3.2-cpu.onnx";
+    private const string SmartTurnUrl = "https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/f766f81d3cfdf7737ac64aad813d91bbfd56bf93/" + SmartTurnFile;
+    private const string SmartTurnSha256 = "2bb026316b14a660486a75b1733cd3fbab8c2fd0314dc9af7be49f8cca967e4f";
+
     public string SileroPath => Path.Combine(modelsDir, "silero_vad.onnx");
     public string WhisperPath => Path.Combine(modelsDir, $"ggml-{stt.Model}.bin");
     public string KokoroPath => Path.Combine(modelsDir, KokoroAsset(tts.Kokoro.Variant));
     public string PhononModelDir => Path.Combine(modelsDir, "phonon-31m-en");
     public string PttsDir => Path.Combine(modelsDir, $"ptts-{PttsVersion}");
+    public string SmartTurnPath => Path.Combine(modelsDir, SmartTurnFile);
 
     private bool UsesWhisper => stt.Provider.Equals("whisper", StringComparison.OrdinalIgnoreCase);
+    private bool UsesSmartTurn => turn?.SmartTurn == true;
     private bool Uses(string provider) => tts.Providers.Any(p => p.Equals(provider, StringComparison.OrdinalIgnoreCase));
 
     public IReadOnlyList<ModelFile> List()
@@ -44,6 +51,7 @@ public sealed class ModelStore(string modelsDir, SttOptions stt, TtsOptions tts,
             files.Add(Describe("text to speech (Phonon 31M English)", Path.Combine(PhononModelDir, "model.q8.gguf"), "huggingface gradium/phonon-31m-en"));
         }
         if (Uses("kokoro")) files.Add(Describe($"text to speech (Kokoro {tts.Kokoro.Variant})", KokoroPath, KokoroBase + KokoroAsset(tts.Kokoro.Variant)));
+        if (UsesSmartTurn) files.Add(Describe("end of turn (Smart Turn v3.2)", SmartTurnPath, SmartTurnUrl));
         return files;
     }
 
@@ -61,6 +69,14 @@ public sealed class ModelStore(string modelsDir, SttOptions stt, TtsOptions tts,
 
     public Task EnsureKokoroAsync(CancellationToken ct = default) =>
         EnsureAsync(KokoroPath, $"Kokoro {tts.Kokoro.Variant}", ct => DownloadUrl(KokoroBase + KokoroAsset(tts.Kokoro.Variant), ct), ct);
+
+    /// <summary>Downloads the Smart Turn end of turn model (checksum verified). Returns its path.</summary>
+    public async Task<string> EnsureSmartTurnAsync(CancellationToken ct = default)
+    {
+        Directory.CreateDirectory(modelsDir);
+        await EnsureAsync(SmartTurnPath, "Smart Turn v3.2", ct => DownloadUrl(SmartTurnUrl, ct), ct, SmartTurnSha256);
+        return SmartTurnPath;
+    }
 
     /// <summary>Downloads Gradium's ptts runner (checksum verified) and the Phonon checkpoint. Returns the ptts path.</summary>
     public async Task<string> EnsurePhononAsync(CancellationToken ct = default)
@@ -101,8 +117,9 @@ public sealed class ModelStore(string modelsDir, SttOptions stt, TtsOptions tts,
             else await EnsurePhononAsync(ct);
         }
         if (Uses("kokoro")) await EnsureKokoroAsync(ct);
+        if (UsesSmartTurn) await EnsureSmartTurnAsync(ct);
     }
-    private async Task EnsureAsync(string path, string what, Func<CancellationToken, Task<Stream>> open, CancellationToken ct)
+    private async Task EnsureAsync(string path, string what, Func<CancellationToken, Task<Stream>> open, CancellationToken ct, string? sha256 = null)
     {
         if (File.Exists(path) && new FileInfo(path).Length > 0) return;
         logger.LogInformation("[models] downloading {What} to {Path}", what, path);
@@ -118,6 +135,16 @@ public sealed class ModelStore(string modelsDir, SttOptions stt, TtsOptions tts,
                 await dst.WriteAsync(buffer.AsMemory(0, read), ct);
                 total += read;
                 if (total >= nextLog) { logger.LogInformation("[models] {What}: {Mb} MB", what, total >> 20); nextLog += 50L << 20; }
+            }
+        }
+        if (sha256 is not null)
+        {
+            string hash;
+            await using (var written = File.OpenRead(tmp)) hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(written, ct));
+            if (hash != sha256)
+            {
+                File.Delete(tmp);
+                throw new InvalidDataException($"The {what} download failed its checksum ({hash}).");
             }
         }
         File.Move(tmp, path, overwrite: true);

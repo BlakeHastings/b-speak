@@ -122,3 +122,13 @@ public sealed class PhononServerOptions
     /// <summary>How long to wait for the container to load the model (the first start downloads it).</summary>
     public int StartTimeoutSeconds { get; set; } = 240;
 }
+
+/// <summary>End of turn settings (the <c>turn</c> section of config.json).</summary>
+public sealed class TurnOptions
+{
+    /// <summary>
+    /// Fetch and list Pipecat's Smart Turn model, which hears from intonation whether the user has finished.
+    /// Off by default: nothing uses it yet, so it is not downloaded unless asked for.
+    /// </summary>
+    public bool SmartTurn { get; set; }
+}
