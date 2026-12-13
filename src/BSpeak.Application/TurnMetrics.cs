@@ -1,0 +1,108 @@
+namespace BSpeak.Application;
+
+/// <summary>What <see cref="TurnMetrics"/> concluded about the turn that just committed.</summary>
+public enum TurnVerdictKind
+{
+    /// <summary>You started again soon after your last turn ended, before any agent began speaking.</summary>
+    ProbableCutOff,
+
+    /// <summary>An agent began speaking soon after your last turn ended, and you talked over it to go on.</summary>
+    ProbableTalkedOver,
+}
+
+/// <param name="SecondsAfterCommit">
+/// For a cut-off: how long after the previous commit you started again. For talked-over: how long after the previous
+/// commit the agent began speaking.
+/// </param>
+public sealed record TurnVerdict(TurnVerdictKind Kind, double SecondsAfterCommit);
+
+/// <param name="Commits">Turns the endpointer ended and sent to speech to text.</param>
+/// <param name="BargeIns">Times you started speaking while an agent was playing.</param>
+/// <param name="ProbableCutOffs">
+/// Commits followed, within <paramref name="CutOffWindowSeconds"/> and before any agent speech began, by you speaking
+/// again (that turn itself committed). The endpointer probably ended your turn in the middle of a thought.
+/// </param>
+/// <param name="ProbableTalkedOver">
+/// Barge-ins on agent speech that began within <paramref name="TalkedOverWindowSeconds"/> of a commit (that turn itself
+/// committed): the agent probably started over the rest of your thought.
+/// </param>
+public sealed record TurnStats(int Commits, int BargeIns, int ProbableCutOffs, int ProbableTalkedOver,
+    double CutOffWindowSeconds, double TalkedOverWindowSeconds);
+
+/// <summary>
+/// Live heuristics for "how often does it cut me off", fed from the capture side in one time base (seconds of
+/// audio fed to the endpointer). A resumption is judged when the endpointer reports onset and is only counted
+/// once that new turn commits, so a cough that is abandoned as noise does not count. Thread safe.
+/// </summary>
+public sealed class TurnMetrics(double cutOffWindowSeconds = TurnMetrics.DefaultCutOffWindowSeconds, double talkedOverWindowSeconds = TurnMetrics.DefaultTalkedOverWindowSeconds)
+{
+    public const double DefaultCutOffWindowSeconds = 2.0;
+    public const double DefaultTalkedOverWindowSeconds = 1.5;
+
+    private readonly object _gate = new();
+    private double? _lastCommit;
+    private double? _agentStartedAfterCommit;
+    private bool _agentPlaying;
+    private TurnVerdict? _pending;
+    private int _commits, _bargeIns, _cutOffs, _talkedOver;
+
+    public TurnStats Snapshot()
+    {
+        lock (_gate) return new TurnStats(_commits, _bargeIns, _cutOffs, _talkedOver, cutOffWindowSeconds, talkedOverWindowSeconds);
+    }
+
+    /// <summary>The endpointer heard you start speaking.</summary>
+    public void Onset(double seconds)
+    {
+        lock (_gate)
+        {
+            _pending = null;
+            if (_agentPlaying)
+            {
+                _bargeIns++;
+                if (_lastCommit is { } c && _agentStartedAfterCommit is { } s && s - c <= talkedOverWindowSeconds)
+                    _pending = new TurnVerdict(TurnVerdictKind.ProbableTalkedOver, s - c);
+            }
+            else if (_lastCommit is { } c && _agentStartedAfterCommit is null && seconds - c <= cutOffWindowSeconds)
+                _pending = new TurnVerdict(TurnVerdictKind.ProbableCutOff, seconds - c);
+        }
+    }
+
+    /// <summary>The endpointer ended your turn. Returns the verdict on how this turn began, if it counts as one.</summary>
+    public TurnVerdict? Committed(double seconds)
+    {
+        lock (_gate)
+        {
+            _commits++;
+            var verdict = _pending;
+            _pending = null;
+            if (verdict?.Kind == TurnVerdictKind.ProbableCutOff) _cutOffs++;
+            else if (verdict?.Kind == TurnVerdictKind.ProbableTalkedOver) _talkedOver++;
+            _lastCommit = seconds;
+            _agentStartedAfterCommit = null;
+            return verdict;
+        }
+    }
+
+    /// <summary>The endpointer dropped the turn as noise: whatever it began does not count.</summary>
+    public void Abandoned(double seconds)
+    {
+        lock (_gate) _pending = null;
+    }
+
+    /// <summary>An agent's speech began playing.</summary>
+    public void AgentStarted(double seconds)
+    {
+        lock (_gate)
+        {
+            _agentPlaying = true;
+            if (_lastCommit is not null) _agentStartedAfterCommit ??= seconds;
+        }
+    }
+
+    /// <summary>An agent's speech finished or was interrupted.</summary>
+    public void AgentStopped(double seconds)
+    {
+        lock (_gate) _agentPlaying = false;
+    }
+}

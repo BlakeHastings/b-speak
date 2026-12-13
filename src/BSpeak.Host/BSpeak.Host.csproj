@@ -11,6 +11,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="BSpeak.Infrastructure.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\BSpeak.Infrastructure.Speech\BSpeak.Infrastructure.Speech.csproj" />
     <ProjectReference Include="..\BSpeak.Infrastructure.Audio\BSpeak.Infrastructure.Audio.csproj" />
   </ItemGroup>

@@ -5,7 +5,7 @@ using PortAudioSharp;
 namespace BSpeak.Infrastructure.Audio;
 
 /// <summary>Input-only PortAudio stream. The real-time callback only copies each mic buffer out to <see cref="Frames"/>.</summary>
-public sealed class CaptureDevice(AudioOptions options) : IDisposable
+public sealed class CaptureDevice(AudioOptions options) : ICaptureSource, IDisposable
 {
     private readonly Channel<float[]> _frames = Channel.CreateBounded<float[]>(
         new BoundedChannelOptions(512) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true, SingleWriter = true });

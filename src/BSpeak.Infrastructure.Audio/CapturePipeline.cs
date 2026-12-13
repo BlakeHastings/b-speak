@@ -8,16 +8,18 @@ namespace BSpeak.Infrastructure.Audio;
 /// The capture side: mic frames at the device rate, resampled to 16 kHz, cut into 32 ms windows, scored
 /// by voice detection and segmented by the endpointer. Onset tells the room you started speaking; a
 /// committed turn goes to speech to text on its own worker so capture never stalls; an abandoned turn
-/// closes the turn with an empty transcript.
+/// closes the turn with an empty transcript. An optional <see cref="ICaptureObserver"/> sees every window
+/// and result (session recording, turn metrics) without taking part.
 /// </summary>
 public sealed class CapturePipeline(
-    CaptureDevice capture,
+    ICaptureSource capture,
     RenderDevice render,
     IVoiceActivityDetector vad,
     ISpeechToText stt,
     RoomService room,
     AudioOptions options,
-    ILogger logger)
+    ILogger logger,
+    ICaptureObserver? observer = null)
 {
     private readonly Channel<float[]> _utterances = Channel.CreateUnbounded<float[]>(new UnboundedChannelOptions { SingleReader = true });
 
@@ -46,7 +48,9 @@ public sealed class CapturePipeline(
                     pending.RemoveRange(0, Endpointer.WindowSamples);
                     // Suppress by zeroing, never by dropping: the endpointer counts silence to end a turn.
                     if (options.MuteMicWhilePlaying && render.IsActive) Array.Clear(window);
-                    Handle(endpointer.Process(window, vad.Probability(window)));
+                    var result = endpointer.Process(window, vad.Probability(window));
+                    observer?.Window(window, result);
+                    Handle(result);
                 }
             }
         }
@@ -84,6 +88,7 @@ public sealed class CapturePipeline(
                 try { text = await stt.TranscribeAsync(audio, ct); }
                 catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "[stt] transcription failed"); }
                 logger.LogInformation("[stt] \"{Text}\" ({Ms} ms)", text, (int)(DateTime.UtcNow - started).TotalMilliseconds);
+                observer?.Transcribed(text);
                 room.Utterance(text);
             }
         }

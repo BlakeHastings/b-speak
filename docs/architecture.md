@@ -53,6 +53,8 @@ Target framework: .NET 10.
 
 Capture, voice detection and transcription form a streaming pipeline. Forcing it into commands and aggregates would be over-modeling. It sits behind ports in the application layer and emits two things into the domain: "the user started speaking" and "the user finished an utterance, here is the text". The domain models what is actually about decisions: who is in the room, who holds the floor, what is said, and what gets heard.
 
+The capture pipeline also has one observer seam (`ICaptureObserver`: a call per 32 ms window with the endpointer's result, and one per transcript). The host's observer counts commits, barge-ins and probable cut-offs (`TurnMetrics`, shown as `turnTaking` in `host get`) and, when `audio.recordSessionsDir` is set, records the endpointer's input and the turn events for offline replay. See [session-recording.md](session-recording.md).
+
 ## Domain
 
 ### Aggregates

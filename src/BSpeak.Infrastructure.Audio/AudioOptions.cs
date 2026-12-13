@@ -49,4 +49,10 @@ public sealed class AudioOptions
 
     /// <summary>Playback cushion built before audio starts, to ride out gaps between synthesized sentences.</summary>
     public int RenderPrerollMs { get; set; } = 200;
+
+    /// <summary>
+    /// Opt-in recording of your voice for tuning turn-taking. When set, each host run writes a WAV of the mic exactly as
+    /// the endpointer heard it and a JSONL of turn events into this folder, and nowhere else. Null (the default) records nothing.
+    /// </summary>
+    public string? RecordSessionsDir { get; set; }
 }

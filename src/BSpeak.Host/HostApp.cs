@@ -28,7 +28,8 @@ public sealed record ParticipantPatch(string? Voice);
 public sealed record VolumeRequest(int? Volume, string? Step);
 public sealed record ErrorBody(string Code, string Message);
 public sealed record EventView(long Seq, DateTimeOffset At, string Type, string Stream, JsonElement Data);
-public sealed record HostStatus(string Version, int Pid, DateTimeOffset StartedAt, string Profile, UpdateStatus? Update, AudioStatus Audio, RoomStatus Room);
+/// <param name="TurnTaking">Live counts from the capture side: commits, barge-ins, and the probable cut-off heuristics.</param>
+public sealed record HostStatus(string Version, int Pid, DateTimeOffset StartedAt, string Profile, UpdateStatus? Update, AudioStatus Audio, RoomStatus Room, TurnStats TurnTaking);
 
 /// <summary>
 /// The resident host: one per machine. Owns the room, the audio runtime and a localhost HTTP API that
@@ -115,7 +116,7 @@ public static class HostApp
             if (_update.Available) logger.LogInformation("[host] b-speak {Latest} is available (this is {Current})", _update.Latest, _update.Current);
         });
 
-    private static async Task TickAsync(RoomService room, IHostApplicationLifetime life, ILogger logger, CancellationToken ct)
+    internal static async Task TickAsync(RoomService room, IHostApplicationLifetime life, ILogger logger, CancellationToken ct)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(100));
         try
@@ -145,7 +146,7 @@ public static class HostApp
 
         api.MapGet("/health", () => Results.Ok(new { ok = true, pid = Environment.ProcessId }));
 
-        api.MapGet("/host", () => new HostStatus(Updates.CurrentVersion, Environment.ProcessId, startedAt, Profile.Home, _update, audio.Status, room.Status()));
+        api.MapGet("/host", () => new HostStatus(Updates.CurrentVersion, Environment.ProcessId, startedAt, Profile.Home, _update, audio.Status, room.Status(), audio.Turns.Snapshot()));
         api.MapDelete("/host", (IHostApplicationLifetime life) =>
         {
             app.Logger.LogInformation("[host] stop requested; stopping");
