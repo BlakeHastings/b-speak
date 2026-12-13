@@ -72,7 +72,7 @@ public static class HostApp
         var router = new PlaybackRouter();
         var fallback = new SimulatedPlayback(logger);
         var log = new InMemoryEventLog();
-        var room = new RoomService(config.ToRoomSettings(), config.ToSpeechRules(), new SystemClock(), log, router);
+        var room = new RoomService(config.ToRoomSettings(), config.ToSpeechRules(), new SystemClock(), log, router, config.ShutdownWhenEmpty());
         fallback.Attach(room);
         var audio = new AudioRuntime(config, room, router, fallback, logger);
         var startedAt = DateTimeOffset.Now;
@@ -96,7 +96,7 @@ public static class HostApp
         logger.LogInformation("[host] b-speak listening on http://127.0.0.1:{Port} (pid {Pid}); log at {Log}", actualPort, Environment.ProcessId, Profile.LogPath);
 
         var audioTask = audio.RunAsync(stopping.Token);
-        var tickTask = TickAsync(room, stopping.Token);
+        var tickTask = TickAsync(room, app.Lifetime, logger, stopping.Token);
         if (config.Updates.Check) StartUpdateCheck(config, logger, stopping.Token);
         try { await app.WaitForShutdownAsync(ct); }
         finally
@@ -115,12 +115,29 @@ public static class HostApp
             if (_update.Available) logger.LogInformation("[host] b-speak {Latest} is available (this is {Current})", _update.Latest, _update.Current);
         });
 
-    private static async Task TickAsync(RoomService room, CancellationToken ct)
+    private static async Task TickAsync(RoomService room, IHostApplicationLifetime life, ILogger logger, CancellationToken ct)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(100));
-        try { while (await timer.WaitForNextTickAsync(ct)) room.Tick(); }
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                room.Tick();
+                if (!room.ShouldShutDown) continue;
+                logger.LogInformation("[host] room is empty; stopping");
+                Stop(life);
+                return;
+            }
+        }
         catch (OperationCanceledException) { }
     }
+
+    /// <summary>
+    /// The one way the host stops itself: shortly after the request, so an HTTP response in flight still reaches
+    /// the CLI. <see cref="RunAsync"/> then stops the audio and clears host.json.
+    /// </summary>
+    private static void Stop(IHostApplicationLifetime life) =>
+        _ = Task.Run(async () => { await Task.Delay(200); life.StopApplication(); });
 
     private static void MapApi(WebApplication app, RoomService room, IEventLog log, AudioRuntime audio, BSpeakConfig config, DateTimeOffset startedAt)
     {
@@ -131,7 +148,8 @@ public static class HostApp
         api.MapGet("/host", () => new HostStatus(Updates.CurrentVersion, Environment.ProcessId, startedAt, Profile.Home, _update, audio.Status, room.Status()));
         api.MapDelete("/host", (IHostApplicationLifetime life) =>
         {
-            _ = Task.Run(async () => { await Task.Delay(200); life.StopApplication(); });
+            app.Logger.LogInformation("[host] stop requested; stopping");
+            Stop(life);
             return Results.Ok(new { stopping = true });
         });
 

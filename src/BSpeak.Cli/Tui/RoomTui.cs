@@ -82,12 +82,15 @@ public static class RoomTui
     /// <summary>Connects, replays the log, then follows it. Starts over from nothing if the host restarts.</summary>
     private static async Task FollowAsync(RoomScreen screen, object gate, SemaphoreSlim dirty, Action<HostClient?> connected, CancellationToken ct)
     {
+        var seenHost = false;
         while (!ct.IsCancellationRequested)
         {
             var client = await HostClient.TryExistingAsync();
             if (client is null)
             {
-                lock (gate) screen.Disconnected = "The b-speak host is not running. It starts with any bspeak command, for example when an agent joins.";
+                lock (gate) screen.Disconnected = seenHost
+                    ? "The b-speak host stopped. It starts again with any bspeak command, for example when an agent joins."
+                    : "The b-speak host is not running. It starts with any bspeak command, for example when an agent joins.";
                 dirty.Release();
                 await Delay(TimeSpan.FromSeconds(1), ct);
                 continue;
@@ -98,6 +101,7 @@ public static class RoomTui
             {
                 lock (gate) screen.Clear();
                 connected(client);
+                seenHost = true;
                 while (!ct.IsCancellationRequested)
                 {
                     var (hostCode, hostBody) = await client.RawAsync(HttpMethod.Get, "/api/host");

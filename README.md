@@ -50,6 +50,7 @@ Without a mic, or to test: `bspeak utterance post "Atlas, what's the status?"` t
 | `audio.endOfTurnSilenceMs` | `750` | How long a pause ends your turn |
 | `audio.keepAliveDb` | `-80` | A faint noise floor between speeches so wireless headsets do not power down and clip the next sentence; `null` turns it off |
 | `audio.enabled` | `true` | `false` runs without devices |
+| `room.shutdownWhenEmptySeconds` | `10` | Once the last agent has left and nothing is left to play, the host stops after this many seconds unless someone joins. A host nobody has joined yet keeps running. `null` or `0` keeps it running until `bspeak host delete` |
 
 The host log is `~/.bspeak/host.log`; `bspeak host get` shows audio state, devices and who is in the room.
 

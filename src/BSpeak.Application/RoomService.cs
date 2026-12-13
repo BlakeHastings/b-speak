@@ -22,14 +22,23 @@ public sealed class RoomService
     private readonly Dictionary<string, Speech> _speeches = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _openWaits = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Handoff> _handoffs = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _grantedVoices = new(StringComparer.Ordinal);
+    private readonly TimeSpan? _shutdownWhenEmpty;
+    private bool _everOccupied;
+    private DateTimeOffset? _emptyAndQuietSince;
     private List<Action> _effects = [];
     private int _announcementCounter;
     private string? _announcing;
     private int _speechCounter;
     private int _handoffCounter;
 
-    public RoomService(RoomSettings settings, SpeechRules rules, IClock clock, IEventLog log, IPlayback playback)
+    /// <param name="shutdownWhenEmpty">
+    /// How long the room must stay empty and quiet, after someone has been in it, before <see cref="ShouldShutDown"/>
+    /// turns true. Null never shuts down.
+    /// </param>
+    public RoomService(RoomSettings settings, SpeechRules rules, IClock clock, IEventLog log, IPlayback playback, TimeSpan? shutdownWhenEmpty = null)
     {
+        _shutdownWhenEmpty = shutdownWhenEmpty;
         _room = new Room(settings);
         _rules = rules;
         _clock = clock;
@@ -38,6 +47,13 @@ public sealed class RoomService
     }
 
     public IEventLog Log => _log;
+
+    /// <summary>
+    /// True once the room has had someone in it, then stayed empty with nothing playing or waiting to play for the
+    /// whole grace period. Checked on each <see cref="Tick"/>; the host stops when it turns true. A room nobody has
+    /// joined yet never counts, so a freshly started host waits for its first agent however long that takes.
+    /// </summary>
+    public bool ShouldShutDown { get; private set; }
 
     // ================= agent commands
 
@@ -340,7 +356,7 @@ public sealed class RoomService
     {
         if (!_speeches.TryGetValue(speechId, out var speech)) return;
         if (speech.State != SpeechState.Queued || _room.FloorHolder?.SpeechId != speechId) return;
-        speech.Start(VoiceOf(speech.Participant));
+        speech.Start(_grantedVoices.GetValueOrDefault(speechId) ?? VoiceOf(speech.Participant));
     });
 
     public void SentencePlayed(string speechId, int index) => Run(() =>
@@ -363,6 +379,7 @@ public sealed class RoomService
     /// </summary>
     public void PlaybackFailed(string speechId) => Run(() =>
     {
+        if (_announcing == speechId) _announcing = null;
         if (!_speeches.TryGetValue(speechId, out var speech)) return;
         if (speech.State == SpeechState.Queued) speech.Withdraw(speech.Participant, WithdrawReason.PlaybackFailed);
         else if (speech.State == SpeechState.Playing) speech.Interrupt();
@@ -370,12 +387,32 @@ public sealed class RoomService
         _room.ReleaseFloor(speechId, _clock.Now);
     });
 
-    /// <summary>Clock-driven policies: idle timeout, and granting the floor once the gap after you has passed.</summary>
+    /// <summary>
+    /// Clock-driven policies: idle timeout, granting the floor once the gap after you has passed, and noticing that
+    /// the room has been empty long enough to shut down (<see cref="ShouldShutDown"/>).
+    /// </summary>
     public void Tick() => Run(() =>
     {
         _room.ExpireIdle(_clock.Now, name => _openWaits.ContainsKey(name));
         _room.TryGrantFloor(_clock.Now);
+        CheckEmpty();
     });
+
+    /// <summary>
+    /// The grace period starts once the room is empty and quiet: nobody in it, no speech holding or waiting for the
+    /// floor, and no room announcement playing. Anyone joining, or anything still playing, starts it over.
+    /// </summary>
+    private void CheckEmpty()
+    {
+        var quiet = _room.FloorHolder is null && _room.FloorQueue.Count == 0 && _announcing is null;
+        if (_shutdownWhenEmpty is not { } grace || !_everOccupied || _room.Participants.Count > 0 || !quiet)
+        {
+            _emptyAndQuietSince = null;
+            return;
+        }
+        _emptyAndQuietSince ??= _clock.Now;
+        if (_clock.Now - _emptyAndQuietSince >= grace) ShouldShutDown = true;
+    }
 
     // ================= policies
 
@@ -389,10 +426,15 @@ public sealed class RoomService
             case UserSpoke:
                 WithdrawStaleSpeech();
                 break;
+            case ParticipantJoined:
+                _everOccupied = true;
+                break;
             case ParticipantLeft left:
                 foreach (var s in _speeches.Values.Where(s => s.Participant == left.Name && s.State == SpeechState.Queued).ToList())
                 {
                     var wasGranted = _room.FloorHolder?.SpeechId == s.Id;
+                    // An agent that says goodbye and leaves straight away still gets to say it, if it already has the floor.
+                    if (wasGranted && left.Reason == LeaveReason.Left) continue;
                     s.Withdraw(left.Name, WithdrawReason.ParticipantLeft);
                     _room.ReleaseFloor(s.Id, _clock.Now);
                     if (wasGranted) _effects.Add(() => _playback.Stop(s.Id));
@@ -407,6 +449,7 @@ public sealed class RoomService
             case FloorGranted granted:
                 var speech = _speeches[granted.SpeechId];
                 var request = new PlaybackRequest(speech.Id, VoiceOf(speech.Participant), speech.Sentences);
+                _grantedVoices[speech.Id] = request.Voice;
                 _effects.Add(() => _playback.Play(request));
                 break;
             case HandRaised:

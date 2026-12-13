@@ -30,6 +30,7 @@ Audio is real-time: the mic must stay open, voice detection must run continuousl
 ```
 
 - `bspeak serve` starts the host. Any other command starts it automatically if it is not running, so agents never manage it.
+- The host stops on `bspeak host delete`, or by itself once the room empties: when the last participant leaves (or is removed for being idle), and nothing is playing or waiting to play, it waits `room.shutdownWhenEmptySeconds` (10 by default) and stops unless someone joins in the meantime. A host nobody has joined yet never stops this way, since the CLI starts it before the first agent joins and models take a while to load. `RoomService` decides this on its clock tick (`ShouldShutDown`), so the fake clock tests it; the host only watches the flag, logs `[host] room is empty; stopping`, and stops through the same path as `host delete`, which clears host.json. The phonon-server Docker container is left running as usual. `null` or `0` turns it off.
 - The host listens on localhost and writes its port to the profile folder. The CLI is a thin client over the host's HTTP API, the same split b-learn uses between its CLI and web server.
 - The future MCP server is another client of the same API (or an in-process adapter). Nothing in the domain or application layer changes to add it.
 
@@ -169,9 +170,9 @@ The host plays a short earcon (a distinct tone) on pause and resume so you know 
 | `ListeningPaused`, `ListeningResumed` (**Earcon**) | Play the matching tone |
 | `HandRaised` (**Chime**) | Play a soft single tone |
 | `HandsAsked`, `TurnModeChanged` (**Room speaks**) | Say who has a hand up, or which mode is on, in a voice no agent uses; talking over it stops it |
-| `ParticipantLeft` (**Withdraw on leave**) | Withdraw everything it had queued |
+| `ParticipantLeft` (**Withdraw on leave**) | Withdraw everything it had queued, except that an agent leaving on its own keeps a speech that already holds the floor, so a goodbye said just before leaving still plays. One removed for being idle loses that too |
 | `SpeechQueued`, `PlaybackFinished`, `SpeechInterrupted`, `SpeechWithdrawn`, `HandCalledOn`, `TurnModeChanged` (**Next speaker**) | Try to grant the floor to the oldest queued speech |
-| Clock tick | Expire idle participants; try to grant the floor (picks up speeches waiting out the gap) |
+| Clock tick | Expire idle participants; try to grant the floor (picks up speeches waiting out the gap); notice that the room has been empty long enough for the host to stop (see Process model) |
 
 Control phrases and addressing are not policies: they are part of how `RecordUtterance` decides what an utterance is. All policies run inside `RoomService`, in the same locked step as the command that triggered them. Effects on the devices (play, stop, earcon) run after the lock is released.
 

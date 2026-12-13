@@ -7,7 +7,7 @@ export BSPEAK_HOME="${TMPDIR:-${TEMP:-/tmp}}/bspeak-smoke-$$"
 mkdir -p "$BSPEAK_HOME"
 # Start with audio disabled; the first command would otherwise auto-start a host with audio on.
 cat > "$BSPEAK_HOME/config.json" <<'EOF'
-{ "audio": { "enabled": false }, "room": { "userGapMs": 300 } }
+{ "audio": { "enabled": false }, "room": { "userGapMs": 300, "shutdownWhenEmptySeconds": 2 } }
 EOF
 fail=0
 check() { local want="$1" got="$2" what="$3"; if [ "$want" = "$got" ]; then echo "ok   $what"; else echo "FAIL $what (exit $got, wanted $want)"; fail=1; fi; }
@@ -80,6 +80,19 @@ uid=$("$B" utterance list --as Atlas --after 0 | grep -o '"id": [0-9]*' | tail -
 "$B" speech get "$hand" --wait --timeout 20 > "$BSPEAK_HOME/called.json"; check 0 $? "calling on a hand plays it"
 grep -q "naming" "$BSPEAK_HOME/called.json"; check 0 $? "it plays the latest text"
 "$B" turns put open | grep -q '"mode": "open"'; check 0 $? "back to an open floor"
-"$B" host delete > /dev/null; check 0 $? "stop the host"
+
+# The host stops itself once the room has been empty for the grace period (2 s in this config).
+hostpid() { grep -o '"pid": [0-9]*' "$BSPEAK_HOME/host.json" 2>/dev/null | grep -o '[0-9]*$'; }
+pid=$(hostpid)
+"$B" participant delete Nova > /dev/null; check 0 $? "Nova leaves"
+"$B" participant delete Atlas > /dev/null; check 0 $? "the last agent leaves"
+"$B" participant post --name Atlas > /dev/null; check 0 $? "Atlas rejoins within the grace period"
+sleep 4
+[ -n "$pid" ] && [ "$(hostpid)" = "$pid" ]; check 0 $? "a rejoin keeps the same host alive"
+"$B" participant delete Atlas > /dev/null; check 0 $? "the last agent leaves again"
+for _ in $(seq 1 50); do [ -f "$BSPEAK_HOME/host.json" ] || break; sleep 0.2; done
+[ ! -f "$BSPEAK_HOME/host.json" ]; check 0 $? "the host stops once the room is empty"
+grep -q "room is empty; stopping" "$BSPEAK_HOME/host.log"; check 0 $? "host.log says why it stopped"
+[ -f "$BSPEAK_HOME/host.json" ] && "$B" host delete > /dev/null # only if it failed to stop by itself
 rm -rf "$BSPEAK_HOME"
 exit $fail

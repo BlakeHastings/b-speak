@@ -27,9 +27,9 @@ internal sealed class Harness
     public InMemoryEventLog Log { get; } = new();
     public RoomService Room { get; }
 
-    public Harness(RoomSettings? settings = null)
+    public Harness(RoomSettings? settings = null, TimeSpan? shutdownWhenEmpty = null)
     {
-        Room = new RoomService(settings ?? RoomSettings.Default, SpeechRules.Default, Clock, Log, Playback);
+        Room = new RoomService(settings ?? RoomSettings.Default, SpeechRules.Default, Clock, Log, Playback, shutdownWhenEmpty);
     }
 
     /// <summary>You say something: voice detection fires, then the transcript arrives.</summary>

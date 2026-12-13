@@ -11,6 +11,12 @@ public sealed class RoomOptions
 {
     public int UserGapMs { get; set; } = 700;
     public int IdleTimeoutMinutes { get; set; } = 30;
+
+    /// <summary>
+    /// Seconds the room must stay empty, once someone has been in it, before the host stops itself.
+    /// Null or 0 keeps the host running until <c>bspeak host delete</c>.
+    /// </summary>
+    public int? ShutdownWhenEmptySeconds { get; set; } = 10;
     public int MaxSpeechLength { get; set; } = 600;
     public List<string> PausePhrases { get; set; } = ["stop listening", "pause listening"];
     public List<string> ResumePhrases { get; set; } = ["start listening", "resume listening"];
@@ -35,6 +41,9 @@ public sealed class BSpeakConfig
         new ControlPhrases(Room.PausePhrases, Room.ResumePhrases));
 
     public SpeechRules ToSpeechRules() => new(Room.MaxSpeechLength);
+
+    /// <summary>The grace period before an empty room stops the host, or null when that is turned off.</summary>
+    public TimeSpan? ShutdownWhenEmpty() => Room.ShutdownWhenEmptySeconds is int s and > 0 ? TimeSpan.FromSeconds(s) : null;
 }
 
 /// <summary>Where the host is listening, written while it runs.</summary>
