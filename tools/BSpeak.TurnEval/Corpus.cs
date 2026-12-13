@@ -1,0 +1,94 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace BSpeak.TurnEval;
+
+/// <summary>
+/// One word the wearer said, in seconds from the start of the recording.
+/// <see cref="SentenceEnd"/> and <see cref="ActEnd"/> mark where a complete thought ends. A source that has no
+/// dialogue acts can leave <see cref="ActEnd"/> out; when <see cref="SentenceEnd"/> is left out it is read from the
+/// text (a word ending in '.', '?' or '!').
+/// </summary>
+public sealed record EvalWord(double Start, double End, string Text, bool? SentenceEnd = null, bool? ActEnd = null)
+{
+    [JsonIgnore]
+    public bool EndsUnit => EndsSentence || (ActEnd ?? false);
+
+    [JsonIgnore]
+    public bool EndsSentence => SentenceEnd ?? EndsWithTerminalPunctuation(Text);
+
+    [JsonIgnore]
+    public double Mid => (Start + End) / 2;
+
+    private static bool EndsWithTerminalPunctuation(string text)
+    {
+        var t = text.TrimEnd();
+        return t.Length > 0 && t[^1] is '.' or '?' or '!';
+    }
+}
+
+/// <summary>A stretch of speech by someone other than the wearer (a talk spurt), in seconds.</summary>
+public sealed record EvalSpurt(double Start, double End, string Speaker, string? Text = null)
+{
+    [JsonIgnore]
+    public double Duration => End - Start;
+}
+
+/// <summary>
+/// The neutral on-disk format: <c>&lt;id&gt;.json</c> next to <c>&lt;id&gt;.wav</c> (16 kHz mono). The words are the
+/// wearer's (whoever wears the microphone the WAV came from); <see cref="Others"/> are when anyone else spoke, so the
+/// scorer knows when the floor really passed. Any source (AMI, a recording of the owner talking to agents) only
+/// has to write this pair.
+/// </summary>
+public sealed record EvalRecording(
+    string Id,
+    string Source,
+    string? License,
+    string Audio,
+    IReadOnlyList<EvalWord> Words,
+    IReadOnlyList<EvalSpurt> Others)
+{
+    /// <summary>The folder the JSON was loaded from, so <see cref="Audio"/> can be resolved.</summary>
+    [JsonIgnore]
+    public string Directory { get; init; } = "";
+
+    [JsonIgnore]
+    public string AudioPath => Path.IsPathRooted(Audio) ? Audio : Path.Combine(Directory, Audio);
+}
+
+public static class Corpus
+{
+    public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = false,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    public static string DefaultRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".bspeak", "eval");
+
+    public static void Save(EvalRecording recording, string directory)
+    {
+        System.IO.Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, recording.Id + ".json"), JsonSerializer.Serialize(recording, Json));
+    }
+
+    public static EvalRecording Load(string jsonPath)
+    {
+        var r = JsonSerializer.Deserialize<EvalRecording>(File.ReadAllText(jsonPath), Json)
+            ?? throw new InvalidDataException($"{jsonPath} is empty.");
+        return r with
+        {
+            Words = r.Words.OrderBy(w => w.Start).ToList(),
+            Others = r.Others.OrderBy(o => o.Start).ToList(),
+            Directory = Path.GetDirectoryName(Path.GetFullPath(jsonPath))!,
+        };
+    }
+
+    /// <summary>Every recording in a folder (recursively), in a stable order.</summary>
+    public static IReadOnlyList<EvalRecording> LoadAll(string directory) =>
+        System.IO.Directory.EnumerateFiles(directory, "*.json", SearchOption.AllDirectories)
+            .Where(p => !Path.GetFileName(Path.GetDirectoryName(p)!).StartsWith('.'))
+            .Order(StringComparer.Ordinal)
+            .Select(Load)
+            .ToList();
+}

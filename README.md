@@ -65,6 +65,7 @@ The host log is `~/.bspeak/host.log`; `bspeak host get` shows audio state, devic
 | `src/BSpeak.Host` | The resident host: config, HTTP API, audio runtime |
 | `src/BSpeak.Cli` | The `bspeak` command |
 | `skills/b-speak` | The Claude Code skill |
+| `tools/BSpeak.TurnEval` | Replays real conversations through the endpointer and scores cut-offs, fragments and latency ([docs/turn-taking-eval.md](docs/turn-taking-eval.md)) |
 
 The design is in [docs/architecture.md](docs/architecture.md). To build and install from a clone (needs the .NET 10 SDK):
 

@@ -12,5 +12,9 @@
     <Project Path="tests/BSpeak.Cli.Tests/BSpeak.Cli.Tests.csproj" />
     <Project Path="tests/BSpeak.Domain.Tests/BSpeak.Domain.Tests.csproj" />
     <Project Path="tests/BSpeak.Infrastructure.Tests/BSpeak.Infrastructure.Tests.csproj" />
+    <Project Path="tests/BSpeak.TurnEval.Tests/BSpeak.TurnEval.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/BSpeak.TurnEval/BSpeak.TurnEval.csproj" />
   </Folder>
 </Solution>

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>bspeak-turneval</AssemblyName>
+    <RootNamespace>BSpeak.TurnEval</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\BSpeak.Infrastructure.Audio\BSpeak.Infrastructure.Audio.csproj" />
+    <ProjectReference Include="..\..\src\BSpeak.Infrastructure.Speech\BSpeak.Infrastructure.Speech.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="BSpeak.TurnEval.Tests" />
+  </ItemGroup>
+
+</Project>
