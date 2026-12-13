@@ -33,16 +33,22 @@ switch (command)
               run [options]                                    replay the corpus and score the commits
 
             run options:
-              --strategy silence             endpointing strategy (see Strategies.All)
-              --set Name=value               set an AudioOptions property (repeatable), e.g. OffsetThreshold=0.35
-              --sweep Name=v1,v2,...         one row per value, e.g. EndOfTurnSilenceMs=500,750,1000
+              --strategy silence             endpointing strategy: silence, silence-sim, smart-turn, two-stage, two-stage-smart
+              --config name[,Name=v...]      a strategy with its own settings (repeatable; replaces --strategy), e.g.
+                                             --config two-stage,FloorThreshold=0.7,FloorCapMs=2000
+              --set Name=value               set an AudioOptions or TurnOptions property (repeatable), e.g. OffsetThreshold=0.35
+              --sweep Name=v1,v2,...         one row per value, e.g. EndOfTurnSilenceMs=500,750,1000 (repeatable: every combination)
               --crosstalk masked|raw|both    masked (default) silences windows where only other people talk
               --words trimmed|as-given      trimmed (default) shrinks each word to the voiced windows inside it
               --spotcheck N                  print N cut-offs from the first row with the words around them
+              --diff                         with --spotcheck N: N talk-overs the first row made and the second did not,
+                                             then the second row's new talk-overs and longest floor waits
               --pauses                       print the within-turn pause and floor transfer distributions
               --per-recording                print one row per recording for the first configuration
+              --per-meeting                  print one row per meeting for every configuration
               --only id1,id2                 only these recordings
               --model PATH                   Silero model (default ~/.bspeak/models/silero_vad.onnx, downloaded if missing)
+              --smart-turn-model PATH        Smart Turn model (default ~/.bspeak/models/smart-turn-v3.2-cpu.onnx)
               --jobs N                       recordings processed in parallel (default 4)
 
             common: --root DIR (default ~/.bspeak/eval), --corpus DIR (default ROOT/corpus)
@@ -78,17 +84,22 @@ namespace BSpeak.TurnEval
         public IReadOnlyList<string> All(string key) => _values.TryGetValue(key, out var v) ? v : [];
     }
 
-    internal sealed record Config(string Label, AudioOptions Options, bool Masked);
+    internal sealed record Config(string Label, string Strategy, AudioOptions Options, TurnOptions Turn, bool Masked);
 
     internal static class Runner
     {
         public static async Task<int> RunAsync(Args opts, string corpusDir)
         {
             var started = Stopwatch.StartNew();
-            var strategyName = opts.One("strategy") ?? "silence";
-            if (!Strategies.All.TryGetValue(strategyName, out var factory))
-                throw new ArgumentException($"Unknown strategy '{strategyName}'. Known: {string.Join(", ", Strategies.All.Keys)}.");
+            var configs = Configs(opts);
+            var strategyName = string.Join(", ", configs.Select(c => c.Strategy).Distinct());
             var model = await VadCache.EnsureModelAsync(opts.One("model") ?? VadCache.DefaultModelPath);
+            SmartTurnDetector? smartTurn = null;
+            var smartTurnModel = opts.One("smart-turn-model") ?? Path.Combine(Path.GetDirectoryName(VadCache.DefaultModelPath)!, "smart-turn-v3.2-cpu.onnx");
+            if (configs.Any(c => Strategies.NeedsSmartTurn(c.Strategy)))
+                smartTurn = new SmartTurnDetector(smartTurnModel, threads: int.Parse(opts.One("smart-turn-threads") ?? "2", CultureInfo.InvariantCulture));
+            var smartTurnSeconds = 0.0;
+            var inferences = 0L;
             var recordings = Corpus.LoadAll(corpusDir);
             if (opts.One("only") is { } only)
             {
@@ -97,9 +108,10 @@ namespace BSpeak.TurnEval
             }
             if (recordings.Count == 0) { Console.Error.WriteLine($"No recordings in {corpusDir}. Run import-ami first."); return 1; }
 
-            var configs = Configs(opts);
             var jobs = int.Parse(opts.One("jobs") ?? "4", CultureInfo.InvariantCulture);
             var scores = new ConcurrentDictionary<(int Config, string Id), Score>();
+            var replays = new ConcurrentDictionary<(int Config, string Id), ReplayResult>();
+            var turnsById = new ConcurrentDictionary<string, IReadOnlyList<TrueTurn>>();
             var pauses = new ConcurrentDictionary<string, PauseStats>();
             var crosstalk = new ConcurrentDictionary<string, (int OthersOnly, int Voiced)>();
             var rules = new TurnRules();
@@ -127,17 +139,43 @@ namespace BSpeak.TurnEval
                 var words = trim ? Alignment.TrimToVoice(recording.Words, masked) : recording.Words;
                 scoredWords[recording.Id] = words;
                 var turns = Turns.Build(words, recording.Others, rules);
+                turnsById[recording.Id] = turns;
 
                 var onset = configs[0].Options.OnsetThreshold;
                 crosstalk[recording.Id] = (mask.Count(m => m), mask.Select((m, i) => m && probabilities[i] >= onset).Count(x => x));
                 pauses[recording.Id] = PauseStats.Compute(words, recording.Others, turns, masked, configs[0].Options.OffsetThreshold, rules);
 
+                // Smart Turn hears exactly what the strategy is fed: masked windows are silence.
+                var scorers = new Dictionary<bool, SmartTurnCache>();
+                SmartTurnCache? Scorer(bool masked)
+                {
+                    if (smartTurn is null) return null;
+                    if (!scorers.TryGetValue(masked, out var s))
+                        scorers[masked] = s = new SmartTurnCache(smartTurn, Replay.Fed(windows, masked ? mask : null),
+                            SmartTurnCache.PathFor(Path.Combine(corpusDir, ".smartturn"), recording, masked, smartTurnModel));
+                    return s;
+                }
+
+                var stClock = Stopwatch.StartNew();
                 for (var c = 0; c < configs.Count; c++)
                 {
-                    var strategy = factory(new StrategyContext(configs[c].Options, recording));
-                    var result = Replay.Run(strategy, windows, probabilities, configs[c].Masked ? mask : null);
-                    scores[(c, recording.Id)] = Score.Compute(recording.Id, words, recording.Others, turns, result.Commits, result.Abandoned, configs[c].Options.MaxUtteranceSeconds);
+                    var config = configs[c];
+                    var context = new StrategyContext(config.Options, recording, config.Turn, Strategies.NeedsSmartTurn(config.Strategy) ? Scorer(config.Masked) : null);
+                    var strategy = Strategies.All[config.Strategy](context);
+                    var result = Replay.Run(strategy, windows, probabilities, config.Masked ? mask : null, config.Turn.FloorGapMs);
+                    replays[(c, recording.Id)] = result;
+                    var score = Score.Compute(recording.Id, words, recording.Others, turns, result.Commits, result.Abandoned,
+                        config.Options.MaxUtteranceSeconds, result.Floors, config.Turn.RepairWindowSeconds);
+                    score.SmartTurnCalls = result.ModelCalls;
+                    score.AudioSeconds = windows.Length * Replay.WindowSeconds;
+                    scores[(c, recording.Id)] = score;
                 }
+                foreach (var s in scorers.Values)
+                {
+                    s.Save();
+                    Interlocked.Add(ref inferences, s.Inferences);
+                }
+                lock (crosstalk) smartTurnSeconds += stClock.Elapsed.TotalSeconds;
             });
 
             var ordered = recordings.Select(r => r.Id).Order(StringComparer.Ordinal).ToList();
@@ -154,6 +192,9 @@ namespace BSpeak.TurnEval
             Console.WriteLine();
             Console.WriteLine(Header);
             for (var c = 0; c < configs.Count; c++) Console.WriteLine(Row(configs[c].Label, totals[c]));
+            Console.WriteLine();
+            Console.WriteLine(FloorHeader);
+            for (var c = 0; c < configs.Count; c++) Console.WriteLine(FloorRow(configs[c].Label, totals[c]));
 
             var (othersOnly, voiced) = crosstalk.Values.Aggregate((0, 0), (a, x) => (a.Item1 + x.OthersOnly, a.Item2 + x.Voiced));
             Console.WriteLine();
@@ -165,6 +206,23 @@ namespace BSpeak.TurnEval
                 Console.WriteLine();
                 Console.WriteLine(Header.Replace("| Configuration", "| Recording"));
                 foreach (var id in ordered) Console.WriteLine(Row(id, scores[(0, id)]));
+                Console.WriteLine();
+                Console.WriteLine(FloorHeader.Replace("| Configuration", "| Recording"));
+                foreach (var id in ordered) Console.WriteLine(FloorRow(id, scores[(0, id)]));
+            }
+
+            if (opts.Has("per-meeting"))
+            {
+                var meetings = ordered.GroupBy(Meeting).ToList();
+                Console.WriteLine();
+                Console.WriteLine(FloorHeader.Replace("| Configuration", "| Configuration | Meeting").Replace("|---|", "|---|---|"));
+                for (var c = 0; c < configs.Count; c++)
+                    foreach (var m in meetings)
+                    {
+                        var s = new Score();
+                        foreach (var id in m) s.Add(scores[(c, id)]);
+                        Console.WriteLine(FloorRow($"{configs[c].Label} | {m.Key}", s));
+                    }
             }
 
             if (opts.Has("pauses"))
@@ -175,11 +233,29 @@ namespace BSpeak.TurnEval
             }
 
             if (int.TryParse(opts.One("spotcheck"), out var n) && n > 0)
-                SpotCheck(totals[0], recordings.ToDictionary(r => r.Id), scoredWords, n);
+            {
+                if (opts.Has("diff") && configs.Count >= 2)
+                    SpotCheckDiff(configs, ordered, replays, turnsById, recordings.ToDictionary(r => r.Id), scoredWords, scores, n);
+                else
+                    SpotCheck(totals[0], recordings.ToDictionary(r => r.Id), scoredWords, n);
+            }
 
-            Console.Error.WriteLine($"[turneval] {started.Elapsed.TotalSeconds:F1} s ({vadSeconds:F1} s in VAD across threads)");
+            smartTurn?.Dispose();
+            Console.Error.WriteLine($"[turneval] {started.Elapsed.TotalSeconds:F1} s ({vadSeconds:F1} s in VAD, {smartTurnSeconds:F1} s replaying with " +
+                                    $"{inferences} new Smart Turn inferences, across threads)");
             return 0;
         }
+
+        private static string Meeting(string id) => id.Contains('.') ? id[..id.LastIndexOf('.')] : id;
+
+        private const string FloorHeader =
+            "| Configuration | 2+ word turns cut off (ship) | Talk-overs: 2+ word turns | Talk-overs / min | Fragments | Unrepaired fragments | Ship latency median | Ship latency p90 | Floor latency median | Floor latency p90 | Floor held | Smart Turn calls / min |\n" +
+            "|---|---|---|---|---|---|---|---|---|---|---|---|";
+
+        private static string FloorRow(string label, Score s) =>
+            $"| {label} | {s.PercentMultiWordTurnsCutOff:F1}% ({s.MultiWordTurnsCutOff}/{s.MultiWordTurns}) | {s.PercentMultiWordTurnsTalkedOver:F1}% ({s.MultiWordTurnsTalkedOver}) | " +
+            $"{s.TalkOversPerMinute:F2} ({s.TalkOvers}) | {s.PercentFragments:F1}% ({s.Fragments}) | {s.PercentUnrepairedFragments:F1}% ({s.UnrepairedFragments}) | " +
+            $"{Ms(s.LatencyMedian)} | {Ms(s.LatencyP90)} | {Ms(s.FloorLatencyMedian)} | {Ms(s.FloorLatencyP90)} | {s.TurnsFloorHeld} | {s.SmartTurnCallsPerMinute:F1} |";
 
         private const string Header =
             "| Configuration | Turns | Turns cut off | 2+ word turns cut off | Cut-offs / min | Cut-offs (filler-only, at cap, fragment) | Commits | Fragments | Fragments by sentence only | Latency median | Latency p90 | Closed / merged / missed | Empty commits (on others) | Abandoned |\n" +
@@ -196,11 +272,47 @@ namespace BSpeak.TurnEval
         private static List<Config> Configs(Args opts)
         {
             var baseOptions = new AudioOptions();
+            var baseTurn = new TurnOptions();
             foreach (var set in opts.All("set"))
             {
                 var (name, value) = Split(set);
-                SetOption(baseOptions, name, value);
+                SetOption(baseOptions, baseTurn, name, value);
             }
+
+            // Strategies: --config entries, or the one --strategy.
+            var bases = new List<(string Label, string Strategy, AudioOptions Options, TurnOptions Turn)>();
+            var specs = opts.All("config").Count > 0 ? opts.All("config") : [opts.One("strategy") ?? "silence"];
+            foreach (var spec in specs)
+            {
+                var parts = spec.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+                if (!Strategies.All.ContainsKey(parts[0]))
+                    throw new ArgumentException($"Unknown strategy '{parts[0]}'. Known: {string.Join(", ", Strategies.All.Keys)}.");
+                var o = Clone(baseOptions);
+                var t = Clone(baseTurn);
+                foreach (var part in parts.Skip(1))
+                {
+                    var (name, value) = Split(part);
+                    SetOption(o, t, name, value);
+                }
+                var label = opts.All("config").Count > 0 ? string.Join(" ", parts) : (opts.All("set").Count == 0 ? "defaults" : string.Join(" ", opts.All("set")));
+                bases.Add((label, parts[0], o, t));
+            }
+
+            // Every combination of the sweeps.
+            var variants = bases;
+            foreach (var sweep in opts.All("sweep"))
+            {
+                var (name, values) = Split(sweep);
+                variants = [.. variants.SelectMany(v => values.Split(',').Select(value =>
+                {
+                    var o = Clone(v.Options);
+                    var t = Clone(v.Turn);
+                    SetOption(o, t, name, value.Trim());
+                    var label = v.Label is "defaults" ? $"{name}={value.Trim()}" : $"{v.Label} {name}={value.Trim()}";
+                    return (label, v.Strategy, o, t);
+                }))];
+            }
+
             var modes = (opts.One("crosstalk") ?? "masked").ToLowerInvariant() switch
             {
                 "masked" => new[] { true },
@@ -209,20 +321,8 @@ namespace BSpeak.TurnEval
                 var other => throw new ArgumentException($"--crosstalk must be masked, raw or both, not '{other}'."),
             };
 
-            var variants = new List<(string Label, AudioOptions Options)>();
-            if (opts.One("sweep") is { } sweep)
-            {
-                var (name, values) = Split(sweep);
-                foreach (var value in values.Split(','))
-                {
-                    var o = Clone(baseOptions);
-                    SetOption(o, name, value.Trim());
-                    variants.Add(($"{name}={value.Trim()}", o));
-                }
-            }
-            else variants.Add((opts.All("set").Count == 0 ? "defaults" : string.Join(" ", opts.All("set")), baseOptions));
-
-            return [.. variants.SelectMany(v => modes.Select(m => new Config(modes.Length > 1 ? $"{v.Label} ({(m ? "masked" : "raw")})" : v.Label, v.Options, m)))];
+            return [.. variants.SelectMany(v => modes.Select(m =>
+                new Config(modes.Length > 1 ? $"{v.Label} ({(m ? "masked" : "raw")})" : v.Label, v.Strategy, v.Options, v.Turn, m)))];
         }
 
         private static (string, string) Split(string s)
@@ -232,18 +332,22 @@ namespace BSpeak.TurnEval
             return (s[..eq], s[(eq + 1)..]);
         }
 
-        private static void SetOption(AudioOptions o, string name, string value)
+        /// <summary>Sets an <see cref="AudioOptions"/> property, or failing that a <see cref="TurnOptions"/> one.</summary>
+        private static void SetOption(AudioOptions o, TurnOptions t, string name, string value)
         {
-            var p = typeof(AudioOptions).GetProperty(name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase)
-                ?? throw new ArgumentException($"AudioOptions has no property '{name}'.");
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase;
+            object target = o;
+            var p = typeof(AudioOptions).GetProperty(name, flags);
+            if (p is null) { target = t; p = typeof(TurnOptions).GetProperty(name, flags); }
+            if (p is null) throw new ArgumentException($"Neither AudioOptions nor TurnOptions has a property '{name}'.");
             var type = Nullable.GetUnderlyingType(p.PropertyType) ?? p.PropertyType;
-            p.SetValue(o, Convert.ChangeType(value, type, CultureInfo.InvariantCulture));
+            p.SetValue(target, Convert.ChangeType(value, type, CultureInfo.InvariantCulture));
         }
 
-        private static AudioOptions Clone(AudioOptions source)
+        private static T Clone<T>(T source) where T : new()
         {
-            var o = new AudioOptions();
-            foreach (var p in typeof(AudioOptions).GetProperties().Where(p => p.CanWrite)) p.SetValue(o, p.GetValue(source));
+            var o = new T();
+            foreach (var p in typeof(T).GetProperties().Where(p => p.CanWrite)) p.SetValue(o, p.GetValue(source));
             return o;
         }
 
@@ -296,6 +400,89 @@ namespace BSpeak.TurnEval
                     var given = r.Words[i];
                     Console.WriteLine($"    {w.Start,8:F2} {w.End,8:F2}   ({given.Start:F2}-{given.End:F2})  {w.Text}{(w.EndsUnit ? " |" : "")}");
                 }
+                foreach (var o in r.Others.Where(o => o.End >= from && o.Start <= to))
+                    Console.WriteLine($"    other {o.Speaker} {o.Start:F2}-{o.End:F2}: {o.Text}");
+            }
+        }
+
+        /// <summary>
+        /// Compares the first two configurations (A and B): talk-overs A made in turns where B made none, B's talk-overs in
+        /// turns where A made none (most words left first), and B's longest waits for the floor, each with the words around it.
+        /// </summary>
+        private static void SpotCheckDiff(
+            List<Config> configs,
+            List<string> ordered,
+            IReadOnlyDictionary<(int Config, string Id), ReplayResult> replays,
+            IReadOnlyDictionary<string, IReadOnlyList<TrueTurn>> turnsById,
+            Dictionary<string, EvalRecording> recordings,
+            IReadOnlyDictionary<string, IReadOnlyList<EvalWord>> scored,
+            IReadOnlyDictionary<(int Config, string Id), Score> scores,
+            int n)
+        {
+            Console.WriteLine();
+            Console.WriteLine($"Diff: A = {configs[0].Label} ({configs[0].Strategy}), B = {configs[1].Label} ({configs[1].Strategy}).");
+            Console.WriteLine("Each word: scored start and end, the corpus times, the text; '|' marks a sentence or dialogue-act end. SHIP is a commit decided, FLOOR the floor opening.");
+
+            List<CutOffEvent> Events(int c) => [.. ordered.SelectMany(id => scores[(c, id)].TalkOverEvents)
+                .GroupBy(e => (e.RecordingId, e.Turn.First)).Select(g => g.First())];
+            var a = Events(0);
+            var b = Events(1);
+            var aTurns = a.Select(e => (e.RecordingId, e.Turn.First)).ToHashSet();
+            var bTurns = b.Select(e => (e.RecordingId, e.Turn.First)).ToHashSet();
+
+            var avoided = a.Where(e => !bTurns.Contains((e.RecordingId, e.Turn.First))).ToList();
+            Console.WriteLine();
+            Console.WriteLine($"Talked over by A, not by B: {avoided.Count} turns (A talked over {a.Count}, B {b.Count}). {Math.Min(n, avoided.Count)} spread through them:");
+            for (var k = 0; k < Math.Min(n, avoided.Count); k++)
+                Timeline(avoided[(int)((k + 0.5) * avoided.Count / n)], "A talks over");
+
+            int Left(CutOffEvent e) => scored[e.RecordingId].Skip(e.Turn.First).Take(e.Turn.WordCount).Count(w => w.Start >= e.Time);
+            var fresh = b.Where(e => !aTurns.Contains((e.RecordingId, e.Turn.First))).OrderByDescending(Left).ToList();
+            Console.WriteLine();
+            Console.WriteLine($"Talked over by B, not by A: {fresh.Count} turns. The {Math.Min(n, fresh.Count)} with the most words left:");
+            foreach (var e in fresh.Take(n)) Timeline(e, $"B talks over, {Left(e)} words left");
+
+            var waits = new List<(CutOffEvent Event, double Wait)>();
+            foreach (var id in ordered)
+            {
+                var turns = turnsById[id];
+                var floors = replays[(1, id)].Floors;
+                for (var t = 0; t < turns.Count; t++)
+                {
+                    var next = t + 1 < turns.Count ? turns[t + 1].Start : double.PositiveInfinity;
+                    var f = floors.FirstOrDefault(x => x >= turns[t].LastWordStart && x < next, double.NaN);
+                    if (!double.IsNaN(f)) waits.Add((new CutOffEvent(id, f, turns[t]), f - turns[t].End));
+                }
+            }
+            Console.WriteLine();
+            Console.WriteLine($"B's longest waits from turn end to floor:");
+            foreach (var (e, wait) in waits.OrderByDescending(w => w.Wait).Take(n)) Timeline(e, $"B floor after {wait * 1000:F0} ms");
+
+            void Timeline(CutOffEvent e, string title)
+            {
+                var r = recordings[e.RecordingId];
+                var words = scored[e.RecordingId];
+                Console.WriteLine();
+                Console.WriteLine($"{e.RecordingId}: {title} at {e.Time:F2} s, turn {e.Turn.Start:F2}-{e.Turn.End:F2} s (last word starts {e.Turn.LastWordStart:F2} s).");
+                var from = e.Time - 5;
+                var to = e.Time + 4;
+                var lines = new List<(double Time, int Order, string Text)>();
+                for (var i = 0; i < words.Count; i++)
+                {
+                    var w = words[i];
+                    if (w.End < from || w.Start > to) continue;
+                    var given = r.Words[i];
+                    lines.Add((w.Start, 1, $"    {w.Start,8:F2} {w.End,8:F2}   ({given.Start:F2}-{given.End:F2})  {w.Text}{(w.EndsUnit ? " |" : "")}"));
+                }
+                foreach (var (c, name) in new[] { (0, "A"), (1, "B") })
+                {
+                    var replay = replays[(c, e.RecordingId)];
+                    foreach (var commit in replay.Commits.Where(x => x.Time >= from && x.Time <= to))
+                        lines.Add((commit.Time, 0, $"    ---- {name} SHIP at {commit.Time:F2} ----"));
+                    foreach (var f in replay.Floors.Where(x => x >= from && x <= to))
+                        lines.Add((f, 0, $"    ---- {name} FLOOR at {f:F2} ----"));
+                }
+                foreach (var line in lines.OrderBy(l => l.Time).ThenBy(l => l.Order)) Console.WriteLine(line.Text);
                 foreach (var o in r.Others.Where(o => o.End >= from && o.Start <= to))
                     Console.WriteLine($"    other {o.Speaker} {o.Start:F2}-{o.End:F2}: {o.Text}");
             }

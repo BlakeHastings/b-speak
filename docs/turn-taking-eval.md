@@ -19,6 +19,14 @@ dotnet run --project tools/BSpeak.TurnEval -c Release -- run --sweep EndOfTurnSi
 
 # the same with other people's voices left in the headset audio
 dotnet run --project tools/BSpeak.TurnEval -c Release -- run --sweep EndOfTurnSilenceMs=500,750,1000,1500,2000,3000 --crosstalk raw
+
+# Strategies (below): today against the recommendation, per meeting, with spot checks of what changed
+dotnet run --project tools/BSpeak.TurnEval -c Release -- run --jobs 8 --config silence \
+  --config two-stage,FloorMinSilenceMs=1200,FloorThreshold=0.7,FloorCapMs=2500 --per-meeting --spotcheck 4 --diff
+
+# a Smart Turn sweep: --sweep is repeatable and runs every combination
+dotnet run --project tools/BSpeak.TurnEval -c Release -- run --jobs 8 --strategy two-stage \
+  --sweep FloorMinSilenceMs=0,700,1000,1440 --sweep FloorThreshold=0.5,0.9,0.97 --sweep FloorCapMs=3000
 ```
 
 The first run computes Silero probabilities for every 32 ms window (about 200 CPU seconds over the corpus, run 4 files
@@ -88,7 +96,10 @@ one line to `Strategies.All`:
 ["smart-turn"] = ctx => new SmartTurnStrategy(ctx.Options, modelPath),
 ```
 
-then `run --strategy smart-turn`, with any `--set` or `--sweep`. The strategy gets the `AudioOptions` under test and the
+then `run --strategy smart-turn`, with any `--set` or `--sweep`. (The strategies in the Strategies section are
+already there; `--set` and `--sweep` reach their knobs in `TurnOptions` as well as `AudioOptions`, and
+`--config name,Name=value,...` runs several strategies side by side.) A strategy that also implements `IFloorStrategy`
+decides when the floor opens; any other gets today's room rule. The strategy gets the `AudioOptions` under test and the
 recording (for per-file setup only: reading ground truth ahead of the current window is cheating). Because the
 interface matches `Endpointer`, a strategy that wins here can move into `CapturePipeline` the same way.
 
@@ -110,10 +121,24 @@ interface matches `Endpointer`, a strategy that wins here can move into `Capture
   be one), so the column "fragments by sentence only" also shows the stricter reading that ignores dialogue acts.
 - **RESPONSIVENESS.** A turn is closed by the first commit decided at or after its last word starts and before the
   wearer's next turn starts. Latency is that decision time minus the end of the last word: median and p90 over closed
-  turns. The room then waits `FloorGapMs` (700 ms) more before an agent may speak, and speech to text runs in that time.
+  turns. The room then waits 700 ms (`UserGapMs`) more before an agent may speak, and speech to text runs in that time.
 - **Merged** turn: delivered, but no commit closed it before the wearer's next turn began (the wearer spoke again
   inside the end-of-turn silence). **Missed** turn: none of its words were in any commit (too quiet for Silero, or
   abandoned as shorter than `MinSpeechMs`).
+- **The floor.** Shipping a transcript and letting an agent speak are two decisions. A commit ships; the floor opens
+  when an agent may start talking. Today's rule (the room's `UserGap`) opens it 700 ms after you stop (a commit, or an
+  onset abandoned as too short) unless you started speaking again first (an announced onset), and only when something
+  shipped since it last opened. Strategies that separate the two decisions say themselves when it opens.
+- **TALK-OVER.** The floor opened inside a true turn, after its first word starts and before its last word starts: an
+  agent could have started talking over the rest of the thought. Reported as the share of 2+ word turns with at least
+  one, and per minute of speech. A cut-off the speaker resumes from before the floor opens is not a talk-over.
+- **UNREPAIRED FRAGMENT.** A fragment whose next wearer word does not start within 3 s of the commit and before the
+  first floor opening at or after it. A fragment continued in time is delivered with its continuation as one merged
+  utterance (W2B), so it costs little; the unrepaired ones are what agents actually act on. Share of commits holding
+  wearer words.
+- **FLOOR LATENCY.** Per delivered turn, the first floor opening at or after its last word starts and before the
+  wearer's next turn, minus the end of its last word: median and p90. **Ship latency** is the RESPONSIVENESS latency
+  above. A turn with no such opening is **floor held** (the wearer spoke again first).
 - **Empty commit:** a commit holding no wearer word (breath, laughter, a cough, or someone else's voice); **on others**
   when other people's speech covers at least half of its span. **Abandoned:** the endpointer announced an onset but the
   speech was shorter than `MinSpeechMs`.
@@ -299,3 +324,192 @@ table counts separately so they do not inflate the picture.
 The presenter finishes a sentence ("... make up forty percent of the market."), breathes for just over a second and
 goes on with the next one. Nobody else spoke. This is the most common kind of cut-off: a complete sentence, a pause,
 and more of the same turn. In b-speak, an agent would have been given the floor in the middle of this presentation.
+
+## Strategies: shipping early, holding the floor
+
+The baseline counts cut-offs by when a transcript ships. What hurts is an agent starting to talk over the rest of a
+thought, and that is a second decision: when the floor opens. Today it opens 700 ms after a commit, so the two are fused.
+This section scores them apart (TALK-OVER, UNREPAIRED FRAGMENT and FLOOR LATENCY, defined above) and tries
+[Smart Turn v3.2](https://github.com/pipecat-ai/smart-turn), an audio model that hears whether a speaker sounds
+finished, on both decisions.
+
+### The strategies
+
+All are in `tools/BSpeak.TurnEval/TurnStrategy.cs`, on the endpointer's own voice tracking (with the silence rule and
+today's floor it reproduces the production `Endpointer` window for window: same 560 cut-offs, same commits). Silence is
+counted as the endpointer counts it: windows below the onset threshold since the last speech.
+
+- **silence**: today. Ship after `EndOfTurnSilenceMs` (750) of silence; floor `FloorGapMs` (700) later.
+- **smart-turn**: after `SmartSilenceMs` of silence ask Smart Turn; ship if it says done (`ShipThreshold`), else ask
+  again every 300 ms of continued silence; ship anyway at `ShipCapMs`. Floor 700 ms after the ship, as today.
+- **two-stage**: ship after 750 ms of silence, as today. Open the floor when Smart Turn says done (`FloorThreshold`),
+  checked at the ship and every 300 ms after, or once the silence reaches `FloorCapMs`. With `FloorMinSilenceMs`, it
+  never opens before that much silence: Smart Turn can then only hold the floor longer, never open it sooner.
+
+Smart Turn hears "the turn so far": the audio from the onset (with the endpointer's 250 ms pre-roll) of the first
+utterance since the floor last opened, up to the current window, of which the model keeps the last 8 s. An utterance
+you resume before the floor opens is part of the same turn. It hears the same audio the VAD sees, so with crosstalk
+masked, other people's voices are silence to it as well. Every answer is cached on disk per recording, crosstalk mode
+and window range (`~/.bspeak/eval/corpus/.smartturn`), so a sweep pays for each question once. Scores come from the
+int8 `smart-turn-v3.2-cpu.onnx` under **Microsoft.ML.OnnxRuntime 1.22.0**, the version b-speak ships; the int8 model's
+scores move by up to about 0.15 across ONNX Runtime versions, so re-check the thresholds below after an ORT upgrade.
+
+### Results
+
+Crosstalk masked, word times trimmed, 1,130 turns (528 of two or more words), 108.6 min of speech. Smart Turn calls
+are per minute of headset audio (436 min; each wearer talks about a quarter of the time).
+
+| Configuration | 2+ word turns cut off (ship) | Talk-overs: 2+ word turns (count, per min) | Unrepaired fragments | Ship latency median / p90 | Floor latency median / p90 | Smart Turn calls / min |
+|---|---|---|---|---|---|---|
+| **silence, today** (ship 750, floor +700) | 29.9% | **17.8%** (212, 1.95) | 1.7% (25) | 860 / 960 ms | **1568 / 1666 ms** | 0 |
+| silence, ship 750, floor +1000 | 29.9% | 15.2% (139, 1.28) | 0.8% (12) | 860 / 960 ms | 1856 / 1954 ms | 0 |
+| silence, ship 750, floor +1300 | 29.9% | 12.1% (97, 0.89) | 0.4% (6) | 860 / 960 ms | 2176 / 2274 ms | 0 |
+| silence 1500 (today's one knob, floor +700) | 16.9% | 11.4% (89, 0.82) | 0.4% (4) | 1632 / 1730 ms | 2336 / 2434 ms | 0 |
+| smart-turn, check at 300 ms, T 0.9, cap 2 s | 29.0% | 16.5% (193, 1.78) | 0.8% (11) | 640 / 2124 ms | 1318 / 2826 ms | 12.5 |
+| smart-turn, check at 500 ms, T 0.9, cap 3 s | 22.5% | 14.2% (140, 1.29) | 0.5% (6) | 800 / 3113 ms | 1466 / 3823 ms | 12.0 |
+| two-stage as first proposed: floor at ship if T >= 0.9, cap 3 s | 29.9% | 18.0% (224, 2.06) | 1.8% (27) | 860 / 960 ms | 964 / 3110 ms | 11.1 |
+| two-stage, floor from 1000 ms, T 0.9, cap 2.5 s | 29.9% | 14.0% (162, 1.49) | 1.0% (14) | 860 / 960 ms | 1334 / 2624 ms | 7.7 |
+| **two-stage, floor from 1200 ms, T 0.7, cap 2.5 s (recommended)** | 29.9% | **13.8%** (143, 1.32) | **0.8%** (11) | 860 / 960 ms | **1439 / 2597 ms** | **5.4** |
+| two-stage, floor from 1200 ms, T 0.9, cap 3 s | 29.9% | 12.9% (122, 1.12) | 0.6% (9) | 860 / 960 ms | 1504 / 3134 ms | 7.4 |
+| two-stage as recommended, but ship at 500 ms | 34.8% | 13.8% (143, 1.32) | 0.6% (11) | 630 / 736 ms | 1438 / 2597 ms | 5.4 |
+
+What the sweeps showed (the full grids: smart-turn over check 200/300/500 ms, T 0.5/0.7/0.9 and cap 1.5/2/3 s;
+two-stage over ship 500/750 ms, floor threshold 0.5 to 0.97, floor cap 1.5 to 3 s, minimum silence 0 to 1440 ms):
+
+- **Smart Turn cannot tell "end of a sentence" from "end of a turn" in these meetings.** It is confident the speaker is
+  done right after a complete sentence, which is where 64% of today's cut-offs are. So shipping on it (smart-turn)
+  ships sooner and cuts off more, and opening the floor on it alone (two-stage as first proposed) opens the floor
+  sooner than today and talks over as much or more (18.0% against 17.8% at T 0.9; 22.0% at T 0.5). It only reduces
+  talk-overs below today's rate when it is allowed to hold the floor, not to open it early.
+- **Where it helps is ordering the waits.** Used as a veto on a minimum silence, it opens the floor at that minimum
+  when it hears "done" and holds it up to the cap when it hears "not done". Against the silence-only floor at the same
+  talk-over rate (floor +1000: 139 talk-overs, median 1856 ms), the recommendation has 143 talk-overs at a median of
+  1439 ms: about 400 ms faster for most replies, paid for with a longer tail (p90 2.6 s against 1.95 s), the turns
+  where it said "not done" and the speaker had in fact finished.
+- **Shipping earlier is free on the floor side.** Ship at 500 ms instead of 750 and the floor numbers do not move (the
+  floor rule waits on silence and Smart Turn, not on the ship), unrepaired fragments stay at 11, and agents get the
+  transcript 230 ms sooner. The price is more fragments to merge (34.8% of multi-word turns cut at the ship, all but
+  11 continued before the floor). That depends on W2B's continuation merging, so it is a follow-up, not part of the
+  recommendation.
+
+### Recommendation
+
+**Two-stage: keep shipping as today, and open the floor after at least 1200 ms of silence if Smart Turn says done,
+or at 2500 ms of silence if it does not.** Against today, on this corpus:
+
+- talk-overs fall by a third: 212 to 143 (1.95 to 1.32 a minute of speech); multi-word turns talked over 17.8% to 13.8%;
+- unrepaired fragments halve: 25 to 11 (1.7% to 0.8% of commits);
+- replies start a little sooner for most turns (floor latency median 1568 to 1439 ms) and later for the slowest tenth
+  (p90 1666 to 2597 ms);
+- shipping (and so the cut-offs counted in the baseline, the fragments, and the time agents get to think) is unchanged.
+
+Cost: Smart Turn runs about 5.4 times a minute of headset audio, about 22 times a minute of the wearer's speech. At
+roughly 45 ms each on one core (68 ms measured here with two threads while eight recordings ran at once), that is about
+one CPU second per minute of speech, and only while a turn is waiting for the floor. If the model is absent, the
+no-model fallback with the closest talk-over rate is the floor at 1000 ms after the commit (139 talk-overs), with a
+median about 400 ms slower than the recommendation.
+
+**Production settings** (for the issue that wires this into `CapturePipeline` and the room):
+
+| Setting | Value |
+|---|---|
+| `AudioOptions.EndOfTurnSilenceMs` (ship) | 750, unchanged |
+| `AudioOptions.MaxUtteranceSeconds` | 45, unchanged (see the length cap below) |
+| Floor: minimum silence before it can open | 1200 ms, counted from the last window at or above `OnsetThreshold` |
+| Floor: Smart Turn threshold | 0.7 (probability of "complete"; under ONNX Runtime 1.22.0) |
+| Floor: Smart Turn recheck | every 300 ms of continued silence after the 1200 ms check |
+| Floor: cap | 2500 ms of silence opens it regardless |
+| Smart Turn input | the turn so far: from the onset, with the 250 ms pre-roll, of the first utterance since the floor last opened, to now (the model keeps the last 8 s) |
+| Room `UserGapMs` | replaced by the rule above after a user commit; still 700 ms after an agent's speech ends |
+| Speaking again before the floor opens | holds it (as today: an announced onset), and the next ship restarts the wait |
+
+Per meeting (the win is in all three, not carried by one):
+
+| Meeting | Configuration | 2+ word turns talked over | Talk-overs / min | Unrepaired fragments | Floor latency median / p90 | Smart Turn calls / min |
+|---|---|---|---|---|---|---|
+| ES2002b | today | 13.4% (30 of 224) | 1.25 (47) | 3 | 1526 / 1656 ms | 0 |
+| ES2002b | recommended | 8.5% (19) | 0.80 (30) | 0 | 1438 / 2600 ms | 6.2 |
+| IS1009b | today | 14.5% (25 of 172) | 1.33 (48) | 1 | 1650 / 1668 ms | 0 |
+| IS1009b | recommended | 12.8% (22) | 0.97 (35) | 0 | 1438 / 2623 ms | 4.5 |
+| TS3003b | today | 29.5% (39 of 132) | 3.35 (117) | 21 | 1523 / 1664 ms | 0 |
+| TS3003b | recommended | 24.2% (32) | 2.23 (78) | 11 | 1440 / 2572 ms | 5.4 |
+
+**With crosstalk left in** (`--crosstalk raw`), talk-overs fall about as much (207 to 137; 17.2% to 13.1% of
+multi-word turns) and unrepaired fragments 24 to 10, but the floor gets much slower: median 1572 to 2512 ms, p90 7.0 to
+11.9 s. Other voices keep resetting the silence count and blur what Smart Turn hears. With a headset and no other
+humans in the mic this does not arise; in a noisy room the cap would need to count something other than VAD silence.
+
+### Spot check: what changed
+
+`--spotcheck 4 --diff` lists talk-overs today made that the recommendation did not (23 turns), and the reverse (2).
+Three of the avoided ones, with today's ship and floor (`A`) and the recommendation's (`B`, which ships at the same
+moments):
+
+**ami-ES2002b.D, 874.78 s.** The speaker reads a slide aloud: "... so we'll just read through together. Um", a pause,
+then "users dislike the look and feel of current remote controls". Today the floor opens at 874.78 s, 0.1 s before
+"users"; the recommendation holds it, and the speaker goes on for another 88 s of the same turn.
+
+```
+      871.61   872.35   together |
+      872.61   873.31   Um
+    ---- A SHIP at 874.08 ----     ---- B SHIP at 874.08 ----
+    ---- A FLOOR at 874.78 ----
+      874.88   875.21   users
+      875.21   875.63   dislike ...
+```
+
+**ami-IS1009b.A, 1972.03 s.** "... either for children um", 2.3 s of silence after the "um", then "Five minutes. That
+was, I guess, that's the old message." Today an agent would have had the floor 0.9 s before "Five"; Smart Turn heard a
+trailing "um" and held it.
+
+**ami-ES2002b.A, 1525.76 s.** "... so that's one perhaps constraint there. Um", then "Okay, the basic thing is there's
+a user interface where people ...". Today the floor opens 0.2 s before the speaker carries on; the recommendation
+waits.
+
+**The worst new failure** (2 turns in all, both short): ami-ES2002b.B, 1417.66 s. "Course not" ends with a long
+trailing word (trimmed 1415.93 to 1417.74 s), Silero hears silence inside it, Smart Turn says done at 1200 ms, and the
+floor opens 0.1 s before "There you go." Three words were left, and another participant had already taken the floor
+at 1417.41 s. The second is ami-IS1009b.A at 426.40 s: the floor opens at the very start of a closing "Mm 'kay".
+
+The longest new waits are where noise restarts the silence count: ami-ES2002b.D, a turn ending "... us" at 2165.82 s
+gets the floor 4.7 s later (today 2.5 s): Smart Turn kept saying "not done", and brief sounds above the onset
+threshold (too short to be an utterance) kept the 2.5 s cap from being reached. A production version may want the cap
+to count from the ship rather than from the last voiced window.
+
+### The 45 s length cap
+
+`MaxUtteranceSeconds` cuts an utterance mid-speech. Through `silence-sim` (`--sweep MaxUtteranceSeconds=45,90 --sweep
+CapPauseMs=0,300`; `CapPauseMs` makes the cap wait for the first pause of that length, up to twice the cap):
+
+| Ship silence | Cap | 2+ word turns cut off | Talk-overs (2+ word turns) | Fragments |
+|---|---|---|---|---|
+| 750 ms | 45 s (today) | 29.9% | 17.8% (212) | 14.5% |
+| 750 ms | 90 s | 29.9% | 17.8% (212) | 14.2% |
+| 750 ms | 45 s, waits for a 300 ms pause | 29.9% | 18.0% (214) | 14.0% |
+| 1500 ms | 45 s | 16.9% | 11.4% (89) | 5.4% |
+| 1500 ms | 90 s | 15.5% | 11.4% (89) | 3.0% |
+| 3000 ms | 45 s | 11.6% | 4.9% (34) | 7.0% |
+| 3000 ms | 90 s | 7.6% | 4.5% (29) | 2.3% |
+| 3000 ms | 45 s, waits for a 300 ms pause | 9.8% | 6.6% (46) | 3.8% |
+
+At today's 750 ms the cap accounts for 12 of 560 cut-offs, and changing it moves nothing that matters. It never makes a
+talk-over: it cuts while the speaker is talking, the onset is announced again within 160 ms, and the floor stays shut.
+It matters only at long ship silences, where it is most of what is left (at 3 s, doubling it to 90 s takes multi-word
+cut-offs from 11.6% to 7.6% and fragments from 7.0% to 2.3%). Waiting for a pause helps ship cut-offs less than a
+longer cap and adds talk-overs (a 300 ms pause plus the 700 ms gap can open the floor). With the recommendation the
+ship stays at 750 ms and the floor ignores ship timing, so: **leave the cap at 45 s**; if the ship silence is ever
+lengthened past about a second, raise the cap to 90 s rather than make it wait for a pause.
+
+### Plain language
+
+Today b-speak does two things at once when you pause for three quarters of a second: it sends what you said to the
+agents, and 0.7 s later lets one of them start talking. About one multi-word turn in six, you were not finished, and an
+agent could have started talking over you. Smart Turn, a small model that listens to how your voice ends, turned out to
+be fooled by the same thing we are: it thinks you are done whenever you finish a sentence, and most of the time you
+were cut off, you had just finished one. So it cannot be trusted to let an agent in early. It is good at the other
+half: when you trail off on an "um" or mid-thought it hears that, and holding the floor for a moment longer in those
+cases stops a third of the talk-overs. The recommendation is to keep sending your words to the agents exactly as
+now, so they can start thinking, but to let them speak only after 1.2 s of quiet if the model hears you finished, or
+after 2.5 s if it does not. Most replies come about a tenth of a second sooner than today; the slowest tenth come
+about a second later. These are meetings, not someone talking to agents, and three of them; the owner's own
+recordings, in the same format, should confirm the thresholds before they are trusted.
