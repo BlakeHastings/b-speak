@@ -592,6 +592,9 @@ Nothing in a session is labelled by hand, so the importer derives each part:
 - **The others are the agents**: each playback from `playback-started` to its `playback-finished` or
   `playback-interrupted` (or the end of the audio if neither was written). With `muteMicWhilePlaying` on, those
   windows are digital silence in the WAV; the importer reads the setting from the session header and reports it.
+- **Fillers Whisper drops**: Whisper tends to write no word for "um" or "uh", so the importer also lists every live
+  utterance (an `onset` up to its `committed` or `abandoned`) in which no Whisper word starts. These are kept in the
+  JSON as `live.unworded` and scored apart; see "Fillers Whisper drops" below.
 
 ### The turn rule for one human
 
@@ -624,6 +627,9 @@ measure different things:
   (use `--set` to match it).
 - **Live probable talked-over** (you barged in on an agent that started within 1.5 s of your commit) is not the
   harness's **talk-over** (the floor opened inside a true turn), even when the counts agree.
+- **Candidate filler cut-offs** are commits that would be harness cut-offs if the voice Whisper wrote no word for were
+  a word. They are not in the harness count, and `run` lists each one with its time so it can be listened to (see
+  "Fillers Whisper drops" below).
 
 ### Stand-in session (until the owner records one)
 
@@ -648,11 +654,79 @@ right words on each side of every pause, and the raw starts land within about 30
 | silence, today | 33.3% (1/3) | 33.3% (1) | 1 | 736 ms | 1440 ms |
 | two-stage, recommended | 33.3% (1/3) | 33.3% (1) | 1 | 736 ms | 1216 ms |
 
-| Live commits | Replayed commits | Live probable cut-offs | Live rule on the replay | Harness cut-offs | Live probable talked-over | Harness talk-overs |
-|---|---|---|---|---|---|---|
-| 4 | 4 | 1 | 1 | 1 | 1 | 1 |
+| Live commits | Replayed commits | Live probable cut-offs | Live rule on the replay | Harness cut-offs | Candidate filler cut-offs | Live probable talked-over | Harness talk-overs |
+|---|---|---|---|---|---|---|---|
+| 4 | 4 | 1 | 1 | 1 | 0 | 1 | 1 |
 
 The 1.5 s pause is one cut-off by every definition, and the replay reproduces the live commits exactly. The talk-over
 counts agree only by coincidence: the live one is the barge-in on the second answer, the harness's is the floor opening
 inside the first turn's pause. Smart Turn hears the Kokoro voice as finished at the pause, so the recommendation does
 not hold the floor here; synthetic speech says nothing about its thresholds. The owner's sessions will.
+
+### Fillers Whisper drops
+
+Whisper tends to leave out "um" and "uh". When the wearer resumes after a commit with only a filler and then goes
+quiet, the words end the turn before the commit, so the commit closes the turn instead of cutting it off, and the
+cut-off goes uncounted. (AMI is unaffected: its fillers are transcribed by hand, and the harness counts a cut-off
+followed only by fillers as filler-only, 7 of 560 in the baseline.) Whisper is not prompted to keep fillers: that
+would change its word timings, and nothing here checks them against a reference. The importer cross-checks against
+the endpointer instead, and the result is reported apart from the harness's cut-offs.
+
+1. **At import**, every live utterance (an `onset` up to the `committed` or `abandoned` that closes it) in which no
+   Whisper word starts, from 0.5 s before the onset less `onsetMs` to the closing event, is **unworded**. It is saved
+   in the recording's JSON as `live.unworded` with its likely voice, from the onset less `onsetMs` to the commit less
+   `endOfTurnSilenceMs`, and whether it committed. The import prints them: `Live utterances with no Whisper word
+   (candidate fillers): 1 committed (31.52-31.95 s), 0 abandoned as too short (not scored).`
+2. Words are matched by where they **start**, not by overlap. When Whisper drops a filler, the word before it spans up
+   to the next word (or the end of the chunk) and trimming to voice stretches it over the filler: on the stand-in
+   below, "Thursday." ran on to the end of the "um". That word started before the previous commit, so it does not
+   count.
+3. **At `run`**, for the first configuration, each committed unworded span becomes a word (trimmed to voice like the
+   others), the true turns are rebuilt and the commits scored again. A commit that is a cut-off only then is a
+   **candidate filler cut-off**: exactly what the harness would have counted, as filler-only, had Whisper written the
+   "um". `run` prints the count in the live table and lists each one: `commit at 30.40 s, voice with no word at
+   31.52-31.95 s`.
+
+They are candidates, not cut-offs: the endpointer also starts on a cough, a breath or a laugh, and the cross-check
+cannot tell those from a filler. So they are in no percentage and no harness count; listen to each one. Abandoned
+utterances (too short to commit) are counted at import but not scored, as the live host does not count them either.
+What the cross-check does not catch:
+
+- A filler inside a live utterance that also has words ("... moved to, um" with no commit between). Under a
+  configuration whose replay commits between the word and the filler, that cut-off stays hidden.
+- A filler Whisper writes as a real word. It is then an ordinary cut-off, not a filler-only one. Kokoro fillers alone
+  in a chunk came back from `small.en` as "Um.", "M-M.", "MHM.", "Hem.", but also "arm", "I." and "Amams.".
+- Talk-overs. A dropped filler hides the floor opening before it in the same way; only cut-offs are cross-checked.
+- The stretched word distorts the rest of that turn: on the stand-in, "Thursday." moved into the filler's commit, so the
+  sentence's own commit was scored as a fragment.
+
+**Evidence on the stand-in.** `synth-session --filler FILLER.wav` adds a fourth turn: the sentence again, 1 s of
+silence (the endpointer commits after 750 ms), then only the filler, then an agent answers 1.6 s later. With the
+committed fixture `tests/BSpeak.Infrastructure.Tests/Fixtures/kokoro-af_heart-um.wav` (Kokoro saying "Um."):
+
+```sh
+dotnet run --project tools/BSpeak.TurnEval -c Release -- synth-session --out DIR \
+  --filler tests/BSpeak.Infrastructure.Tests/Fixtures/kokoro-af_heart-um.wav
+dotnet run --project tools/BSpeak.TurnEval -c Release -- import-session DIR/session-*.wav --out DIR/sessions
+dotnet run --project tools/BSpeak.TurnEval -c Release -- run --corpus DIR/sessions --per-recording
+```
+
+`small.en` wrote no word for the "um" (44 words: the sentence four times), as Whisper does on its own:
+
+| Live commits | Replayed commits | Live probable cut-offs | Live rule on the replay | Harness cut-offs | Candidate filler cut-offs | Live probable talked-over | Harness talk-overs |
+|---|---|---|---|---|---|---|---|
+| 6 | 6 | 2 | 1 | 1 | 1 | 1 | 1 |
+
+The live host counts two probable cut-offs, the mid-sentence pause and the filler resumption, because its rule needs
+no words. On the replay with Whisper's words, the same rule and the harness each find only the pause. The candidate
+count finds the filler resumption, at the commit after the fourth sentence. When the filler instead came about 2 s
+after the sentence (1.2 s of silence plus the clip's own lead-in), Whisper heard it alone in its own chunk and wrote
+"Um.": then the harness counted both, 2 cut-offs, 1 of them filler-only, and the candidate count was 0. The two
+readings agree on the total. `import-session --drop-fillers` (testing only) leaves out the fillers Whisper does write,
+before the words are placed, to reproduce the dropped case on demand; on that session it gives 1 harness cut-off and
+1 candidate.
+
+The unit tests (`SessionImportTests`) do the same on tone bursts with a fake transcriber: a resumption made only of a
+dropped filler is one candidate and no harness cut-off; with the word before it stretched over it, still one; written
+as "um", it is the same commit as a filler-only harness cut-off and no candidate; a cough after an agent started and
+an abandoned noise are not candidates.

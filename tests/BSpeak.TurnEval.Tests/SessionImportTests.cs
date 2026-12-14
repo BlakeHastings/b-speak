@@ -62,9 +62,10 @@ public sealed class SessionImportTests
     /// relative to that audio, and also "hears" a hallucinated "Thank you." in the silence after the last burst, as
     /// Whisper does at the end of a chunk.
     /// </summary>
-    private sealed class FakeTranscriber(IEnumerable<string> script) : IWordTranscriber
+    private sealed class FakeTranscriber(IEnumerable<string?> script, bool stretchOverDropped = false) : IWordTranscriber
     {
-        private readonly Queue<string> _script = new(script);
+        // A null entry is a burst Whisper hears and writes nothing for, as it does with "um".
+        private readonly Queue<string?> _script = new(script);
         public List<double> ChunkSeconds { get; } = [];
 
         public Task<IReadOnlyList<TimedWord>> TranscribeAsync(float[] audio16k, CancellationToken ct = default)
@@ -79,7 +80,10 @@ public sealed class SessionImportTests
                 if (loud) { start ??= i; last = i; continue; }
                 if (start is not null && (i == audio16k.Length || i - last > 400))
                 {
-                    words.Add(new TimedWord(start.Value / (double)Rate, (last + 1) / (double)Rate, _script.Dequeue()));
+                    var text = _script.Dequeue();
+                    if (text is not null) words.Add(new TimedWord(start.Value / (double)Rate, (last + 1) / (double)Rate, text));
+                    // As real placement does: the word before a dropped one spans up to the next word, over the dropped voice.
+                    else if (stretchOverDropped && words.Count > 0) words[^1] = words[^1] with { End = (last + 1) / (double)Rate };
                     start = null;
                 }
             }
@@ -186,6 +190,116 @@ public sealed class SessionImportTests
         var (score, _, _) = ScoreToday(import.Recording, samples, probabilities);
         Assert.Equal(0, score.CutOffs);
         Assert.Equal(3, score.Commits);
+    }
+
+    /// <summary>
+    /// "I was going", a pause the endpointer commits in, then only a filler (0.7 s after the commit), then quiet until
+    /// an agent answers at 6.0. During the answer the wearer coughs, and later a 0.2 s noise is abandoned.
+    /// </summary>
+    private static async Task<(SessionImport Import, float[] Samples, float[] Probabilities)> ImportFillerResumption(string? filler, bool stretch = false)
+    {
+        (double Start, double End, string? Text)[] script =
+        [
+            (1.0, 1.3, "I"), (1.4, 1.7, "was"), (1.8, 2.1, "going"),
+            (3.6, 4.0, filler),        // the resumption: only a filler
+            (7.0, 7.4, null),          // a cough over the agent
+            (10.0, 10.2, null),        // too short to be speech
+            (12.0, 12.3, "Okay."),
+        ];
+        var samples = Audio(script.Select(w => (w.Start, w.End, w.Text ?? "")));
+        var probabilities = EnergyProbabilities(samples);
+        var jsonl = string.Join("\n",
+            """{"type":"session","sample":0,"at":"x","version":1,"sampleRate":16000,"windowSamples":512,"endpointer":{"onsetMs":160,"endOfTurnSilenceMs":750}}""",
+            $$"""{"type":"onset","sample":{{S(1.16)}},"at":"x"}""",
+            $$"""{"type":"committed","sample":{{S(2.85)}},"at":"x","utterance":1,"startSample":{{S(0.75)}}}""",
+            $$"""{"type":"onset","sample":{{S(3.76)}},"at":"x"}""",
+            $$"""{"type":"committed","sample":{{S(4.75)}},"at":"x","utterance":2,"startSample":{{S(3.35)}}}""",
+            $$"""{"type":"playback-started","sample":{{S(6.0)}},"at":"x","speechId":"s1","participant":"Atlas"}""",
+            $$"""{"type":"onset","sample":{{S(7.16)}},"at":"x"}""",
+            $$"""{"type":"committed","sample":{{S(8.15)}},"at":"x","utterance":3,"startSample":{{S(6.75)}}}""",
+            $$"""{"type":"playback-finished","sample":{{S(9.0)}},"at":"x","speechId":"s1","participant":"Atlas"}""",
+            $$"""{"type":"onset","sample":{{S(10.16)}},"at":"x"}""",
+            $$"""{"type":"abandoned","sample":{{S(10.3)}},"at":"x"}""",
+            $$"""{"type":"onset","sample":{{S(12.16)}},"at":"x"}""",
+            $$"""{"type":"committed","sample":{{S(13.05)}},"at":"x","utterance":4,"startSample":{{S(11.75)}}}""",
+            $$"""{"type":"end","sample":{{S(SessionSeconds)}},"at":"x","commits":4,"bargeIns":1,"probableCutOffs":0,"probableTalkedOver":0}""");
+        var import = await SessionImporter.ImportAsync("session-f", "session-f.wav", samples, SessionEvent.Parse(jsonl),
+            probabilities, new FakeTranscriber(script.Select(w => w.Text), stretch));
+        return (import, samples, probabilities);
+    }
+
+    private static IReadOnlyList<CutOffEvent> FillerCutOffs(EvalRecording r, float[] samples, float[] probabilities, ReplayResult replay)
+    {
+        var mask = Replay.OthersOnlyMask(Replay.Windows(samples).Length, r.Words, r.Others);
+        var masked = probabilities.Select((p, i) => mask[i] ? 0f : p).ToArray();
+        return SessionImporter.FillerCutOffs(r.Id, Alignment.TrimToVoice(r.Words, masked), r.Others, r.Turns!, r.Live!.Unworded, masked, replay.Commits);
+    }
+
+    [Fact]
+    public async Task A_resumption_made_only_of_a_filler_Whisper_dropped_is_a_candidate_filler_cut_off_kept_apart_from_the_harness_count()
+    {
+        var (import, samples, probabilities) = await ImportFillerResumption(filler: null);
+        var r = import.Recording;
+
+        Assert.Equal(["I", "was", "going", "Okay."], r.Words.Select(w => w.Text));
+        Assert.Equal(
+            [new UnwordedSpan(3.6, 4.0, true), new UnwordedSpan(7.0, 7.4, true), new UnwordedSpan(10.0, 10.3, false)],
+            r.Live!.Unworded);
+
+        var (score, replay, _) = ScoreToday(r, samples, probabilities);
+        Assert.Equal(0, score.CutOffs);                         // Whisper's words end the turn at "going": the commit closes it
+
+        var candidate = Assert.Single(FillerCutOffs(r, samples, probabilities, replay));
+        Assert.InRange(candidate.Time, 2.1 + 0.7, 2.1 + 1.0);  // the commit in the pause before the filler
+        // The cough is not one: the agent started first. The abandoned noise is not scored.
+        Assert.Contains("candidate fillers): 2 committed (3.60-4.00 s, 7.00-7.40 s), 1 abandoned", SessionImporter.Describe(import));
+    }
+
+    [Fact]
+    public async Task The_filler_is_found_when_the_word_before_it_was_stretched_over_it()
+    {
+        // What real placement does when Whisper drops a filler in the same chunk: "going" runs on over the "um".
+        var (import, samples, probabilities) = await ImportFillerResumption(filler: null, stretch: true);
+        var r = import.Recording;
+
+        Assert.Equal(4.0, r.Words.Single(w => w.Text == "going").End, 0.04);
+        Assert.Contains(new UnwordedSpan(3.6, 4.0, true), r.Live!.Unworded);
+        var (score, replay, _) = ScoreToday(r, samples, probabilities);
+        Assert.Equal(0, score.CutOffs);
+        Assert.Single(FillerCutOffs(r, samples, probabilities, replay));
+    }
+
+    [Fact]
+    public async Task Had_Whisper_written_the_filler_the_harness_would_count_the_same_commit_as_a_filler_only_cut_off()
+    {
+        var (dropped, samples, probabilities) = await ImportFillerResumption(filler: null);
+        var (kept, _, _) = await ImportFillerResumption(filler: "um");
+
+        var (score, replay, _) = ScoreToday(kept.Recording, samples, probabilities);
+        var cut = Assert.Single(score.CutOffEvents);
+        Assert.Equal(1, score.CutOffsBeforeFillerOnly);
+        Assert.Equal(cut.Time, Assert.Single(FillerCutOffs(dropped.Recording, samples, probabilities, ScoreToday(dropped.Recording, samples, probabilities).Replay)).Time);
+        Assert.Empty(FillerCutOffs(kept.Recording, samples, probabilities, replay));  // a written "um" is a word, not a candidate
+        Assert.DoesNotContain(kept.Recording.Live!.Unworded, u => u.Start == 3.6);
+    }
+
+    [Fact]
+    public async Task Unworded_spans_round_trip_and_an_old_import_loads_with_none()
+    {
+        var (import, samples, _) = await ImportFillerResumption(filler: null);
+        var dir = Directory.CreateTempSubdirectory("bspeak-sessions-").FullName;
+        try
+        {
+            SessionImporter.Save(import, samples, dir);
+            var loaded = Assert.Single(Corpus.LoadAll(dir));
+            Assert.Equal(import.Recording.Live!.Unworded, loaded.Live!.Unworded);
+
+            var json = Path.Combine(dir, "session-f.json");
+            File.WriteAllText(json, System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(json), @",""unworded"":\[[^\]]*\]", ""));
+            Assert.DoesNotContain("unworded", File.ReadAllText(json));
+            Assert.Empty(Corpus.Load(json).Live!.Unworded);
+        }
+        finally { Directory.Delete(dir, recursive: true); }
     }
 
     [Fact]
@@ -296,6 +410,22 @@ public sealed class WhisperWordTests
         double[] R(params double[] v) => [.. v.Select(x => Math.Round(x, 6))];
         Assert.Equal(R(1.43 - lead, 1.55 - lead, 1.73 - lead, 3.91 - lead), R([.. words.Select(w => w.Start)]));
         Assert.Equal(R(1.55 - lead, 1.73 - lead, 3.91 - lead, 5.0), R([.. words.Select(w => w.End)]));
+    }
+
+    [Fact]
+    public void Dropping_fillers_for_testing_removes_them_and_their_punctuation_before_placement()
+    {
+        var segments = new[]
+        {
+            new WhisperSegment(0.0, 0.5, 1.0, " Thursday"),
+            new WhisperSegment(0.5, 0.5, 1.0, "."),
+            new WhisperSegment(0.5, 0.9, 2.0, " Um"),
+            new WhisperSegment(0.9, 0.9, 2.0, "."),
+            new WhisperSegment(0.9, 1.2, 3.0, " Right"),
+        };
+        var words = WhisperWordTranscriber.Words(WhisperWordTranscriber.WithoutFillers(segments), audioSeconds: 4.0);
+        Assert.Equal(["Thursday.", "Right"], words.Select(w => w.Text));
+        Assert.Equal(3.0 - WhisperWordTranscriber.AnchorLeadSeconds, words[0].End, 6);   // spans over where "Um" was
     }
 
     [Fact]

@@ -75,7 +75,22 @@ public sealed record LiveSession(
     int? ProbableCutOffs,
     int? ProbableTalkedOver,
     IReadOnlyDictionary<string, double> Endpointer,
-    bool MuteMicWhilePlaying);
+    bool MuteMicWhilePlaying)
+{
+    /// <summary>
+    /// The live utterances (an <c>onset</c> up to its <c>committed</c> or <c>abandoned</c>) in which Whisper wrote no
+    /// word: candidate fillers, since Whisper drops "um" and "uh". Found at import; empty for an import made before
+    /// this existed.
+    /// </summary>
+    public IReadOnlyList<UnwordedSpan> Unworded { get; init; } = [];
+}
+
+/// <summary>
+/// A stretch the live endpointer heard as speech but Whisper wrote no word in, in seconds: from the onset less
+/// <c>onsetMs</c> to the commit less <c>endOfTurnSilenceMs</c> (where the voice probably began and ended).
+/// <see cref="Committed"/> is false when the endpointer abandoned it as too short to be speech.
+/// </summary>
+public sealed record UnwordedSpan(double Start, double End, bool Committed);
 
 public static class Corpus
 {
