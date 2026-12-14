@@ -94,11 +94,14 @@ public sealed class ShutdownTests
         Assert.DoesNotContain("stop s1", h.Playback.Calls);
         Assert.False(TickAfter(h, 0));
         Assert.False(TickAfter(h, 60));
+        // Leaving does not forget the voice the goodbye was granted with; only the end of the speech does.
+        Assert.Equal(1, h.Room.GrantedVoiceCount);
 
         h.PlayThrough(bye.Id);
         Assert.Equal(SpeechState.Finished, h.Room.GetSpeech(bye.Id).State);
         var started = h.Log.After(0, int.MaxValue).Select(e => e.Event).OfType<PlaybackStarted>().Single();
         Assert.Equal(h.Playback.Played.Single().Voice, started.Voice);
+        Assert.Equal(0, h.Room.GrantedVoiceCount);
 
         Assert.False(TickAfter(h, 0));
         Assert.False(TickAfter(h, 9));

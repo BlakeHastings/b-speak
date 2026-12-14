@@ -48,6 +48,12 @@ public sealed class RoomService
 
     public IEventLog Log => _log;
 
+    /// <summary>How many granted speeches still have their voice remembered. For tests: it must not grow without bound.</summary>
+    internal int GrantedVoiceCount
+    {
+        get { lock (_gate) return _grantedVoices.Count; }
+    }
+
     /// <summary>
     /// True once the room has had someone in it, then stayed empty with nothing playing or waiting to play for the
     /// whole grace period. Checked on each <see cref="Tick"/>; the host stops when it turns true. A room nobody has
@@ -481,7 +487,13 @@ public sealed class RoomService
                 Announce(changed.Mode == TurnMode.HandsUp ? "Hands up." : _room.FloorQueue.Count > 0 ? "Open floor. Raised hands go in order." : "Open floor.");
                 _room.TryGrantFloor(_clock.Now);
                 break;
-            case SpeechQueued or PlaybackFinished or SpeechInterrupted or SpeechWithdrawn or HandCalledOn:
+            case PlaybackFinished or SpeechInterrupted or SpeechWithdrawn:
+                // The speech is over (played out, cut off, failed, or withdrawn), so the voice it was granted with is
+                // no longer needed. Not pruned on leave: a goodbye that holds the floor still plays in this voice.
+                _grantedVoices.Remove(SpeechIdOf(e));
+                _room.TryGrantFloor(_clock.Now);
+                break;
+            case SpeechQueued or HandCalledOn:
                 _room.TryGrantFloor(_clock.Now);
                 break;
         }
@@ -609,6 +621,14 @@ public sealed class RoomService
 
     private Speech RequireSpeech(string id) =>
         _speeches.TryGetValue(id, out var s) ? s : throw new NotFoundException("speech-unknown", $"There is no speech {id}.");
+
+    private static string SpeechIdOf(DomainEvent e) => e switch
+    {
+        PlaybackFinished f => f.SpeechId,
+        SpeechInterrupted i => i.SpeechId,
+        SpeechWithdrawn w => w.SpeechId,
+        _ => throw new ArgumentException($"{e.GetType().Name} does not end a speech.", nameof(e)),
+    };
 
     private string VoiceOf(string participant) => _room.Find(participant)?.Voice ?? _room.Settings.Voices.FirstOrDefault() ?? "default";
 

@@ -272,6 +272,49 @@ public sealed class RoomServiceTests
         Assert.Equal("play s2", h.Playback.Calls.Last());
     }
 
+    /// <summary>
+    /// The voice a granted speech will play in is remembered only until that speech is over, however it ends, so a
+    /// long-running host does not keep one entry per speech forever.
+    /// </summary>
+    [Fact]
+    public void Granted_voices_are_forgotten_once_each_speech_is_over()
+    {
+        var h = new Harness();
+        h.Room.Join("Atlas");
+        for (var i = 1; i <= 200; i++)
+        {
+            h.Clock.Advance(5);
+            h.Room.Tick();
+            var s = h.Room.PostSpeech("Atlas", $"Update number {i}.", replyTo: null);
+            Assert.Equal($"play {s.Id}", h.Playback.Calls.Last());
+            Assert.Equal(1, h.Room.GrantedVoiceCount);
+
+            switch (i % 4)
+            {
+                case 0: h.PlayThrough(s.Id); break;                                         // finished
+                case 1: h.Room.PlaybackFailed(s.Id); break;                                 // failed before it started
+                case 2: h.Room.PlaybackStarted(s.Id); h.Room.PlaybackFailed(s.Id); break;   // failed while playing
+                case 3: h.Room.WithdrawSpeech("Atlas", s.Id); break;                        // withdrawn by its agent
+            }
+            Assert.True(h.Room.GetSpeech(s.Id).State is not (SpeechState.Queued or SpeechState.Playing));
+            Assert.Equal(0, h.Room.GrantedVoiceCount);
+        }
+    }
+
+    [Fact]
+    public void A_granted_voice_is_forgotten_when_the_user_barges_in()
+    {
+        var h = new Harness();
+        h.Room.Join("Atlas");
+        var s = h.Room.PostSpeech("Atlas", "Here is a long explanation.", replyTo: null);
+        h.Room.PlaybackStarted(s.Id);
+        Assert.Equal(1, h.Room.GrantedVoiceCount);
+
+        h.Room.SpeechOnset();
+        Assert.Equal(SpeechState.Interrupted, h.Room.GetSpeech(s.Id).State);
+        Assert.Equal(0, h.Room.GrantedVoiceCount);
+    }
+
     [Fact]
     public void Unknown_speech_is_not_found()
     {
