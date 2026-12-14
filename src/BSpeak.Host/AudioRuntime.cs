@@ -24,6 +24,7 @@ public sealed class AudioRuntime(BSpeakConfig config, RoomService room, Playback
     private RenderDevice? _render;
     private TextToSpeechChain? _tts;
     private UserFloor? _floor;
+    private SmartTurnJudge? _smartTurn;
 
     /// <summary>The playback device once audio is up, for volume changes.</summary>
     public RenderDevice? Render => _render;
@@ -108,10 +109,12 @@ public sealed class AudioRuntime(BSpeakConfig config, RoomService room, Playback
         }
         finally
         {
+            // Capture has stopped by now: RunCaptureAsync returns only once the capture loop has ended, so the floor
+            // rule asks Smart Turn nothing more. A call it started may still be running on the thread pool; the judge
+            // then disposes the ONNX session when that call finishes, never under it.
             _capture?.Dispose();
             _render?.Dispose();
-            // Smart Turn is left to the process exit: a call may still be running on the thread pool, and disposing an
-            // ONNX session under a running call is not safe.
+            _smartTurn?.Dispose();
         }
     }
 
@@ -129,12 +132,14 @@ public sealed class AudioRuntime(BSpeakConfig config, RoomService room, Playback
             try
             {
                 // Two threads, as the harness measured it.
-                var detector = new SmartTurnDetector(await store.EnsureSmartTurnAsync(ct), threads: 2);
-                detector.CompletionProbability(new float[16_000]);
-                floor = new UserFloor(options, config.Audio.OnsetThreshold, audio => Task.Run(() => detector.CompletionProbability(audio)), logger: logger);
+                _smartTurn = new SmartTurnJudge(new SmartTurnDetector(await store.EnsureSmartTurnAsync(ct), threads: 2));
+                _smartTurn.Evaluate(new float[16_000]);
+                floor = new UserFloor(options, config.Audio.OnsetThreshold, _smartTurn.Judge, logger: logger);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                _smartTurn?.Dispose();
+                _smartTurn = null;
                 logger.LogWarning(ex, "[turn] Smart Turn could not start");
                 floor = new UserFloor(options, config.Audio.OnsetThreshold, judge: null, $"Smart Turn could not start: {ex.Message}", logger);
             }
