@@ -36,11 +36,15 @@ public sealed partial class WhisperWordTranscriber : IWordTranscriber, IAsyncDis
     private readonly WhisperFactory _factory;
     private readonly WhisperProcessor _processor;
 
-    public WhisperWordTranscriber(string modelPath, bool dtw = true, string language = "en")
+    /// <param name="dropFillers">For testing only: leave out the words <see cref="Score.IsFiller"/> recognises before they are placed,
+    /// as if Whisper had not written them (it often does not). The word before a dropped filler then spans over it, as it does
+    /// when Whisper drops one on its own.</param>
+    public WhisperWordTranscriber(string modelPath, bool dtw = true, string language = "en", bool dropFillers = false)
     {
         if (!File.Exists(modelPath)) throw new FileNotFoundException("Whisper model is missing. Run: bspeak model pull", modelPath);
         var preset = dtw ? PresetFor(modelPath) : WhisperAlignmentHeadsPreset.None;
         UsesDtw = preset != WhisperAlignmentHeadsPreset.None;
+        DropsFillers = dropFillers;
         _factory = WhisperFactory.FromPath(modelPath, new WhisperFactoryOptions { UseDtwTimeStamps = UsesDtw, HeadsPreset = preset });
         _processor = _factory.CreateBuilder()
             .WithLanguage(language)
@@ -54,6 +58,9 @@ public sealed partial class WhisperWordTranscriber : IWordTranscriber, IAsyncDis
 
     /// <summary>True when words are placed by DTW anchors; false when by whisper.cpp's segment times.</summary>
     public bool UsesDtw { get; }
+
+    /// <summary>True when filler words are left out on purpose (testing); see the constructor.</summary>
+    public bool DropsFillers { get; }
 
     /// <summary>The model to use when none is given: large-v3-turbo if it is installed, else small.en.</summary>
     public static string DefaultModelPath
@@ -107,7 +114,25 @@ public sealed partial class WhisperWordTranscriber : IWordTranscriber, IAsyncDis
             }
             segments.Add(new WhisperSegment(segment.Start.TotalSeconds, segment.End.TotalSeconds, anchor, segment.Text));
         }
-        return Words(segments, audio16k.Length / (double)Replay.SampleRate);
+        return Words(DropsFillers ? WithoutFillers(segments) : segments, audio16k.Length / (double)Replay.SampleRate);
+    }
+
+    /// <summary>
+    /// The segments without filler words (<see cref="Score.IsFiller"/>) and the punctuation that follows one, so that
+    /// "Thursday." "Um" "." keeps "Thursday." as it was.
+    /// </summary>
+    public static IReadOnlyList<WhisperSegment> WithoutFillers(IEnumerable<WhisperSegment> segments)
+    {
+        var kept = new List<WhisperSegment>();
+        var dropping = false;
+        foreach (var s in segments)
+        {
+            if (Score.IsFiller(s.Text)) { dropping = true; continue; }
+            if (dropping && !s.Text.Any(char.IsLetterOrDigit)) continue;
+            dropping = false;
+            kept.Add(s);
+        }
+        return kept;
     }
 
     [GeneratedRegex(@"^\s*(\[[^\]]*\]|\([^)]*\)|\*[^*]*\*)\s*$")]

@@ -204,7 +204,10 @@ public static class SessionImporter
                     mute = prop.Value.GetBoolean();
             }
         var closing = events.LastOrDefault(e => e.Type == "end");
-        var live = new LiveSession(closing?.Int("commits"), closing?.Int("bargeIns"), closing?.Int("probableCutOffs"), closing?.Int("probableTalkedOver"), endpointer, mute);
+        var live = new LiveSession(closing?.Int("commits"), closing?.Int("bargeIns"), closing?.Int("probableCutOffs"), closing?.Int("probableTalkedOver"), endpointer, mute)
+        {
+            Unworded = UnwordedSpans(events, trimmed, endpointer),
+        };
 
         var others = AgentSpans(events, samples.Length / (double)Replay.SampleRate);
         var recording = new EvalRecording(id, $"b-speak session recording {id}", "the owner's own recording: private, never commit or share", audioFile, trimmed, others)
@@ -317,6 +320,73 @@ public static class SessionImporter
     }
 
     /// <summary>
+    /// How far before the onset estimate a word may start and still belong to the utterance: the onset windows need not
+    /// have been consecutive, so speech can begin a little earlier than <c>onsetMs</c> before the onset.
+    /// </summary>
+    public const double UnwordedLeadSeconds = 0.5;
+
+    /// <summary>
+    /// The live utterances Whisper wrote no word in: each <c>onset</c> up to the <c>committed</c> or <c>abandoned</c>
+    /// that closes it, with no word of <paramref name="words"/> starting in [onset less <c>onsetMs</c> less
+    /// <see cref="UnwordedLeadSeconds"/>, the closing event]. Whisper drops fillers ("um", "uh"), so a resumption made
+    /// only of one leaves exactly this: voice the endpointer heard, and no word. A cough or a breath the endpointer took
+    /// for speech leaves it too, so these are candidates, not fillers. Words are matched by where they start, not by
+    /// overlap: when Whisper drops a filler, the word before it spans up to the next word (or the chunk's end) and trimming
+    /// to voice can stretch it over the filler. That word started before the previous commit, at least
+    /// <c>endOfTurnSilenceMs</c> earlier, so it does not count. An onset the recording never closed (the host died) is
+    /// left out.
+    /// </summary>
+    public static IReadOnlyList<UnwordedSpan> UnwordedSpans(
+        IReadOnlyList<SessionEvent> events,
+        IReadOnlyList<EvalWord> words,
+        IReadOnlyDictionary<string, double> endpointer)
+    {
+        var onsetSeconds = (endpointer.TryGetValue("onsetMs", out var onsetMs) ? onsetMs : new AudioOptions().OnsetMs) / 1000.0;
+        var silenceSeconds = (endpointer.TryGetValue("endOfTurnSilenceMs", out var silence) ? silence : new AudioOptions().EndOfTurnSilenceMs) / 1000.0;
+        var spans = new List<UnwordedSpan>();
+        SessionEvent? onset = null;
+        foreach (var e in events)
+        {
+            if (e.Type == "onset") { onset = e; continue; }
+            if (e.Type is not ("committed" or "abandoned") || onset is null) continue;
+            var start = Math.Max(0, onset.Seconds - onsetSeconds);
+            var committed = e.Type == "committed";
+            var end = Math.Max(start, committed ? e.Seconds - silenceSeconds : e.Seconds);
+            if (!words.Any(w => w.Start >= start - UnwordedLeadSeconds && w.Start <= e.Seconds))
+                spans.Add(new UnwordedSpan(Math.Round(start, 3), Math.Round(end, 3), committed));
+            onset = null;
+        }
+        return spans;
+    }
+
+    /// <summary>The text a candidate filler gets when it is scored as a word.</summary>
+    public const string UnwordedText = "(unworded)";
+
+    /// <summary>
+    /// The cut-offs the harness would add if every committed unworded span (<see cref="UnwordedSpans"/>) were a word:
+    /// each span becomes a word (trimmed to voice, like the others), the true turns are rebuilt with
+    /// <paramref name="rules"/>, and the commits are scored again. A commit that is a cut-off only then is returned.
+    /// This is the cut-off Whisper hides when the wearer resumed with only "um" and went quiet: without the filler the
+    /// turn ends before the commit, so the commit closes it. The count is kept apart from the harness's own cut-offs
+    /// because a span may be a cough, not a filler.
+    /// </summary>
+    public static IReadOnlyList<CutOffEvent> FillerCutOffs(
+        string recordingId,
+        IReadOnlyList<EvalWord> words,
+        IReadOnlyList<EvalSpurt> others,
+        TurnRules rules,
+        IReadOnlyList<UnwordedSpan> unworded,
+        IReadOnlyList<float> probabilities,
+        IReadOnlyList<Commit> commits)
+    {
+        var fillers = unworded.Where(u => u.Committed).Select(u => new EvalWord(u.Start, u.End, UnwordedText)).ToList();
+        if (fillers.Count == 0) return [];
+        var with = words.Concat(Alignment.TrimToVoice(fillers, probabilities)).OrderBy(w => w.Start).ToList();
+        var before = Score.Compute(recordingId, words, others, Turns.Build(words, others, rules), commits).CutOffEvents.Select(c => c.Time).ToHashSet();
+        return [.. Score.Compute(recordingId, with, others, Turns.Build(with, others, rules), commits).CutOffEvents.Where(c => !before.Contains(c.Time))];
+    }
+
+    /// <summary>
     /// The live heuristic for a probable cut-off (docs/session-recording.md), applied to replayed commits and the
     /// recording's words: the wearer's next word starts within <paramref name="windowSeconds"/> of a commit, before any
     /// agent began speaking. Only the first word after each commit is judged, as live.
@@ -356,6 +426,10 @@ public static class SessionImporter
             r.Live is { } live
                 ? $"Live counts from the end event: commits {Show(live.Commits)}, barge-ins {Show(live.BargeIns)}, probable cut-offs {Show(live.ProbableCutOffs)}, probable talked-over {Show(live.ProbableTalkedOver)}."
                 : "No end event: the host stopped without closing the recording.",
+            r.Live is { } l
+                ? $"Live utterances with no Whisper word (candidate fillers): {l.Unworded.Count(u => u.Committed)} committed{Spans(l.Unworded.Where(u => u.Committed))}, " +
+                  $"{l.Unworded.Count(u => !u.Committed)} abandoned as too short (not scored)."
+                : "",
             "",
             "| Whisper timing | Events | Matched | Raw median | Raw abs p90 | Trimmed median | Trimmed abs p90 |",
             "|---|---|---|---|---|---|---|",
@@ -365,6 +439,11 @@ public static class SessionImporter
         return string.Join(Environment.NewLine, lines);
 
         static string Show(int? v) => v?.ToString(CultureInfo.InvariantCulture) ?? "n/a";
+        static string Spans(IEnumerable<UnwordedSpan> spans)
+        {
+            var list = spans.Select(u => string.Format(CultureInfo.InvariantCulture, "{0:F2}-{1:F2} s", u.Start, u.End)).ToList();
+            return list.Count == 0 ? "" : $" ({string.Join(", ", list)})";
+        }
         static string Signed(double s) => double.IsNaN(s) ? "n/a" : $"{s * 1000:+0;-0;0} ms";
         static string Abs(double s) => double.IsNaN(s) ? "n/a" : $"{s * 1000:F0} ms";
     }

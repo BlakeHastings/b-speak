@@ -31,7 +31,7 @@ switch (command)
         var speech = opts.One("speech") ?? Path.Combine("tests", "BSpeak.Infrastructure.Tests", "Fixtures", "kokoro-af_heart-meeting.wav");
         var outDir = opts.One("out") ?? throw new ArgumentException("synth-session needs --out DIR.");
         var model = await VadCache.EnsureModelAsync(opts.One("model") ?? VadCache.DefaultModelPath);
-        var (wav, events) = StandInSession.Build(speech, model, outDir);
+        var (wav, events) = StandInSession.Build(speech, model, outDir, fillerWav: opts.One("filler"));
         Console.WriteLine($"Wrote {wav} and {events}.");
         return 0;
     }
@@ -46,9 +46,12 @@ switch (command)
                                                                ROOT/sessions (owner data, kept apart from the AMI corpus);
                                                                --whisper-model PATH (default large-v3-turbo if installed,
                                                                else small.en), --max-pause SECONDS (default 5),
-                                                               --timestamps dtw|segments (default dtw)
+                                                               --timestamps dtw|segments (default dtw), --drop-fillers
+                                                               (testing: leave out the fillers Whisper does write)
               synth-session --out DIR [--speech FIXTURE.wav]   build a stand-in session from a fixture voice, through the
-                                                               production endpointer and recorder, for testing the path
+                                                               production endpointer and recorder, for testing the path;
+                                                               --filler FILLER.wav adds a fourth turn: a sentence, then only
+                                                               the filler after the commit
               run [options]                                    replay the corpus and score the commits
 
             run options:
@@ -144,6 +147,7 @@ namespace BSpeak.TurnEval
                 var other => throw new ArgumentException($"--words must be trimmed or as-given, not '{other}'."),
             };
             var scoredWords = new ConcurrentDictionary<string, IReadOnlyList<EvalWord>>();
+            var fillerCutOffs = new ConcurrentDictionary<string, IReadOnlyList<CutOffEvent>>();
 
             Parallel.ForEach(recordings, new ParallelOptions { MaxDegreeOfParallelism = jobs }, recording =>
             {
@@ -190,6 +194,11 @@ namespace BSpeak.TurnEval
                     score.AudioSeconds = windows.Length * Replay.WindowSeconds;
                     scores[(c, recording.Id)] = score;
                 }
+                // Sessions only: commits that would be cut-offs if the voice Whisper wrote no word for were a filler.
+                if (recording.Live is { } session)
+                    fillerCutOffs[recording.Id] = SessionImporter.FillerCutOffs(recording.Id, words, recording.Others, recording.Turns ?? rules,
+                        session.Unworded, masked, replays[(0, recording.Id)].Commits);
+
                 foreach (var s in scorers.Values)
                 {
                     s.Save();
@@ -257,16 +266,25 @@ namespace BSpeak.TurnEval
             {
                 Console.WriteLine();
                 Console.WriteLine($"Live against replayed, first configuration ({configs[0].Label}). The live heuristic: next onset within 2 s of a commit, before any agent speech.");
-                Console.WriteLine("| Recording | Live commits | Replayed commits | Live probable cut-offs | Live rule on the replay | Harness cut-offs | Live probable talked-over | Harness talk-overs | Settings that differ from the replay |");
-                Console.WriteLine("|---|---|---|---|---|---|---|---|---|");
+                Console.WriteLine("| Recording | Live commits | Replayed commits | Live probable cut-offs | Live rule on the replay | Harness cut-offs | Candidate filler cut-offs | Live probable talked-over | Harness talk-overs | Settings that differ from the replay |");
+                Console.WriteLine("|---|---|---|---|---|---|---|---|---|---|");
                 foreach (var r in sessions)
                 {
                     var live = r.Live!;
                     var s = scores[(0, r.Id)];
                     var liveRule = SessionImporter.LiveRuleCutOffs(replays[(0, r.Id)].Commits, scoredWords[r.Id], r.Others);
-                    Console.WriteLine($"| {r.Id} | {Show(live.Commits)} | {s.Commits} | {Show(live.ProbableCutOffs)} | {liveRule} | {s.CutOffs} | " +
+                    Console.WriteLine($"| {r.Id} | {Show(live.Commits)} | {s.Commits} | {Show(live.ProbableCutOffs)} | {liveRule} | {s.CutOffs} | {fillerCutOffs[r.Id].Count} | " +
                                       $"{Show(live.ProbableTalkedOver)} | {s.TalkOvers} | {Differences(live, configs[0].Options)} |");
                 }
+                Console.WriteLine();
+                Console.WriteLine("Candidate filler cut-offs are not in the harness count: each is a commit that would be a cut-off if the voice after it, " +
+                                  "which the endpointer heard but Whisper wrote no word for (an \"um\" Whisper dropped, or a cough), were a word. Listen to check:");
+                foreach (var r in sessions)
+                    foreach (var c in fillerCutOffs[r.Id])
+                    {
+                        var voice = r.Live!.Unworded.Where(u => u.Committed && u.Start >= c.Time - 1e-6).Select(u => string.Create(CultureInfo.InvariantCulture, $", voice with no word at {u.Start:F2}-{u.End:F2} s")).FirstOrDefault("");
+                        Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  {r.Id}: commit at {c.Time:F2} s{voice}"));
+                    }
                 static string Show(int? v) => v?.ToString(CultureInfo.InvariantCulture) ?? "n/a";
             }
 
@@ -345,10 +363,10 @@ namespace BSpeak.TurnEval
                 "segments" => false,
                 var other => throw new ArgumentException($"--timestamps must be dtw or segments, not '{other}'."),
             };
-            await using var whisper = new WhisperWordTranscriber(whisperModel, dtw);
+            await using var whisper = new WhisperWordTranscriber(whisperModel, dtw, dropFillers: opts.Has("drop-fillers"));
             var import = await SessionImporter.ImportAsync(id, id + ".wav", samples, events, probabilities, whisper, TurnRules.OneHuman(maxPause));
             SessionImporter.Save(import, samples, outDir);
-            Console.WriteLine($"Whisper model {Path.GetFileName(whisperModel)} ({WhisperSpeechToText.Runtime}), word times from {(whisper.UsesDtw ? "DTW anchors" : "segment times")}, {clock.Elapsed.TotalSeconds:F1} s.");
+            Console.WriteLine($"Whisper model {Path.GetFileName(whisperModel)} ({WhisperSpeechToText.Runtime}), word times from {(whisper.UsesDtw ? "DTW anchors" : "segment times")}, {clock.Elapsed.TotalSeconds:F1} s.{(whisper.DropsFillers ? " Fillers dropped on purpose (--drop-fillers, for testing)." : "")}");
             Console.WriteLine(SessionImporter.Describe(import));
             Console.WriteLine();
             Console.WriteLine($"Wrote {Path.Combine(outDir, id)}.json and .wav. Score with: run --corpus {(outDir == Path.Combine(root, "sessions") ? "sessions" : outDir)} --per-recording");

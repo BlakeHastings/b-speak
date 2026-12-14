@@ -17,7 +17,10 @@ public static class StandInSession
 {
     private const int Rate = Replay.SampleRate;
 
-    public static (string Wav, string Events) Build(string speechWav, string vadModel, string directory, double pauseSeconds = 1.5)
+    /// <param name="fillerWav">Optional: a filler ("um") the wearer says alone after a fourth sentence, once the endpointer has
+    /// committed it, before an agent answers. Whisper tends to write no word for it, which is what the candidate filler cut-off
+    /// count (docs/turn-taking-eval.md) is for.</param>
+    public static (string Wav, string Events) Build(string speechWav, string vadModel, string directory, double pauseSeconds = 1.5, string? fillerWav = null)
     {
         var (speech, rate) = WavAudio.Decode(File.ReadAllBytes(speechWav));
         if (rate != Rate) speech = Resampling.Resample(speech, rate, Rate);
@@ -47,6 +50,16 @@ public static class StandInSession
         var bargeIn = audio.Count;
         Add(speech);                                                                     // ... and the wearer talks over it
         Agent("s3", "Atlas", 1.6, 2.5);
+        if (fillerWav is not null)
+        {
+            var (filler, fillerRate) = WavAudio.Decode(File.ReadAllBytes(fillerWav));
+            if (fillerRate != Rate) filler = Resampling.Resample(filler, fillerRate, Rate);
+            Add(Silence(1.2));
+            Add(speech);                                                                 // turn 4, a whole sentence
+            Add(Silence(1.0));                                                           // committed after 0.75 s of it
+            Add(filler);                                                                 // then only "um", and quiet
+            Agent("s4", "Atlas", 1.6, 2.5);                                              // until the agent answers
+        }
         Add(Silence(1.0));
 
         // A faint noise floor, as a real microphone has, so silence is not digital zeros.
