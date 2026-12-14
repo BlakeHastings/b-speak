@@ -42,6 +42,8 @@ public static class Brief
 
             ## Joining and listening
 
+            If the user's room runs on another machine, set `BSPEAK_ROOM` to its room name, machine name or `host:port` on every bspeak command (`bspeak room list` finds rooms on the network). Exit code 5 then means that machine could not be reached.
+
             1. Join: `bspeak participant post` (add `--name <Name>` to choose a name). Note `name` and `inboxAfter`, and pass `--as <Name>` on later commands.
             2. Say a short hello so the user knows you are there.
             3. Wait: `bspeak inbox list --as <Name> --after <inboxAfter> --wait`. It returns when the user finishes a sentence, a handoff you posted changes, or you are interrupted. Wait again with `--after` set to the `next` it printed. Exit code 3 means nothing happened.

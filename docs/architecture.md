@@ -22,7 +22,7 @@ Audio is real-time: the mic must stay open, voice detection must run continuousl
 ```
    Adapters         bspeak CLI (agents, scripts)        MCP server (later)
                               \                          /
-                               v   local HTTP (/api)    v
+                               v   HTTP (/api): localhost, or the LAN in network mode
    Host             bspeak serve: one process per machine
                     Application: command handlers, policies, queries
                     Domain: Room, Speech
@@ -31,8 +31,49 @@ Audio is real-time: the mic must stay open, voice detection must run continuousl
 
 - `bspeak serve` starts the host. Any other command starts it automatically if it is not running, so agents never manage it.
 - The host stops on `bspeak host delete`, or by itself once the room empties: when the last participant leaves (or is removed for being idle), and nothing is playing or waiting to play, it waits `room.shutdownWhenEmptySeconds` (10 by default) and stops unless someone joins in the meantime. A host nobody has joined yet never stops this way, since the CLI starts it before the first agent joins and models take a while to load. `RoomService` decides this on its clock tick (`ShouldShutDown`), so the fake clock tests it; the host only watches the flag, logs `[host] room is empty; stopping`, and stops through the same path as `host delete`, which clears host.json. The phonon-server Docker container is left running as usual. `null` or `0` turns it off.
-- The host listens on localhost and writes its port to the profile folder. The CLI is a thin client over the host's HTTP API, the same split b-learn uses between its CLI and web server.
+- The host listens on localhost and writes its port to the profile folder (host.json). The CLI is a thin client over the host's HTTP API, the same split b-learn uses between its CLI and web server.
+- In network mode the host also takes agents from other machines on the network. See [Network mode](#network-mode).
 - The future MCP server is another client of the same API (or an in-process adapter). Nothing in the domain or application layer changes to add it.
+
+## Network mode
+
+The human, the microphone and the speakers are on one machine; coding agents may run on others. Network mode lets those agents join the room over the local network. **There is no authentication yet**: anyone who can reach the port can join, read everything that is said and speak through the speakers. It is off by default, so a plain install stays localhost only.
+
+**Turning it on (the host machine).** `bspeak serve --network` for one run, or `"host": { "network": true }` in config.json so the host the CLI starts in the background has it too. The host then:
+
+- listens on every interface (`http://*:<port>`: IPv6 any in dual mode, so IPv4 clients arrive as mapped addresses, or IPv4 any where IPv6 is off) at a **fixed port, 47474**, because remote clients need a port they can know. `port` in config.json or `--port` overrides it; in localhost mode `port: 0` still means a free port each start;
+- logs a warning that there is no authentication, and the room's name, port and LAN addresses;
+- answers discovery queries on UDP 47474;
+- keeps writing host.json, so local clients work exactly as before, over loopback.
+
+The room has a name: `room.name`, or the machine name. The empty-room shutdown (`room.shutdownWhenEmptySeconds`, 10 s) applies in network mode as well. An operator running the host as a server for remote agents may want `0`, so it keeps running between sessions.
+
+**Windows Firewall.** The first time the host listens on a non-loopback address, Windows may ask whether to allow `bspeak.exe` (or `dotnet.exe` for a source build run through dotnet). Allow it on **private** networks. If the prompt was dismissed or answered "cancel", remote agents get exit 5 with "connection refused" or a timeout. b-speak never changes firewall rules itself; the operator can add them once, from an elevated PowerShell:
+
+```powershell
+New-NetFirewallRule -DisplayName "b-speak room (TCP)" -Direction Inbound -Protocol TCP -LocalPort 47474 -Action Allow -Profile Private
+New-NetFirewallRule -DisplayName "b-speak discovery (UDP)" -Direction Inbound -Protocol UDP -LocalPort 47474 -Action Allow -Profile Private
+```
+
+On Linux and macOS, open the same ports in whatever firewall is in use (ufw, firewalld, the macOS application firewall).
+
+**Joining from another machine.** `BSPEAK_ROOM` (the one agents use), the global `--room` flag, or `"client": { "room": "..." }` in config.json; the flag wins over the variable, which wins over config. `local` or an empty value means this machine's own host, so `--room local` overrides the other two. With a remote room set, every command goes there and the CLI **never starts a local host**, never reads or writes host.json, and an unreachable room is exit 5 with a message naming everything it tried. The value can be:
+
+| Value | Resolved as |
+|---|---|
+| `host:port`, `[v6]:port`, optionally after `http://` | That host (looked up if it is a name) at that port, every address tried. Nothing else |
+| An IP address | That address at 47474; if nothing answers, a discovery query for a room answering from that address on another port |
+| A name | A discovery query for a room with that name (case does not matter) wins. Otherwise the name is looked up as a machine or DNS name and tried at 47474. The lookup runs alongside the query (up to 0.8 s), so a slow lookup costs nothing when discovery answers |
+
+Every address a name resolves to (IPv4 and IPv6, including scoped link-local) is probed at once through `/api/health` and the first that answers is used, so a machine name that resolves to an unreachable IPv6 address first still connects. Discovery is a convenience: explicit machine names and `host:port` work where broadcast is blocked.
+
+**Discovery.** `bspeak room list` broadcasts one UDP datagram to port 47474 on every IPv4 interface's subnet broadcast address and on 255.255.255.255, and lists the answers for 2 s (`--timeout`): name, address (where the answer came from), port, version and participant count, plus `otherAddresses` when one host answered on several adapters. Both messages are small JSON objects, `{"bspeak":"discover","v":1}` and `{"bspeak":"room","v":1,"id":...,"name":...,"port":...,"version":...,"participants":...}`; `Discovery` encodes and decodes them and ignores anything malformed or unknown. A host answers only in network mode. If UDP 47474 is taken (a second network-mode host on the same machine), that host logs it and skips discovery. mDNS was the alternative; it needs a package or a hand-written DNS message codec for what one broadcast does here, so it can come later if networks that drop broadcast but pass multicast turn out to matter.
+
+**What stays local.** These run on the machine you type them on, whatever room is set: `serve`, `model`, `update` (it updates and stops this machine's host), `skill install`, `setup`, `selftest`, `version`, `device list` and `config get` (this machine's devices and config file), and `room list` (discovery from here). Everything else, including `room tui` and `host get`, goes to the target room.
+
+**Loopback-only endpoints.** Only `DELETE /api/host`: with no authentication, only the host's own machine may stop it. The check is the connection's remote address, so a client on the same machine that targets the LAN address is refused too; `host delete` then exits 1 with `host-stop-local-only`. Joining, speaking, waiting, reading, volume, voices, listening and turns all work remotely, because they are what a remote agent is there to do or what the user may ask any agent to change. The rest of the API (devices, models, events, host status) is read-only and says nothing the transcript does not already expose.
+
+**Long polls over Wi-Fi.** Waits hold a request for up to 50 s and the CLI's HTTP timeout is 65 s, so a slow network has 15 s of margin; nothing assumes loopback latency. A lost connection is exit 5 naming the room's address.
 
 ## Layers and projects
 
@@ -154,6 +195,7 @@ The host plays a short earcon (a distinct tone) on pause and resume so you know 
 | `speech-not-yours` | speech delete | Only the speaker may withdraw a speech |
 | `state-transition` | speech delete, playback, handoff patch | The speech or handoff is not in a state that allows this |
 | `handoff-empty`, `handoff-result-required` | handoff post, handoff patch | No task text; closing a handoff without a spoken result |
+| `host-stop-local-only` | host delete | Only the machine running the host may stop it (checked by the HTTP layer, not the domain) |
 
 `speech-unknown` is a not-found (exit 4), not a rule.
 
@@ -205,6 +247,8 @@ Each capability is a port with swappable implementations, chosen in config.
 
 ## CLI and HTTP API
 
+Every command that talks to a room takes the global `--room <target>` (or `BSPEAK_ROOM`) to reach a room on another machine; see [Network mode](#network-mode).
+
 Commands are `bspeak <resource> <verb>` with the HTTP verbs `get`, `list`, `post`, `put`, `patch` and `delete`, mirroring `/api` on the host. All commands print JSON. Exit codes: 0 ok, 1 rejected by a rule (the output names the rule), 2 usage, 3 wait timed out, 4 not found, 5 host unavailable. Brief prints Markdown text instead of JSON. Waits are long polls: the HTTP API holds a request open for up to 50 seconds (`?wait=<seconds>`), and the CLI repeats it until its own `--timeout`.
 
 | Resource | CLI verbs | Notes |
@@ -217,7 +261,8 @@ Commands are `bspeak <resource> <verb>` with the HTTP verbs `get`, `list`, `post
 | event | `list [--after] [--wait]` | The raw event log |
 | model | `list`, `pull` | Local model files. Runs in the CLI itself, so you see download progress |
 | device, config | `device list`, `config get` | Devices and settings. Edit `~/.bspeak/config.json` to change providers, models, voices and devices, then restart the host |
-| host | `get` (status), `delete` (stop) | `bspeak serve [--no-audio]` runs it in the foreground |
+| host | `get` (status), `delete` (stop) | `bspeak serve [--no-audio] [--network] [--port <n>]` runs it in the foreground. `get` includes `network` (enabled, room name, port, LAN addresses). `delete` is refused from anywhere but the host's own machine (`host-stop-local-only`) |
+| room | `tui [--once]`, `list [--timeout <seconds>]` | `tui` is the live room view. `list` finds rooms in network mode on the local network (UDP, no host needed; CLI only, there is no HTTP resource) |
 | utterance | `post "<text>"` | Type as if you had said it: for testing, or without a mic. It counts as an onset too, so a post within the continuation window of the last one, with no agent speech between, continues it |
 | selftest | `[--play]` | Speaks a sentence and transcribes it back through the real engines, no mic needed |
 
@@ -256,5 +301,7 @@ An optional queue for passing work between agents. `Post` needs a participant in
 - A dedicated wake-word model (openWakeWord-style) to save running speech to text on everything. The transcript-match version of `wake-word` mode is built.
 - Acoustic echo cancellation for room speakers (v1 assumes a headset). See the WebRTC APM notes in the `dotnet-local-voice` skill.
 - MCP server adapter.
+- Authentication and TLS for network mode. Today anyone who can reach port 47474 can join, listen and speak.
+- Discovery over IPv6 or mDNS. Discovery is an IPv4 broadcast; IPv6 works by address or name only.
 - Persisted transcripts.
 - A small status page on the host (who is in the room, who holds the floor, listening state).
