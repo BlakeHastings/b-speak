@@ -29,11 +29,16 @@ public sealed record VolumeRequest(int? Volume, string? Step);
 public sealed record ErrorBody(string Code, string Message);
 public sealed record EventView(long Seq, DateTimeOffset At, string Type, string Stream, JsonElement Data);
 /// <param name="TurnTaking">Live counts from the capture side: commits, barge-ins, and the probable cut-off heuristics.</param>
-public sealed record HostStatus(string Version, int Pid, DateTimeOffset StartedAt, string Profile, UpdateStatus? Update, AudioStatus Audio, RoomStatus Room, TurnStats TurnTaking);
+public sealed record HostStatus(string Version, int Pid, DateTimeOffset StartedAt, string Profile, UpdateStatus? Update, AudioStatus Audio, RoomStatus Room, TurnStats TurnTaking, NetworkStatus Network);
+
+/// <summary>Whether the host takes agents from other machines, and how they reach it.</summary>
+/// <param name="Name">The room's name, which remote agents can join by.</param>
+/// <param name="Addresses">This machine's LAN addresses (network mode only).</param>
+public sealed record NetworkStatus(bool Enabled, string Name, int Port, IReadOnlyList<string> Addresses);
 
 /// <summary>
-/// The resident host: one per machine. Owns the room, the audio runtime and a localhost HTTP API that
-/// the CLI (and later an MCP server) talks to. Mirrors the CLI's resources: <c>bspeak speech post</c>
+/// The resident host: one per machine. Owns the room, the audio runtime and an HTTP API that the CLI (and
+/// later an MCP server) talks to: on localhost, or on every interface in network mode. Mirrors the CLI's resources: <c>bspeak speech post</c>
 /// is <c>POST /api/speech</c>.
 /// </summary>
 public static class HostApp
@@ -44,10 +49,12 @@ public static class HostApp
     private static UpdateStatus? _update;
     private static Task _updateCheck = Task.CompletedTask;
 
-    public static async Task<int> RunAsync(bool forceNoAudio, int? port, bool quiet, CancellationToken ct = default)
+    public static async Task<int> RunAsync(bool forceNoAudio, int? port, bool quiet, bool forceNetwork = false, CancellationToken ct = default)
     {
         var config = Profile.LoadConfig();
         if (forceNoAudio) config.Audio.Enabled = false;
+        var network = forceNetwork || config.Host.Network;
+        var roomName = config.RoomName();
 
         if (Profile.ReadHostInfo() is { } existing && await IsAliveAsync(existing.Port))
         {
@@ -60,7 +67,8 @@ public static class HostApp
         if (!quiet) builder.Logging.AddSimpleConsole(o => { o.SingleLine = true; o.TimestampFormat = "HH:mm:ss "; });
         builder.Logging.AddProvider(new FileLoggerProvider(Profile.LogPath));
         builder.Logging.AddFilter("Microsoft", LogLevel.Warning);
-        builder.WebHost.UseUrls($"http://127.0.0.1:{port ?? config.Port}");
+        // "*" binds IPv6 any in dual mode (IPv4 clients arrive as mapped addresses), or IPv4 any where IPv6 is off.
+        builder.WebHost.UseUrls(network ? $"http://*:{config.ListenPort(port, network)}" : $"http://127.0.0.1:{config.ListenPort(port, network)}");
         builder.Services.ConfigureHttpJsonOptions(o =>
         {
             o.SerializerOptions.PropertyNamingPolicy = Profile.Json.PropertyNamingPolicy;
@@ -88,13 +96,30 @@ public static class HostApp
             catch (OperationCanceledException) when (ctx.RequestAborted.IsCancellationRequested) { }
         });
 
-        MapApi(app, room, log, audio, config, startedAt);
+        var networkStatus = new NetworkStatus(network, roomName, 0, []);
+        MapApi(app, room, log, audio, config, startedAt, () => networkStatus);
 
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(ct, app.Lifetime.ApplicationStopping);
-        await app.StartAsync(ct);
-        var actualPort = new Uri(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First()).Port;
+        try { await app.StartAsync(ct); }
+        catch (IOException ex)
+        {
+            logger.LogError("[host] could not listen on port {Port}: {Error}", config.ListenPort(port, network), ex.Message);
+            Console.Error.WriteLine($"b-speak could not listen on port {config.ListenPort(port, network)}: {ex.Message}");
+            return 1;
+        }
+        var actualPort = new Uri(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First().Replace("*", "localhost")).Port;
         Profile.WriteHostInfo(new HostInfo(actualPort, Environment.ProcessId, startedAt));
-        logger.LogInformation("[host] b-speak listening on http://127.0.0.1:{Port} (pid {Pid}); log at {Log}", actualPort, Environment.ProcessId, Profile.LogPath);
+        logger.LogInformation("[host] b-speak listening on {Where} (pid {Pid}); log at {Log}", network ? $"port {actualPort} on every interface" : $"http://127.0.0.1:{actualPort}", Environment.ProcessId, Profile.LogPath);
+        var discoveryTask = Task.CompletedTask;
+        if (network)
+        {
+            var lan = RoomNetwork.LanAddresses().Select(a => a.ToString()).ToList();
+            networkStatus = networkStatus with { Port = actualPort, Addresses = lan };
+            logger.LogWarning("[network] NETWORK MODE IS ON, WITH NO AUTHENTICATION. Anyone who can reach this machine on TCP port {Port} can join the room, read everything that is said, and speak through its speakers. Use it only on a network you trust.", actualPort);
+            logger.LogInformation("[network] room '{Name}' on port {Port}, addresses {Addresses}. On another machine: BSPEAK_ROOM={Name} (or a machine name, or address:port), and bspeak room list finds it.", roomName, actualPort, lan.Count == 0 ? "none found" : string.Join(", ", lan), roomName);
+            var runId = Guid.NewGuid().ToString("N");
+            discoveryTask = Discovery.AnswerAsync(() => new RoomAnnouncement(runId, roomName, actualPort, Updates.CurrentVersion, room.Status().Participants.Count), logger, stopping.Token);
+        }
 
         var audioTask = audio.RunAsync(stopping.Token);
         var tickTask = TickAsync(room, app.Lifetime, logger, stopping.Token);
@@ -103,7 +128,7 @@ public static class HostApp
         finally
         {
             stopping.Cancel();
-            await Task.WhenAll(audioTask, tickTask).WaitAsync(TimeSpan.FromSeconds(5)).ContinueWith(_ => { });
+            await Task.WhenAll(audioTask, tickTask, discoveryTask).WaitAsync(TimeSpan.FromSeconds(5)).ContinueWith(_ => { });
             Profile.ClearHostInfo(Environment.ProcessId);
         }
         return 0;
@@ -140,15 +165,18 @@ public static class HostApp
     private static void Stop(IHostApplicationLifetime life) =>
         _ = Task.Run(async () => { await Task.Delay(200); life.StopApplication(); });
 
-    private static void MapApi(WebApplication app, RoomService room, IEventLog log, AudioRuntime audio, BSpeakConfig config, DateTimeOffset startedAt)
+    private static void MapApi(WebApplication app, RoomService room, IEventLog log, AudioRuntime audio, BSpeakConfig config, DateTimeOffset startedAt, Func<NetworkStatus> network)
     {
         var api = app.MapGroup("/api");
 
-        api.MapGet("/health", () => Results.Ok(new { ok = true, pid = Environment.ProcessId }));
+        api.MapGet("/health", () => Results.Ok(new { ok = true, pid = Environment.ProcessId, name = network().Name }));
 
-        api.MapGet("/host", () => new HostStatus(Updates.CurrentVersion, Environment.ProcessId, startedAt, Profile.Home, _update, audio.Status, room.Status(), audio.Turns.Snapshot()));
-        api.MapDelete("/host", (IHostApplicationLifetime life) =>
+        api.MapGet("/host", () => new HostStatus(Updates.CurrentVersion, Environment.ProcessId, startedAt, Profile.Home, _update, audio.Status, room.Status(), audio.Turns.Snapshot(), network()));
+        api.MapDelete("/host", (IHostApplicationLifetime life, HttpContext ctx) =>
         {
+            // No authentication yet, so only this machine may stop the host. Everything else works remotely.
+            if (!RoomNetwork.IsLocalCaller(ctx.Connection.RemoteIpAddress))
+                throw new DomainViolation("host-stop-local-only", "Only the machine running the host can stop it. Leave the room instead: bspeak participant delete <name>.");
             app.Logger.LogInformation("[host] stop requested; stopping");
             Stop(life);
             return Results.Ok(new { stopping = true });

@@ -94,5 +94,37 @@ for _ in $(seq 1 50); do [ -f "$BSPEAK_HOME/host.json" ] || break; sleep 0.2; do
 [ ! -f "$BSPEAK_HOME/host.json" ]; check 0 $? "the host stops once the room is empty"
 grep -q "room is empty; stopping" "$BSPEAK_HOME/host.log"; check 0 $? "host.log says why it stopped"
 [ -f "$BSPEAK_HOME/host.json" ] && "$B" host delete > /dev/null # only if it failed to stop by itself
+
+# A room on another machine, simulated with two profiles: one runs a host in network mode, the other only
+# reaches it through BSPEAK_ROOM. The client must never start a host of its own.
+NET="$BSPEAK_HOME-net"; CLIENT="$BSPEAK_HOME-client"
+mkdir -p "$NET" "$CLIENT"
+NP=$((40000 + $$ % 7000))
+cat > "$NET/config.json" <<'JSON'
+{ "audio": { "enabled": false }, "updates": { "check": false }, "room": { "name": "SmokeRoom", "shutdownWhenEmptySeconds": 0 } }
+JSON
+echo '{ "audio": { "enabled": false }, "updates": { "check": false } }' > "$CLIENT/config.json"
+(BSPEAK_HOME="$NET" "$B" serve --no-audio --network --port "$NP" > "$NET/serve.out" 2>&1 &)
+for _ in $(seq 1 100); do [ -f "$NET/host.json" ] && break; sleep 0.2; done
+grep -q "NO AUTHENTICATION" "$NET/host.log"; check 0 $? "network mode warns that there is no authentication"
+remote() { BSPEAK_HOME="$CLIENT" BSPEAK_ROOM="$1" "$B" "${@:2}"; }
+remote "127.0.0.1:$NP" participant post --name Atlas > /dev/null; check 0 $? "a client profile joins a remote room by host:port"
+remote "127.0.0.1:$NP" speech post "Hello from far away." --as Atlas --wait | grep -q '"state": "finished"'; check 0 $? "a remote agent speaks"
+remote "127.0.0.1:$NP" utterance post "Atlas, are you there?" > /dev/null
+remote "127.0.0.1:$NP" utterance list --as Atlas --after 0 | grep -q "are you there"; check 0 $? "a remote agent reads what was said"
+BSPEAK_HOME="$CLIENT" "$B" --room "127.0.0.1:$NP" participant list | grep -q '"Atlas"'; check 0 $? "--room works like BSPEAK_ROOM"
+remote "127.0.0.1:1" participant list > /dev/null; check 5 $? "an unreachable remote room is exit 5"
+[ ! -f "$CLIENT/host.json" ] && [ ! -f "$CLIENT/host.log" ]; check 0 $? "the client profile never started a host"
+"$B" room list --timeout 2 | grep -q "\"port\": $NP"; check 0 $? "room list finds the room on the network"
+lan=$(remote "127.0.0.1:$NP" host get | tr -d '\r\n ' | grep -o '"addresses":\["[^"]*' | cut -d'"' -f4)
+if [ -n "$lan" ]; then
+  remote "$lan:$NP" host delete > /dev/null; check 1 $? "host delete from a non-loopback address ($lan) is refused"
+else
+  echo "skip host delete over the LAN: this machine has no LAN address"
+fi
+BSPEAK_HOME="$NET" "$B" host delete > /dev/null; check 0 $? "the host's own machine stops it"
+for _ in $(seq 1 50); do [ -f "$NET/host.json" ] || break; sleep 0.2; done
+[ ! -f "$NET/host.json" ]; check 0 $? "the network host stopped"
+rm -rf "$NET" "$CLIENT"
 rm -rf "$BSPEAK_HOME"
 exit $fail

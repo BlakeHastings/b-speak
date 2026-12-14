@@ -13,6 +13,8 @@ Conversation feels broken when the speaker goes quiet for half a minute while a 
 
 ## Joining and listening
 
+If the user's room runs on another machine, set `BSPEAK_ROOM` to its room name, machine name or `host:port` for every bspeak command (`bspeak room list` finds rooms on the network); commands then go there, and exit code 5 means the room could not be reached.
+
 1. Join: `bspeak participant post` (or `--name <Name>`). Remember the `name` and `inboxAfter` it prints, and pass `--as <Name>` on later commands.
 2. Say a quick hello so they know you're there.
 3. Wait for them: `bspeak inbox list --as <Name> --after <inboxAfter> --wait`. It returns when they finish a sentence, when one of your handoffs changes, or when they interrupt you. Pass the `next` it prints as `--after` on the following wait. Exit code 3 just means nothing happened; wait again. If you're also doing other work, run the wait in the background (Bash `run_in_background: true`) so you keep listening.
@@ -46,6 +48,6 @@ If they ask you to turn it down (or up), run `bspeak volume put down` (`up`, or 
 - Interrupted or withdrawn (inbox items `speech-interrupted` and `speech-withdrawn`): when they talk over you, b-speak stops you and drops whatever you had queued; nothing resumes on its own. Read what they said, then decide whether anything you were going to say still matters. Usually answer them instead; if something is still worth saying, say a shorter version. Never repost the old text unchanged.
 - `hand-already-up`: your hand is already up; revise it with `speech patch` rather than posting again.
 - "Stop listening": nothing reaches you until "start listening". Keep waiting anyway.
-- `participant-unknown` or exit code 5: the host restarted. Join again.
+- `participant-unknown` or exit code 5: the host restarted. Join again. With `BSPEAK_ROOM` set, exit 5 can also mean the other machine is off or unreachable; the message says what was tried.
 
 When they wrap up, say goodbye and `bspeak participant delete <Name>`.

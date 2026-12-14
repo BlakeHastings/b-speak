@@ -35,7 +35,7 @@ public static class Json
 /// <summary>Parsed command line: <c>bspeak &lt;resource&gt; &lt;verb&gt; [positional...] [--option value] [--flag]</c>.</summary>
 public sealed class Args
 {
-    private static readonly HashSet<string> Flags = ["wait", "for-you", "no-audio", "background", "help", "play", "claude", "version", "once"];
+    private static readonly HashSet<string> Flags = ["wait", "for-you", "no-audio", "background", "help", "play", "claude", "version", "once", "network"];
 
     public List<string> Positional { get; } = [];
     public Dictionary<string, string> Options { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -77,11 +77,15 @@ public sealed class Args
 
 public static class Cli
 {
-    private const string Help = """
+    private static readonly string Help = $$"""
         bspeak: talk with your agents by voice.
 
         Commands print JSON. Exit codes: 0 ok, 1 rejected by a rule, 2 usage, 3 wait timed out, 4 not found, 5 host unavailable.
         Any command starts the host in the background if it is not running.
+
+        A room on another machine: --room <room name | machine name | host:port>, or the BSPEAK_ROOM environment
+        variable, or client.room in config.json. Commands then go there and never start a host here.
+        model, update, skill, setup, selftest, serve, version, device, config and room list always run on this machine.
 
           brief get [--as <name>]                          Instructions for agents, plus who is in the room (text)
           participant post [--name <name>]                 Join the room; prints your name, voice and "after"
@@ -115,8 +119,9 @@ public static class Cli
           event list [--after <seq>] [--wait]              The raw event log
           room tui [--once]                                Live view of the room: who is here, who is talking, what was said
                                                            --once prints a single plain-text frame
+          room list [--timeout <seconds>]                  Rooms in network mode on the local network: name, address, port
           host get                                         Status: audio, devices, models, room
-          host delete                                      Stop the host
+          host delete                                      Stop the host (only from the machine it runs on)
           device list                                      Audio devices (set audio.inputDevice / outputDevice in config.json)
           model list | model pull                          Local model files; pull downloads what is missing
           config get                                       Where config.json is, and what it says
@@ -125,7 +130,8 @@ public static class Cli
           skill install --claude | --dir <skills folder>   Copy the b-speak skill where your harness loads skills
           setup                                            First run: download the models and check the engines
           selftest [--play] [--provider phonon|kokoro|openai] Speak a sentence and transcribe it back through the real engines
-          serve [--no-audio] [--port <n>]                  Run the host in the foreground
+          serve [--no-audio] [--port <n>] [--network]      Run the host in the foreground. --network lets other machines join,
+                                                           with NO authentication, on port {{RoomNetwork.DefaultPort}} unless --port says otherwise
         """;
 
     public static async Task<int> RunAsync(string[] argv)
@@ -144,7 +150,7 @@ public static class Cli
         switch (resource)
         {
             case "serve":
-                return await HostApp.RunAsync(args.Has("no-audio"), args.Int("port"), quiet: args.Has("background"));
+                return await HostApp.RunAsync(args.Has("no-audio"), args.Int("port"), quiet: args.Has("background"), forceNetwork: args.Has("network"));
             case "model":
                 return await ModelAsync(verb);
             case "version":
@@ -164,6 +170,15 @@ public static class Cli
             case "config" when verb == "get":
                 Console.WriteLine(Json.Of(new { path = Profile.ConfigPath, config = Profile.LoadConfig() }));
                 return ExitCodes.Ok;
+            case "room" when verb == "list":
+                return await RoomListAsync(args);
+        }
+
+        HostClient.Target = TargetOf(args);
+        switch (resource)
+        {
+            case "host" when verb == "delete" && HostClient.Target is not null:
+                return await (await HostClient.ConnectAsync()).SendAsync(HttpMethod.Delete, "/api/host");
             case "host" when verb == "delete":
                 return await StopHostAsync();
             case "room" when verb == "tui":
@@ -204,6 +219,39 @@ public static class Cli
             ("host", "get") => await client.SendAsync(HttpMethod.Get, "/api/host"),
             _ => throw new UsageException($"Unknown command '{resource} {verb}'."),
         };
+    }
+
+    /// <summary>
+    /// The room this command goes to: <c>--room</c>, then <c>BSPEAK_ROOM</c>, then <c>client.room</c> in config.json.
+    /// Null means this machine's own host. <c>local</c> (or an empty value) overrides a room set further down the list.
+    /// </summary>
+    public static RoomTarget? TargetOf(Args args) => TargetOf(args.Get("room"), Environment.GetEnvironmentVariable("BSPEAK_ROOM"), ConfiguredRoom);
+
+    // A config.json that does not parse is reported by the host when it starts; it should not block reaching it.
+    private static string? ConfiguredRoom()
+    {
+        try { return Profile.LoadConfig().Client.Room; }
+        catch (JsonException) { return null; }
+    }
+
+    public static RoomTarget? TargetOf(string? flag, string? env, Func<string?> config)
+    {
+        var value = flag ?? env ?? config();
+        try { return RoomTarget.Parse(value); }
+        catch (FormatException ex)
+        {
+            var from = flag is not null ? "--room" : env is not null ? "BSPEAK_ROOM" : "client.room in config.json";
+            throw new UsageException($"{from}: {ex.Message}");
+        }
+    }
+
+    private static async Task<int> RoomListAsync(Args args)
+    {
+        var seconds = args.Int("timeout") ?? 2;
+        if (seconds is < 1 or > 30) throw new UsageException("--timeout is in seconds, from 1 to 30.");
+        var rooms = await Discovery.QueryAsync(TimeSpan.FromSeconds(seconds));
+        Console.WriteLine(Json.Of(rooms));
+        return ExitCodes.Ok;
     }
 
     private static object VolumeBody(string value) => value.ToLowerInvariant() switch
@@ -424,16 +472,35 @@ public static class Cli
     }
 }
 
-/// <summary>Talks to the running host, starting it in the background first if needed.</summary>
+/// <summary>
+/// Talks to the host: this machine's own (found through host.json, started in the background if needed), or a room
+/// on another machine when <see cref="Target"/> is set. A remote target never reads or writes host.json and never
+/// starts a host here.
+/// </summary>
 public sealed class HostClient
 {
     private readonly HttpClient _http;
+    private readonly string _where;
 
-    private HostClient(int port) =>
-        _http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}"), Timeout = HostApp.MaxWait + TimeSpan.FromSeconds(15) };
+    /// <summary>A room on another machine, or null for this machine's own host.</summary>
+    public static RoomTarget? Target { get; set; }
+
+    /// <summary>True when commands go to a room on another machine.</summary>
+    public bool IsRemote { get; }
+
+    // Long polls hold a request for up to MaxWait; the margin covers a slow network as well as a busy host.
+    private HostClient(Uri baseAddress, string where, bool remote)
+    {
+        _http = new HttpClient { BaseAddress = baseAddress, Timeout = HostApp.MaxWait + TimeSpan.FromSeconds(15) };
+        _where = where;
+        IsRemote = remote;
+    }
+
+    private HostClient(int port) : this(new Uri($"http://127.0.0.1:{port}"), "the b-speak host", remote: false) { }
 
     public static async Task<HostClient> ConnectAsync()
     {
+        if (Target is { } target) return await ConnectRemoteAsync(target);
         if (Profile.ReadHostInfo() is { } info && await HostApp.IsAliveAsync(info.Port)) return new HostClient(info.Port);
         StartHost();
         for (var i = 0; i < 300; i++)
@@ -445,8 +512,25 @@ public sealed class HostClient
     }
 
     /// <summary>Connects to a host that is already running, without starting one.</summary>
-    public static async Task<HostClient?> TryExistingAsync() =>
-        Profile.ReadHostInfo() is { } info && await HostApp.IsAliveAsync(info.Port) ? new HostClient(info.Port) : null;
+    public static async Task<HostClient?> TryExistingAsync()
+    {
+        if (Target is { } target)
+        {
+            try { return await ConnectRemoteAsync(target); }
+            catch (HostUnavailableException) { return null; }
+        }
+        return Profile.ReadHostInfo() is { } info && await HostApp.IsAliveAsync(info.Port) ? new HostClient(info.Port) : null;
+    }
+
+    private static async Task<HostClient> ConnectRemoteAsync(RoomTarget target)
+    {
+        try
+        {
+            var endpoint = await RoomResolver.Default.ResolveAsync(target);
+            return new HostClient(endpoint.BaseUri, $"the b-speak room at {endpoint} ({endpoint.Via})", remote: true);
+        }
+        catch (RoomUnreachableException ex) { throw new HostUnavailableException(ex.Message); }
+    }
 
     private static void StartHost()
     {
@@ -477,7 +561,7 @@ public sealed class HostClient
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            throw new HostUnavailableException($"Lost the b-speak host ({ex.Message}). If it restarted, join again.");
+            throw new HostUnavailableException($"Lost {_where} ({ex.Message}). If it restarted, join again.");
         }
     }
 

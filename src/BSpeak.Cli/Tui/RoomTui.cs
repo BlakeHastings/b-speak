@@ -16,8 +16,11 @@ public static class RoomTui
     /// <summary>Prints one frame as plain text and exits: for agents, scripts, and terminals without ANSI.</summary>
     public static async Task<int> OnceAsync(int width = 100, int height = 30)
     {
-        var client = await HostClient.TryExistingAsync() ?? throw new HostUnavailableException("The b-speak host is not running.");
-        var screen = new RoomScreen { Volume = Preferences.Load().Volume };
+        // A remote room reports why it could not be reached; the local host is simply not running.
+        var client = HostClient.Target is not null
+            ? await HostClient.ConnectAsync()
+            : await HostClient.TryExistingAsync() ?? throw new HostUnavailableException("The b-speak host is not running.");
+        var screen = new RoomScreen { Volume = await VolumeAsync(client) };
         while (true)
         {
             var (code, body) = await client.RawAsync(HttpMethod.Get, $"/api/events?after={screen.Cursor}");
@@ -62,7 +65,7 @@ public static class RoomTui
                 List<Line> rows;
                 lock (gate)
                 {
-                    screen.Volume = Preferences.Load().Volume;
+                    if (HostClient.Target is null) screen.Volume = Preferences.Load().Volume;
                     rows = screen.Render(DateTimeOffset.Now, size.Item1, size.Item2);
                 }
                 Draw(rows, size.Item1, size.Item2);
@@ -90,7 +93,7 @@ public static class RoomTui
             {
                 lock (gate) screen.Disconnected = seenHost
                     ? "The b-speak host stopped. It starts again with any bspeak command, for example when an agent joins."
-                    : "The b-speak host is not running. It starts with any bspeak command, for example when an agent joins.";
+                    : HostClient.Target is { } remote ? $"No b-speak room answers for '{remote}' yet. Trying again." : "The b-speak host is not running. It starts with any bspeak command, for example when an agent joins.";
                 dirty.Release();
                 await Delay(TimeSpan.FromSeconds(1), ct);
                 continue;
@@ -112,7 +115,8 @@ public static class RoomTui
                     pid = hostPid;
 
                     long cursor;
-                    lock (gate) { screen.Disconnected = null; screen.Sync(host.RootElement); cursor = screen.Cursor; }
+                    var volume = client.IsRemote ? await VolumeAsync(client) : (int?)null; // a remote room's volume lives there
+                    lock (gate) { screen.Disconnected = null; screen.Sync(host.RootElement); cursor = screen.Cursor; if (volume is { } v) screen.Volume = v; }
                     dirty.Release();
 
                     var (code, body) = await client.RawAsync(HttpMethod.Get, $"/api/events?after={cursor}&wait=1");
@@ -178,6 +182,16 @@ public static class RoomTui
             catch (HostUnavailableException) { }
             dirty.Release();
         }
+    }
+
+    /// <summary>The playback volume: from this machine's preferences, or from the room when it is remote.</summary>
+    private static async Task<int> VolumeAsync(HostClient client)
+    {
+        if (!client.IsRemote) return Preferences.Load().Volume;
+        var (code, body) = await client.RawAsync(HttpMethod.Get, "/api/volume");
+        if (code != HttpStatusCode.OK) return 100;
+        using var doc = JsonDocument.Parse(body);
+        return doc.RootElement.GetProperty("volume").GetInt32();
     }
 
     private static async Task Delay(TimeSpan delay, CancellationToken ct)

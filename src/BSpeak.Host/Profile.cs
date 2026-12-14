@@ -10,6 +10,12 @@ namespace BSpeak.Host;
 public sealed class RoomOptions
 {
     /// <summary>
+    /// What the room is called on the network: remote agents can join by this name, and <c>bspeak room list</c>
+    /// shows it. Defaults to the machine name.
+    /// </summary>
+    public string? Name { get; set; }
+
+    /// <summary>
     /// The gap before an agent may speak after another agent's speech ends, and after a typed utterance. After you
     /// speak into the mic, the <c>turn</c> settings decide instead.
     /// </summary>
@@ -33,8 +39,17 @@ public sealed class RoomOptions
 /// <summary>Everything in ~/.bspeak/config.json.</summary>
 public sealed class BSpeakConfig
 {
-    /// <summary>Port the host listens on, on localhost only. 0 picks a free port each start.</summary>
+    /// <summary>
+    /// Port the host listens on. 0 picks a free port each start on localhost, or <see cref="RoomNetwork.DefaultPort"/>
+    /// in network mode, where remote clients need a port they can know.
+    /// </summary>
     public int Port { get; set; }
+
+    /// <summary>Network mode: <c>host.network</c>.</summary>
+    public HostSettings Host { get; set; } = new();
+
+    /// <summary>Which room this machine's commands go to: <c>client.room</c>.</summary>
+    public ClientSettings Client { get; set; } = new();
 
     public RoomOptions Room { get; set; } = new();
     public AudioOptions Audio { get; set; } = new();
@@ -66,6 +81,12 @@ public sealed class BSpeakConfig
     };
 
     public SpeechRules ToSpeechRules() => new(Room.MaxSpeechLength);
+
+    /// <summary>The room's name: <c>room.name</c>, or the machine name.</summary>
+    public string RoomName() => string.IsNullOrWhiteSpace(Room.Name) ? Environment.MachineName : Room.Name.Trim();
+
+    /// <summary>The port to listen on: <paramref name="requested"/>, else <see cref="Port"/>, else the network default in network mode.</summary>
+    public int ListenPort(int? requested, bool network) => requested ?? (Port != 0 || !network ? Port : RoomNetwork.DefaultPort);
 
     /// <summary>The grace period before an empty room stops the host, or null when that is turned off.</summary>
     public TimeSpan? ShutdownWhenEmpty() => Room.ShutdownWhenEmptySeconds is int s and > 0 ? TimeSpan.FromSeconds(s) : null;
@@ -106,6 +127,10 @@ public static class Profile
           // When an agent may start talking after you stop: Smart Turn hears whether you finished.
           // "turn": { "smartTurn": true, "floorMinSilenceMs": 1200, "floorThreshold": 0.7, "floorCapMs": 2500 },
           // "stt": { "provider": "whisper", "model": "small.en" },
+          // Let agents on other machines join (no authentication: anyone on the network can listen and speak).
+          // "host": { "network": true }, "room": { "name": "Desk" },
+          // Send this machine's commands to a room on another machine (or set BSPEAK_ROOM):
+          // "client": { "room": "Desk" },
           // Text to speech providers are tried in order; the first that runs on this machine speaks,
           // and if it fails later the next one takes over.
           // Default: Gradium's streaming server in Docker (started for you), then their CLI, then Kokoro.
