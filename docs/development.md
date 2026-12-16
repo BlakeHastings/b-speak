@@ -85,6 +85,8 @@ The README's demo GIF is recorded from `bspeak room tui --demo` with [VHS](https
 scripts/record-demo.sh           # writes docs/media/room-tui-demo.gif from docs/media/room-tui-demo.tape
 ```
 
+The README's "how it works" diagram is `docs/media/how-it-works.excalidraw`. Open it at [excalidraw.com](https://excalidraw.com) (menu, Open), edit it, and export it as SVG over `how-it-works-light.svg`, and again with dark mode on over `how-it-works-dark.svg`. Keep "Embed scene" off and the background on.
+
 ## Working on turn-taking
 
 Changes to when a turn ends, or when an agent may speak, are measured, not judged by ear. [turn-taking-eval.md](turn-taking-eval.md) replays real conversations through the endpointer and scores cut-offs, fragments and latency against a baseline. [session-recording.md](session-recording.md) records your own sessions (opt-in, local only) to replay the same way.

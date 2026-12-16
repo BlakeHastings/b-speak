@@ -15,19 +15,12 @@ b-speak is a local voice room for coding agents. Put on a headset and keep drivi
 
 ## How it works
 
-```mermaid
-flowchart LR
-    you(["You, on a headset"]) <-->|mic and speakers| host
-    subgraph host ["bspeak host (one per machine)"]
-        direction TB
-        stt["Speech to text<br/>Whisper"]
-        room["Room<br/>addressing, turns, hands up"]
-        tts["Text to speech<br/>Phonon, Kokoro"]
-        stt --> room --> tts
-    end
-    host <-->|"bspeak CLI (JSON)"| a1["Agent: Claude Code"]
-    host <-->|"bspeak CLI (JSON)"| a2["Agent: Codex, a script, ..."]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/how-it-works-dark.svg">
+  <img alt="How b-speak works. On your machine, the bspeak host listens through your headset's mic (voice detection, end of turn, Whisper), passes the words to the room, which agents in any harness wait on through the bspeak CLI. An agent's reply goes back to the room, which gives it the floor and speaks it through Phonon or Kokoro into your headset. The internet is used only to download models, check for updates, and reach remote speech endpoints you opt into. Agents on other machines can join the same room over the LAN." src="docs/media/how-it-works-light.svg">
+</picture>
+
+One exchange, following the numbers: **(1)** you speak; **(2)** the host hears the end of your turn and turns it into text; **(3)** the room hands it to the agent it was meant for, whose `bspeak inbox list --wait` returns; **(4)** the agent answers with `bspeak speech post`; **(5)** the room gives it the floor once you have finished; **(6)** you hear it.
 
 - **Local by default.** Models run on your machine and nothing leaves it unless you point `stt` or `tts` at a remote endpoint.
 - **Any harness.** An agent needs only a shell: `bspeak inbox list --wait` to listen, `bspeak speech post` to talk. A skill teaches it to talk like a person instead of reading Markdown aloud.
