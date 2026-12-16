@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="532" height="460" viewBox="0 0 532 460">
+<rect width="100%" height="100%" rx="8" fill="#15191d"/>
+<g font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="14" xml:space="preserve">
+<rect x="22.4" y="25.25" width="8.45" height="6.8" fill="#059488"/>
+<rect x="30.8" y="18.5" width="8.45" height="13.55" fill="#059488"/>
+<rect x="39.2" y="16.25" width="8.45" height="15.8" fill="#059488"/>
+<rect x="47.6" y="23" width="8.45" height="9.05" fill="#059488"/>
+<text x="64.4" y="27.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">b-speak</text>
+<text x="148.4" y="27.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#b17000" font-weight="700">hands up</text>
+<text x="224" y="27.5" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#b17000">· 3 raised</text>
+<text x="333.2" y="27.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">vol 80%</text>
+<text x="442.4" y="27.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">14:00:36</text>
+<text x="72.8" y="45.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">this machine</text>
+<text x="182" y="45.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">·</text>
+<text x="198.8" y="45.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">audio on</text>
+<text x="274.4" y="45.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">· v0.4.0</text>
+<text x="30.8" y="81.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">you</text>
+<rect x="106.4" y="72.5" width="8.45" height="13.55" fill="#059488"/>
+<rect x="114.8" y="74.75" width="8.45" height="11.3" fill="#059488"/>
+<rect x="123.2" y="74.75" width="8.45" height="11.3" fill="#059488"/>
+<rect x="131.6" y="72.5" width="8.45" height="13.55" fill="#059488"/>
+<rect x="140" y="79.25" width="8.45" height="6.8" fill="#059488"/>
+<text x="156.8" y="81.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">speaking</text>
+<text x="232.4" y="81.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">1s</text>
+<text x="30.8" y="99.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#4c7dd9">Atlas</text>
+<text x="106.4" y="99.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">listening</text>
+<text x="30.8" y="117.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9e7b0b">Nova</text>
+<text x="106.4" y="117.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">listening</text>
+<text x="30.8" y="135.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#a55fb9">Orion</text>
+<text x="106.4" y="135.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">busy</text>
+<text x="30.8" y="153.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#669014">Vega</text>
+<text x="106.4" y="153.5" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#b17000" font-weight="700">↑1 hand up</text>
+<text x="198.8" y="153.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">6s</text>
+<text x="266" y="153.5" textLength="243.6" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">One thing on the schema migra</text>
+<text x="509.6" y="153.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">…</text>
+<text x="30.8" y="171.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#c95a37">Lyra</text>
+<text x="106.4" y="171.5" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#b17000" font-weight="700">↑2 hand up</text>
+<text x="198.8" y="171.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">4s</text>
+<text x="266" y="171.5" textLength="243.6" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">The docs build is red since t</text>
+<text x="509.6" y="171.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">…</text>
+<text x="30.8" y="189.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#0c8bbb">Kestrel</text>
+<text x="106.4" y="189.5" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#b17000" font-weight="700">↑3 hand up</text>
+<text x="198.8" y="189.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">2s</text>
+<text x="266" y="189.5" textLength="243.6" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">I can take the flaky timeout.</text>
+<text x="30.8" y="225.5" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#7a828c">transcript</text>
+<text x="123.2" y="225.5" textLength="378" lengthAdjust="spacingAndGlyphs" fill="#7a828c">─────────────────────────────────────────────</text>
+<text x="30.8" y="243.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">14:00:23</text>
+<text x="114.8" y="243.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9e7b0b">Nova</text>
+<text x="215.6" y="243.5" textLength="285.6" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Yes. The settings page is done and</text>
+<text x="215.6" y="261.5" textLength="126" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">its tests pass.</text>
+<text x="30.8" y="279.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">14:00:26</text>
+<text x="114.8" y="279.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#a55fb9">Orion</text>
+<text x="215.6" y="279.5" textLength="268.8" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Lint is clean on the whole repo.</text>
+<text x="30.8" y="297.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">14:00:28</text>
+<text x="114.8" y="297.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">you</text>
+<text x="215.6" y="297.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Hands up.</text>
+<text x="30.8" y="315.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">14:00:28</text>
+<text x="114.8" y="315.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">room</text>
+<text x="215.6" y="315.5" textLength="277.2" lengthAdjust="spacingAndGlyphs" fill="#b17000">hands up: agents raise a hand and</text>
+<text x="215.6" y="333.5" textLength="168" lengthAdjust="spacingAndGlyphs" fill="#b17000">wait to be called on</text>
+<text x="30.8" y="351.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">14:00:30</text>
+<text x="114.8" y="351.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#669014">Vega</text>
+<text x="215.6" y="351.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">raised a hand</text>
+<text x="30.8" y="369.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">14:00:32</text>
+<text x="114.8" y="369.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#c95a37">Lyra</text>
+<text x="215.6" y="369.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">raised a hand</text>
+<text x="30.8" y="387.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">14:00:33</text>
+<text x="114.8" y="387.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#0c8bbb">Kestrel</text>
+<text x="215.6" y="387.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">raised a hand</text>
+<text x="30.8" y="441.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">q</text>
+<text x="47.6" y="441.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">quit</text>
+<text x="98" y="441.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">space</text>
+<text x="148.4" y="441.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">mute</text>
+<text x="198.8" y="441.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">+ -</text>
+<text x="232.4" y="441.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">vol</text>
+<text x="274.4" y="441.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">h</text>
+<text x="291.2" y="441.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">floor</text>
+<text x="350" y="441.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">1-3</text>
+<text x="383.6" y="441.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">call</text>
+<text x="434" y="441.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">n</text>
+<text x="450.8" y="441.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">next</text>
+</g>
+</svg>

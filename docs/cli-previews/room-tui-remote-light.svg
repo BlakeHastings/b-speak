@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="868" height="460" viewBox="0 0 868 460">
+<rect width="100%" height="100%" rx="8" fill="#fbfbf8"/>
+<g font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="14" xml:space="preserve">
+<rect x="22.4" y="25.25" width="8.45" height="6.8" fill="#059488"/>
+<rect x="30.8" y="25.25" width="8.45" height="6.8" fill="#059488"/>
+<rect x="39.2" y="27.5" width="8.45" height="4.55" fill="#059488"/>
+<rect x="47.6" y="18.5" width="8.45" height="13.55" fill="#059488"/>
+<text x="64.4" y="27.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#1f2328" font-weight="700">b-speak</text>
+<text x="148.4" y="27.5" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#7a828c">open floor</text>
+<text x="257.6" y="27.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">vol 80%</text>
+<text x="341.6" y="27.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">3 agents</text>
+<text x="778.4" y="27.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">14:01:01</text>
+<text x="72.8" y="45.5" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">remote room</text>
+<text x="173.6" y="45.5" textLength="226.8" lengthAdjust="spacingAndGlyphs" fill="#059488">Studio (192.168.1.20:47474)</text>
+<text x="408.8" y="45.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">·</text>
+<text x="425.6" y="45.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">audio on</text>
+<text x="501.2" y="45.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">· v0.4.0</text>
+<text x="30.8" y="81.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">you</text>
+<text x="89.6" y="81.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#059488">●</text>
+<text x="106.4" y="81.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">listening</text>
+<text x="14" y="99.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#4c7dd9" font-weight="700">▶</text>
+<text x="30.8" y="99.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#4c7dd9" font-weight="700">Atlas</text>
+<rect x="89.6" y="95" width="8.45" height="9.05" fill="#4c7dd9"/>
+<rect x="98" y="95" width="8.45" height="9.05" fill="#4c7dd9"/>
+<rect x="106.4" y="95" width="8.45" height="9.05" fill="#4c7dd9"/>
+<rect x="114.8" y="95" width="8.45" height="9.05" fill="#4c7dd9"/>
+<rect x="123.2" y="95" width="8.45" height="9.05" fill="#4c7dd9"/>
+<text x="140" y="99.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#4c7dd9" font-weight="700">talking</text>
+<text x="207.2" y="99.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">3s</text>
+<text x="249.2" y="99.5" textLength="554.4" lengthAdjust="spacingAndGlyphs" fill="#1f2328">The parser fix is in. All tests pass now, including the flaky one.</text>
+<text x="30.8" y="117.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9e7b0b">Nova</text>
+<text x="89.6" y="117.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">listening</text>
+<text x="30.8" y="135.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#a55fb9">Orion</text>
+<text x="89.6" y="135.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">busy</text>
+<text x="30.8" y="171.5" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#7a828c">transcript</text>
+<text x="123.2" y="171.5" textLength="714" lengthAdjust="spacingAndGlyphs" fill="#7a828c">─────────────────────────────────────────────────────────────────────────────────────</text>
+<text x="30.8" y="189.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">14:00:55</text>
+<text x="114.8" y="189.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#4c7dd9">Atlas</text>
+<text x="182" y="189.5" textLength="126" lengthAdjust="spacingAndGlyphs" fill="#7a828c">joined the room</text>
+<text x="30.8" y="207.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">14:00:55</text>
+<text x="114.8" y="207.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9e7b0b">Nova</text>
+<text x="182" y="207.5" textLength="126" lengthAdjust="spacingAndGlyphs" fill="#7a828c">joined the room</text>
+<text x="30.8" y="225.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">14:00:55</text>
+<text x="114.8" y="225.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#a55fb9">Orion</text>
+<text x="182" y="225.5" textLength="126" lengthAdjust="spacingAndGlyphs" fill="#7a828c">joined the room</text>
+<text x="30.8" y="243.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">14:00:57</text>
+<text x="114.8" y="243.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">worker</text>
+<text x="182" y="243.5" textLength="520.8" lengthAdjust="spacingAndGlyphs" fill="#1f2328">h1 done: Fixed. The escape table was missing the unicode case.</text>
+<text x="30.8" y="441.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">q</text>
+<text x="47.6" y="441.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">quit</text>
+<text x="106.4" y="441.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">space</text>
+<text x="156.8" y="441.5" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">stop listening</text>
+<text x="299.6" y="441.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">+ -</text>
+<text x="333.2" y="441.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">volume</text>
+<text x="408.8" y="441.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">h</text>
+<text x="425.6" y="441.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">hands up</text>
+</g>
+</svg>

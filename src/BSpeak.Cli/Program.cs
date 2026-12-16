@@ -9,7 +9,9 @@ try
 catch (UsageException u)
 {
     Console.Error.WriteLine(u.Message);
-    Console.Error.WriteLine("Run 'bspeak help' for the list of commands.");
+    // Point at the page for the command they were typing, when there is one.
+    var topic = args.FirstOrDefault(a => !a.StartsWith('-')) is { } first && BSpeak.Cli.Ui.Help.Find(first) is not null ? $" {first}" : "";
+    Console.Error.WriteLine(topic.Length > 0 ? $"Run 'bspeak help{topic}' for its options and an example." : "Run 'bspeak help' for the list of commands.");
     return ExitCodes.Usage;
 }
 catch (HostUnavailableException h)

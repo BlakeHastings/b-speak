@@ -64,7 +64,7 @@ public sealed class ModelStore(string modelsDir, SttOptions stt, TtsOptions tts,
         Directory.CreateDirectory(modelsDir);
         await EnsureAsync(SileroPath, "Silero VAD", ct => DownloadUrl(SileroUrl, ct), ct);
         if (UsesWhisper)
-            await EnsureAsync(WhisperPath, $"Whisper {stt.Model}", ct => WhisperGgmlDownloader.Default.GetGgmlModelAsync(GgmlTypeFor(stt.Model), QuantizationType.NoQuantization, ct), ct);
+            await EnsureAsync(WhisperPath, $"Whisper {stt.Model}", async ct => (await WhisperGgmlDownloader.Default.GetGgmlModelAsync(GgmlTypeFor(stt.Model), QuantizationType.NoQuantization, ct), null), ct);
     }
 
     public Task EnsureKokoroAsync(CancellationToken ct = default) =>
@@ -119,12 +119,13 @@ public sealed class ModelStore(string modelsDir, SttOptions stt, TtsOptions tts,
         if (Uses("kokoro")) await EnsureKokoroAsync(ct);
         if (UsesSmartTurn) await EnsureSmartTurnAsync(ct);
     }
-    private async Task EnsureAsync(string path, string what, Func<CancellationToken, Task<Stream>> open, CancellationToken ct, string? sha256 = null)
+    private async Task EnsureAsync(string path, string what, Func<CancellationToken, Task<(Stream Body, long? Length)>> open, CancellationToken ct, string? sha256 = null)
     {
         if (File.Exists(path) && new FileInfo(path).Length > 0) return;
         logger.LogInformation("[models] downloading {What} to {Path}", what, path);
         var tmp = path + ".part";
-        await using (var src = await open(ct))
+        var (src, length) = await open(ct);
+        await using (src)
         await using (var dst = File.Create(tmp))
         {
             var buffer = new byte[1 << 20];
@@ -134,6 +135,8 @@ public sealed class ModelStore(string modelsDir, SttOptions stt, TtsOptions tts,
             {
                 await dst.WriteAsync(buffer.AsMemory(0, read), ct);
                 total += read;
+                // Progress for a person watching (bspeak model pull at a terminal); below the console logger's level otherwise.
+                logger.LogDebug("[models] {What}: {Bytes} of {Total} bytes", what, total, length);
                 if (total >= nextLog) { logger.LogInformation("[models] {What}: {Mb} MB", what, total >> 20); nextLog += 50L << 20; }
             }
         }
@@ -151,12 +154,12 @@ public sealed class ModelStore(string modelsDir, SttOptions stt, TtsOptions tts,
         logger.LogInformation("[models] {What} ready", what);
     }
 
-    private static async Task<Stream> DownloadUrl(string url, CancellationToken ct)
+    private static async Task<(Stream Body, long? Length)> DownloadUrl(string url, CancellationToken ct)
     {
         var http = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
         var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadAsStreamAsync(ct);
+        return (await response.Content.ReadAsStreamAsync(ct), response.Content.Headers.ContentLength);
     }
 
     private static string KokoroAsset(string variant) => variant.ToLowerInvariant() switch

@@ -22,7 +22,7 @@ public sealed class RoomScreenTests
         On("ParticipantJoined", new { name = "Atlas", voice = "Miles" });
         On("SpeechQueued", new { speechId = "s1", participant = "Atlas", text = "Build is green." }, 10);
         Assert.Equal(AgentActivity.Waiting, _screen.Find("Atlas")!.Activity);
-        Assert.Contains("waiting to speak 20s", Row("Atlas"));
+        Assert.Contains("waiting 20s", Row("Atlas"));
         Assert.Contains("Build is green.", Row("Atlas"));
 
         On("FloorGranted", new { speechId = "s1", participant = "Atlas" }, 11);
@@ -56,7 +56,7 @@ public sealed class RoomScreenTests
         Assert.False(_screen.UserSpeaking);
         Assert.All(_screen.Agents, a => Assert.Equal(AgentActivity.Idle, a.Activity));
         Assert.Equal(
-            ["Atlas: First point. (cut off)", "you: Hold on.", "Nova: dropped it, you said something new: Settings page is done."],
+            ["Atlas: First point.", "you: Hold on.", "Nova: dropped it, you said something new: Settings page is done."],
             _screen.Log.Where(e => e.Text.Length > 0 && !e.Text.StartsWith("joined")).Select(e => $"{e.Who}: {e.Text}"));
     }
 
@@ -81,7 +81,7 @@ public sealed class RoomScreenTests
         Assert.False(_screen.Listening);
         Assert.Contains("listening", Row("Atlas"));
         Assert.Contains("busy", Row("Nova"));
-        Assert.Contains("not listening", _screen.Render(T0, 200, 40)[0].Plain);
+        Assert.Contains(_screen.Render(T0, 200, 40), r => r.Plain.Contains("you") && r.Plain.Contains("not listening"));
     }
 
     [Fact]
@@ -98,8 +98,8 @@ public sealed class RoomScreenTests
         On("SpeechRevised", new { speechId = "s2", participant = "Atlas", text = "Parser is fixed." }, 20);
 
         Assert.Equal(["Nova", "Atlas"], _screen.HandOrder);
-        Assert.Contains("[1] hand up 25s  Schema question.", Row("Nova"));
-        Assert.Contains("[2] hand up 22s  Parser is fixed.", Row("Atlas"));
+        Assert.Matches(@"↑1 hand up 25s +Schema question\.", Row("Nova"));
+        Assert.Matches(@"↑2 hand up 22s +Parser is fixed\.", Row("Atlas"));
         Assert.Contains("hands up", _screen.Render(T0, 200, 40)[0].Plain);
         Assert.Contains("1-2 call on", _screen.Render(T0, 200, 40)[^1].Plain);
 
@@ -145,5 +145,61 @@ public sealed class RoomScreenTests
 
         var said = _screen.Log.Where(e => e.Who.StartsWith("you")).Select(e => e.Text).ToList();
         Assert.Equal(["Atlas, look at the parser and the lexer.", "Thanks."], said);
+    }
+}
+
+/// <summary>The demo room: a fixed script on a fixed clock, so every frame is the same on every run.</summary>
+public sealed class RoomDemoTests
+{
+    private static List<string> Frame(double at, int width = 100, int height = 30) =>
+        RoomDemo.At(at, TimeZoneInfo.Utc).Render(RoomDemo.Start.AddSeconds(at), width, height).Select(l => l.Plain).ToList();
+
+    [Fact]
+    public void A_frame_is_the_same_every_time() => Assert.Equal(Frame(38), Frame(38));
+
+    [Theory]
+    [InlineData(40, 12)]
+    [InlineData(60, 24)]
+    [InlineData(80, 24)]
+    [InlineData(100, 30)]
+    [InlineData(160, 50)]
+    public void Every_frame_fits_the_terminal(int width, int height)
+    {
+        for (double at = 0; at < RoomDemo.Length; at += 0.7)
+        {
+            var rows = RoomDemo.At(at, TimeZoneInfo.Utc).Render(RoomDemo.Start.AddSeconds(at), width, height);
+            Assert.Equal(height, rows.Count);
+            Assert.All(rows, r => Assert.True(r.Width <= width, $"{r.Width} > {width} at {at}s: {r.Plain}"));
+        }
+    }
+
+    [Fact]
+    public void The_script_shows_talking_interruptions_hands_and_a_remote_room()
+    {
+        Assert.Contains(Frame(14), r => r.StartsWith("▶ Atlas") && r.Contains("talking"));
+        Assert.Contains(Frame(17.4), r => r.Contains("Two failures in the parser, (cut off)"));
+        Assert.Contains(Frame(38), r => r.Contains("↑1 hand up") && r.Contains("docs build"));
+        Assert.Contains("hands up", Frame(38)[0]);
+        Assert.Contains(Frame(47), r => r.Contains("not listening"));
+        Assert.Contains(Frame(53), r => r.Contains("No b-speak room answers"));
+        Assert.Contains("remote room Studio", Frame(61)[1]);
+    }
+
+    [Fact]
+    public void Six_agents_get_six_different_colors()
+    {
+        var screen = RoomDemo.At(10, TimeZoneInfo.Utc);
+        Assert.Equal(6, screen.Agents.Count);
+        Assert.Equal(6, screen.Agents.Select(a => screen.ColorOf(a.Name)).Distinct().Count());
+        Assert.DoesNotContain(screen.Agents, a => screen.ColorOf(a.Name) == BSpeak.Cli.Ui.Theme.You);
+    }
+
+    [Fact]
+    public void An_agent_keeps_its_color_when_someone_before_it_leaves()
+    {
+        var screen = RoomDemo.At(10, TimeZoneInfo.Utc);
+        var kestrel = screen.ColorOf("Kestrel");
+        screen.Apply(screen.Cursor + 1, RoomDemo.Start, "ParticipantLeft", JsonSerializer.SerializeToElement(new { name = "Atlas" }));
+        Assert.Equal(kestrel, screen.ColorOf("Kestrel"));
     }
 }

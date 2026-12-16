@@ -15,6 +15,10 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="BSpeak.Cli.Tests" />
+  </ItemGroup>
+
   <!-- KokoroSharp copies its voices and espeak-ng folders into the build output only; carry them into publish too. -->
   <Target Name="CopyKokoroAssetsOnPublish" AfterTargets="Publish">
     <ItemGroup>

@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="658" viewBox="0 0 700 658">
+<rect width="100%" height="100%" rx="8" fill="#fbfbf8"/>
+<g font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="14" xml:space="preserve">
+<rect x="39.2" y="23" width="8.45" height="9.05" fill="#05938b"/>
+<rect x="47.6" y="25.25" width="8.45" height="6.8" fill="#06938f"/>
+<rect x="98" y="27.5" width="8.45" height="4.55" fill="#098fa3"/>
+<rect x="106.4" y="20.75" width="8.45" height="11.3" fill="#098fa7"/>
+<rect x="114.8" y="16.25" width="8.45" height="15.8" fill="#0a8eaa"/>
+<rect x="123.2" y="23" width="8.45" height="9.05" fill="#0a8dad"/>
+<text x="182" y="27.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#1f2328" font-weight="700">b-speak</text>
+<text x="249.2" y="27.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">0.4.0</text>
+<rect x="30.8" y="41" width="8.45" height="9.05" fill="#059488"/>
+<rect x="39.2" y="32" width="8.45" height="18.05" fill="#05938b"/>
+<rect x="47.6" y="32" width="8.45" height="18.05" fill="#06938f"/>
+<rect x="56" y="36.5" width="8.45" height="13.55" fill="#069292"/>
+<rect x="64.4" y="45.5" width="8.45" height="4.55" fill="#079296"/>
+<rect x="72.8" y="47.75" width="8.45" height="2.3" fill="#079199"/>
+<rect x="81.2" y="38.75" width="8.45" height="11.3" fill="#08909c"/>
+<rect x="89.6" y="34.25" width="8.45" height="15.8" fill="#0890a0"/>
+<rect x="98" y="32" width="8.45" height="18.05" fill="#098fa3"/>
+<rect x="106.4" y="32" width="8.45" height="18.05" fill="#098fa7"/>
+<rect x="114.8" y="32" width="8.45" height="18.05" fill="#0a8eaa"/>
+<rect x="123.2" y="32" width="8.45" height="18.05" fill="#0a8dad"/>
+<rect x="131.6" y="34.25" width="8.45" height="15.8" fill="#0b8db1"/>
+<rect x="140" y="32" width="8.45" height="18.05" fill="#0b8cb4"/>
+<rect x="148.4" y="43.25" width="8.45" height="6.8" fill="#0c8cb8"/>
+<rect x="156.8" y="47.75" width="8.45" height="2.3" fill="#0c8bbb"/>
+<text x="182" y="45.5" textLength="319.2" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Talk with your coding agents by voice.</text>
+<text x="14" y="81.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#1f2328" font-weight="700">Usage</text>
+<text x="72.8" y="81.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">bspeak</text>
+<text x="131.6" y="81.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">&lt;command&gt;</text>
+<text x="215.6" y="81.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">[options]</text>
+<text x="14" y="117.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#1f2328" font-weight="700">Commands you run</text>
+<text x="30.8" y="135.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">setup</text>
+<text x="140" y="135.5" textLength="420" lengthAdjust="spacingAndGlyphs" fill="#1f2328">First run: download the models and check they work</text>
+<text x="30.8" y="153.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">room tui</text>
+<text x="140" y="153.5" textLength="268.8" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Watch the room live (try --demo)</text>
+<text x="30.8" y="171.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">room list</text>
+<text x="140" y="171.5" textLength="260.4" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Find rooms on the local network</text>
+<text x="30.8" y="189.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">serve</text>
+<text x="140" y="189.5" textLength="428.4" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Run the host in the foreground; --network shares it</text>
+<text x="30.8" y="207.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">update</text>
+<text x="140" y="207.5" textLength="403.2" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Install a newer release (stable or edge channel)</text>
+<text x="30.8" y="225.5" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">config get</text>
+<text x="140" y="225.5" textLength="319.2" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Where config.json is, and what it says</text>
+<text x="30.8" y="243.5" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">device list</text>
+<text x="140" y="243.5" textLength="235.2" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Audio devices to choose from</text>
+<text x="30.8" y="261.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">selftest</text>
+<text x="140" y="261.5" textLength="327.6" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Speak a sentence and transcribe it back</text>
+<text x="30.8" y="279.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">volume</text>
+<text x="140" y="279.5" textLength="126" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Playback volume</text>
+<text x="30.8" y="297.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">listening</text>
+<text x="140" y="297.5" textLength="336" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Pause or resume listening; the wake word</text>
+<text x="30.8" y="315.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">turns</text>
+<text x="140" y="315.5" textLength="378" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Open floor or hands up; call on a raised hand</text>
+<text x="30.8" y="333.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">also</text>
+<text x="81.2" y="333.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">model</text>
+<text x="140" y="333.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">version</text>
+<text x="215.6" y="333.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">host</text>
+<text x="266" y="333.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">voice</text>
+<text x="324.8" y="333.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">skill</text>
+<text x="14" y="369.5" textLength="201.6" lengthAdjust="spacingAndGlyphs" fill="#1f2328" font-weight="700">Commands your agents run</text>
+<text x="30.8" y="387.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">brief</text>
+<text x="89.6" y="387.5" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">participant</text>
+<text x="198.8" y="387.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">utterance</text>
+<text x="291.2" y="387.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">inbox</text>
+<text x="350" y="387.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">handoff</text>
+<text x="425.6" y="387.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">speech</text>
+<text x="492.8" y="387.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">event</text>
+<text x="30.8" y="405.5" textLength="571.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Agents learn these from the b-speak skill and from bspeak brief get.</text>
+<text x="14" y="441.5" textLength="193.2" lengthAdjust="spacingAndGlyphs" fill="#1f2328" font-weight="700">Options for any command</text>
+<text x="30.8" y="459.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#059488">--room</text>
+<text x="89.6" y="459.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">&lt;room&gt;</text>
+<text x="156.8" y="459.5" textLength="495.6" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Use a room on another machine: a room name, machine name or</text>
+<text x="156.8" y="477.5" textLength="495.6" lengthAdjust="spacingAndGlyphs" fill="#1f2328">host:port. Also BSPEAK_ROOM, or client.room in config.json.</text>
+<text x="30.8" y="495.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#059488">--help</text>
+<text x="156.8" y="495.5" textLength="411.6" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Help for one command, as in bspeak speech --help.</text>
+<text x="14" y="531.5" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#1f2328" font-weight="700">Exit codes</text>
+<text x="30.8" y="549.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#059488">0</text>
+<text x="47.6" y="549.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#1f2328">ok</text>
+<text x="89.6" y="549.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#059488">1</text>
+<text x="106.4" y="549.5" textLength="142.8" lengthAdjust="spacingAndGlyphs" fill="#1f2328">refused by a rule</text>
+<text x="274.4" y="549.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#059488">2</text>
+<text x="291.2" y="549.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#1f2328">usage</text>
+<text x="358.4" y="549.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#059488">3</text>
+<text x="375.2" y="549.5" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#1f2328">wait timed out</text>
+<text x="30.8" y="567.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#059488">4</text>
+<text x="47.6" y="567.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#1f2328">not found</text>
+<text x="148.4" y="567.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#059488">5</text>
+<text x="165.2" y="567.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#1f2328">host unavailable</text>
+<text x="14" y="603.5" textLength="646.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Commands print JSON. Any command starts the host in the background when it is</text>
+<text x="14" y="621.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">not running.</text>
+<text x="14" y="639.5" textLength="168" lengthAdjust="spacingAndGlyphs" fill="#7a828c">More on one command:</text>
+<text x="190.4" y="639.5" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">bspeak help</text>
+<text x="291.2" y="639.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">&lt;command&gt;</text>
+</g>
+</svg>

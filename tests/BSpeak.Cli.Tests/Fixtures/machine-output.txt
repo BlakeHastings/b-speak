@@ -1,0 +1,919 @@
+$ bspeak participant post --name Atlas
+exit 0
+{
+  "name": "Atlas",
+  "voice": "Miles",
+  "after": 0,
+  "inboxAfter": 0
+}
+
+$ bspeak participant post
+exit 0
+{
+  "name": "Nova",
+  "voice": "Harper",
+  "after": 0,
+  "inboxAfter": 1
+}
+
+$ bspeak participant post --name Nora
+exit 1
+{
+  "error": {
+    "code": "name-similar",
+    "message": "Nora sounds too much like Nova. Pick a name that is easy to tell apart by ear."
+  }
+}
+
+$ bspeak utterance post "Atlas, run the tests please."
+exit 0
+{
+  "delivered": true,
+  "utteranceId": 1,
+  "listening": true
+}
+
+$ bspeak utterance list --as Atlas --after 0
+exit 0
+{
+  "utterances": [
+    {
+      "id": 1,
+      "text": "Atlas, run the tests please.",
+      "addressedTo": "Atlas",
+      "focus": "Atlas",
+      "forYou": true,
+      "at": "<time>",
+      "continues": null
+    }
+  ],
+  "timedOut": false
+}
+
+$ bspeak speech post "Tests finished. Two failures in the parser." --as Atlas --reply-to 1 --wait
+exit 0
+{
+  "id": "s1",
+  "participant": "Atlas",
+  "text": "Tests finished. Two failures in the parser.",
+  "state": "finished",
+  "replyTo": 1,
+  "heardThrough": 1,
+  "heardText": "Tests finished. Two failures in the parser.",
+  "handUp": false
+}
+
+$ bspeak speech post "Changes:\n- parser" --as Atlas
+exit 1
+{
+  "error": {
+    "code": "speech-markdown",
+    "message": "The speech contains a list item. Say it the way you would out loud."
+  }
+}
+
+$ bspeak speech post Hello. --as Bob
+exit 1
+{
+  "error": {
+    "code": "participant-unknown",
+    "message": "'Bob' is not in the room. Join with participant post --name."
+  }
+}
+
+$ bspeak utterance post "Atlas, which parser?"
+exit 0
+{
+  "delivered": true,
+  "utteranceId": 2,
+  "listening": true
+}
+
+$ bspeak speech post "Old answer." --as Atlas --reply-to 1
+exit 1
+{
+  "error": {
+    "code": "conversation-moved-on",
+    "message": "Utterance 2 is newer than 1. Read it before answering."
+  }
+}
+
+$ bspeak utterance post "Stop listening."
+exit 0
+{
+  "delivered": false,
+  "utteranceId": null,
+  "listening": false
+}
+
+$ bspeak listening get
+exit 0
+{
+  "listening": false,
+  "mode": "always",
+  "wakeWord": null
+}
+
+$ bspeak utterance post "Atlas, are you there?"
+exit 0
+{
+  "delivered": false,
+  "utteranceId": null,
+  "listening": false
+}
+
+$ bspeak utterance post "Start listening."
+exit 0
+{
+  "delivered": false,
+  "utteranceId": null,
+  "listening": true
+}
+
+$ bspeak listening get
+exit 0
+{
+  "listening": true,
+  "mode": "always",
+  "wakeWord": null
+}
+
+$ bspeak utterance list --as Nova --after 2 --wait --timeout 1
+exit 3
+{
+  "utterances": [],
+  "timedOut": true
+}
+
+$ bspeak inbox list --as Atlas
+exit 0
+{
+  "items": [
+    {
+      "seq": 4,
+      "kind": "utterance",
+      "at": "<time>",
+      "utteranceId": 1,
+      "text": "Atlas, run the tests please.",
+      "addressedTo": "Atlas",
+      "focus": "Atlas",
+      "forYou": true,
+      "continues": null,
+      "handoffId": null,
+      "status": null,
+      "by": null,
+      "speechId": null,
+      "unheard": null,
+      "reason": null
+    },
+    {
+      "seq": 10,
+      "kind": "utterance",
+      "at": "<time>",
+      "utteranceId": 2,
+      "text": "Atlas, which parser?",
+      "addressedTo": "Atlas",
+      "focus": "Atlas",
+      "forYou": true,
+      "continues": null,
+      "handoffId": null,
+      "status": null,
+      "by": null,
+      "speechId": null,
+      "unheard": null,
+      "reason": null
+    }
+  ],
+  "next": 16,
+  "timedOut": false,
+  "context": {
+    "lastHeard": "user",
+    "lastHeardSecondsAgo": <n>,
+    "youLastSpokeSecondsAgo": <n>,
+    "lastSpokeToYouSecondsAgo": <n>,
+    "turns": "open",
+    "yourHand": null
+  }
+}
+
+$ bspeak handoff post "Fix the flaky login test." --as Atlas --utterance 2
+exit 0
+{
+  "id": "h1",
+  "from": "Atlas",
+  "text": "Fix the flaky login test.",
+  "utteranceId": 2,
+  "status": "open",
+  "notes": []
+}
+
+$ bspeak handoff list --wait --timeout 5
+exit 0
+[
+  {
+    "id": "h1",
+    "from": "Atlas",
+    "text": "Fix the flaky login test.",
+    "utteranceId": 2,
+    "status": "open",
+    "notes": []
+  }
+]
+
+$ bspeak handoff patch h1 --status working
+exit 0
+{
+  "id": "h1",
+  "from": "Atlas",
+  "text": "Fix the flaky login test.",
+  "utteranceId": 2,
+  "status": "working",
+  "notes": [
+    {
+      "by": "orchestrator",
+      "status": "working",
+      "text": null
+    }
+  ]
+}
+
+$ bspeak handoff patch h1 --status done
+exit 1
+{
+  "error": {
+    "code": "handoff-result-required",
+    "message": "Closing a handoff needs a result the voice agent can say out loud (--note)."
+  }
+}
+
+$ bspeak handoff patch h1 --status done --note "Fixed. It was racing the session refresh."
+exit 0
+{
+  "id": "h1",
+  "from": "Atlas",
+  "text": "Fix the flaky login test.",
+  "utteranceId": 2,
+  "status": "done",
+  "notes": [
+    {
+      "by": "orchestrator",
+      "status": "working",
+      "text": null
+    },
+    {
+      "by": "orchestrator",
+      "status": "done",
+      "text": "Fixed. It was racing the session refresh."
+    }
+  ]
+}
+
+$ bspeak handoff get h1
+exit 0
+{
+  "id": "h1",
+  "from": "Atlas",
+  "text": "Fix the flaky login test.",
+  "utteranceId": 2,
+  "status": "done",
+  "notes": [
+    {
+      "by": "orchestrator",
+      "status": "working",
+      "text": null
+    },
+    {
+      "by": "orchestrator",
+      "status": "done",
+      "text": "Fixed. It was racing the session refresh."
+    }
+  ]
+}
+
+$ bspeak inbox list --as Atlas --after 0
+exit 0
+{
+  "items": [
+    {
+      "seq": 4,
+      "kind": "utterance",
+      "at": "<time>",
+      "utteranceId": 1,
+      "text": "Atlas, run the tests please.",
+      "addressedTo": "Atlas",
+      "focus": "Atlas",
+      "forYou": true,
+      "continues": null,
+      "handoffId": null,
+      "status": null,
+      "by": null,
+      "speechId": null,
+      "unheard": null,
+      "reason": null
+    },
+    {
+      "seq": 10,
+      "kind": "utterance",
+      "at": "<time>",
+      "utteranceId": 2,
+      "text": "Atlas, which parser?",
+      "addressedTo": "Atlas",
+      "focus": "Atlas",
+      "forYou": true,
+      "continues": null,
+      "handoffId": null,
+      "status": null,
+      "by": null,
+      "speechId": null,
+      "unheard": null,
+      "reason": null
+    },
+    {
+      "seq": 18,
+      "kind": "handoff",
+      "at": "<time>",
+      "utteranceId": null,
+      "text": null,
+      "addressedTo": null,
+      "focus": null,
+      "forYou": null,
+      "continues": null,
+      "handoffId": "h1",
+      "status": "working",
+      "by": "orchestrator",
+      "speechId": null,
+      "unheard": null,
+      "reason": null
+    },
+    {
+      "seq": 19,
+      "kind": "handoff",
+      "at": "<time>",
+      "utteranceId": null,
+      "text": "Fixed. It was racing the session refresh.",
+      "addressedTo": null,
+      "focus": null,
+      "forYou": null,
+      "continues": null,
+      "handoffId": "h1",
+      "status": "done",
+      "by": "orchestrator",
+      "speechId": null,
+      "unheard": null,
+      "reason": null
+    }
+  ],
+  "next": 19,
+  "timedOut": false,
+  "context": {
+    "lastHeard": "user",
+    "lastHeardSecondsAgo": <n>,
+    "youLastSpokeSecondsAgo": <n>,
+    "lastSpokeToYouSecondsAgo": <n>,
+    "turns": "open",
+    "yourHand": null
+  }
+}
+
+$ bspeak brief get --as Atlas
+exit 0
+# b-speak brief
+
+You are in a voice conversation with the user. They hear you through a headset and talk back, and they are probably away from the screen. You may be one of several agents in the same room.
+
+## Room right now
+
+- You: Atlas (voice Miles)
+- Participants: Atlas, Nova
+- Listening: on
+- Mode: always
+- Turns: open floor
+- Focus: Atlas
+- Volume: 100%
+- Utterances so far: 2
+- Version: b-speak <version>
+
+## How this is usually set up
+
+Conversation feels broken when the speaker goes quiet while a tool runs, so the common setup pairs a quick conversational agent (the harness's fastest model, often a background subagent) with a deeper agent doing the heavy work. They keep each other informed however suits the harness; `bspeak handoff` is there if a shared queue helps (`handoff post` to pass work, `handoff list --wait` to pick it up, `handoff patch <id> --status done --note "..."` to report back). A short exchange may not need two agents at all.
+
+## Joining and listening
+
+If the user's room runs on another machine, set `BSPEAK_ROOM` to its room name, machine name or `host:port` on every bspeak command (`bspeak room list` finds rooms on the network). Exit code 5 then means that machine could not be reached.
+
+1. Join: `bspeak participant post` (add `--name <Name>` to choose a name). Note `name` and `inboxAfter`, and pass `--as <Name>` on later commands.
+2. Say a short hello so the user knows you are there.
+3. Wait: `bspeak inbox list --as <Name> --after <inboxAfter> --wait`. It returns when the user finishes a sentence, a handoff you posted changes, or you are interrupted. Wait again with `--after` set to the `next` it printed. Exit code 3 means nothing happened.
+4. Speak with `bspeak speech post "<text>" --as <Name> --reply-to <utterance id>`.
+5. When the conversation is over, leave: `bspeak participant delete <Name>`.
+
+## Who answers
+
+- Every utterance carries `addressedTo`, `focus` and `forYou`. `forYou` is true when the user named you, said "everyone", or named nobody while you held focus.
+- Answer what is `forYou`. Stay quiet about the rest unless it is clearly about your work.
+- An utterance with `continues` is the user carrying on after a pause. It holds the whole thought and replaces the earlier utterance it names, so answer it as one thing and drop any reply you started to the earlier part.
+- You get focus when the user names you and when you speak. The room gives the floor to one agent at a time, in order, and never while the user is talking, so just post and let the room schedule it.
+
+## Hands up
+
+The user can switch the room to hands up ("hands up") and back ("open floor"), like a big video call. Your inbox `context.turns` says which is on.
+
+- In hands up, a reply to something the user just said to you still plays straight away. Anything else you post raises your hand instead: the user hears a soft chime and the speech waits until they call on you ("Atlas, go ahead", "next", or from the room view). `speech post` returns at once with `handUp: true`.
+- You get one hand. Keep working, and keep it current: when the conversation moves on, change what you will say with `bspeak speech patch <id> "<new text>" --as <Name>` (it keeps your place), or lower it with `bspeak speech delete <id> --as <Name>` if it no longer matters. `context.yourHand` holds the id while it is up. When you are called on, the latest text plays.
+- Hands stay up when the user says something new, so after every utterance glance at your hand and ask whether it still fits.
+
+## How to speak
+
+- Talk like a person on a call: one to three short sentences in plain words. No Markdown, lists, code, file paths or URLs. The room rejects Markdown and raw URLs.
+- Lead with the point, then offer detail instead of reciting it: "Tests pass. Two files changed. Want me to open the PR?"
+- Speak when you finish something, need a decision, or are blocked. Do routine work silently; never narrate tool calls or read out diffs.
+- Say numbers and names the way you would out loud: "about two hundred lines", "the login page".
+- You are in a room, so speak like it. When you have not spoken for a while, or the last exchange was someone else on another topic, open with a micro introduction: "Rovo, a follow-up on the login bug: it is fixed." Leave it out when you are already in the middle of a conversation with them; use it only when the context has swung or a long time has passed. The `context` block in each inbox result tells you who was heard last (`lastHeard`) and how many seconds ago, when you last spoke, and when the user last spoke to you.
+
+## Volume and voices
+
+- "Turn it down" or "louder": `bspeak volume put down` (or `up`, or a number from 0 to 100). Then say something short so they hear the new level.
+- "Use a different voice" or "sound like someone British": `bspeak voice list` shows the voices and who uses which; pick one nobody else has and run `bspeak participant patch <Name> --voice <voice>`. Your next speech uses it, and it is remembered for your name.
+
+## When the room says no
+
+- `conversation-moved-on`: the user said something newer to you. Your next inbox wait returns it; answer that instead.
+- `speech-markdown`, `speech-too-long`: rewrite it as speech and post again.
+- `hand-already-up`: your hand is up already. Revise it with `speech patch` instead of posting again.
+- Interrupted or withdrawn: when the user talks over you, the room stops your speech and withdraws anything else you had waiting; it never resumes on its own. Your inbox says so (`speech-interrupted` with what they heard and what they did not, `speech-withdrawn` with the text that never played). Read what they said first, then decide: answer that, say a shortened version of what is still worth saying, or drop it. Do not repost the old text as it was.
+- `participant-unknown`, or exit code 5: the host restarted or dropped you. Join again.
+
+
+$ bspeak volume put 60
+exit 0
+{
+  "volume": 60
+}
+
+$ bspeak volume put down
+exit 0
+{
+  "volume": 45
+}
+
+$ bspeak volume get
+exit 0
+{
+  "volume": 45
+}
+
+$ bspeak voice list
+exit 0
+{
+  "provider": "none (audio is off)",
+  "voices": [
+    {
+      "name": "Miles",
+      "usedBy": "Atlas"
+    },
+    {
+      "name": "Harper",
+      "usedBy": "Nova"
+    },
+    {
+      "name": "Easton",
+      "usedBy": null
+    },
+    {
+      "name": "Maeve",
+      "usedBy": null
+    },
+    {
+      "name": "Preston",
+      "usedBy": null
+    },
+    {
+      "name": "Hadley",
+      "usedBy": null
+    }
+  ]
+}
+
+$ bspeak participant list
+exit 0
+[
+  {
+    "name": "Atlas",
+    "voice": "Miles",
+    "lastSeen": "<time>",
+    "waiting": false
+  },
+  {
+    "name": "Nova",
+    "voice": "Harper",
+    "lastSeen": "<time>",
+    "waiting": false
+  }
+]
+
+$ bspeak utterance post "Hands up."
+exit 0
+{
+  "delivered": false,
+  "utteranceId": null,
+  "listening": true
+}
+
+$ bspeak turns get
+exit 0
+{
+  "mode": "hands-up",
+  "hands": []
+}
+
+$ bspeak speech post "One thing on the schema." --as Nova --wait --timeout 20
+exit 0
+{
+  "id": "s2",
+  "participant": "Nova",
+  "text": "One thing on the schema.",
+  "state": "queued",
+  "replyTo": null,
+  "heardThrough": -1,
+  "heardText": "",
+  "handUp": true
+}
+
+$ bspeak speech post "Another thing." --as Nova
+exit 1
+{
+  "error": {
+    "code": "hand-already-up",
+    "message": "Your hand is already up with s2. Change what you will say with speech patch s2, or lower your hand with speech delete s2."
+  }
+}
+
+$ bspeak speech list --as Nova
+exit 0
+[
+  {
+    "id": "s2",
+    "participant": "Nova",
+    "text": "One thing on the schema.",
+    "state": "queued",
+    "replyTo": null,
+    "heardThrough": -1,
+    "heardText": "",
+    "handUp": true
+  }
+]
+
+$ bspeak turns put open
+exit 0
+{
+  "mode": "open",
+  "hands": []
+}
+
+$ bspeak speech get s1
+exit 0
+{
+  "id": "s1",
+  "participant": "Atlas",
+  "text": "Tests finished. Two failures in the parser.",
+  "state": "finished",
+  "replyTo": 1,
+  "heardThrough": 1,
+  "heardText": "Tests finished. Two failures in the parser.",
+  "handUp": false
+}
+
+$ bspeak event list --after 0
+exit 0
+[
+  {
+    "seq": 1,
+    "at": "<time>",
+    "type": "ParticipantJoined",
+    "stream": "room",
+    "data": {
+      "name": "Atlas",
+      "voice": "Miles",
+      "stream": "room",
+      "type": "ParticipantJoined"
+    }
+  },
+  {
+    "seq": 2,
+    "at": "<time>",
+    "type": "ParticipantJoined",
+    "stream": "room",
+    "data": {
+      "name": "Nova",
+      "voice": "Harper",
+      "stream": "room",
+      "type": "ParticipantJoined"
+    }
+  },
+  {
+    "seq": 3,
+    "at": "<time>",
+    "type": "UserStartedSpeaking",
+    "stream": "room",
+    "data": {
+      "stream": "room",
+      "type": "UserStartedSpeaking"
+    }
+  },
+  {
+    "seq": 4,
+    "at": "<time>",
+    "type": "UserSpoke",
+    "stream": "room",
+    "data": {
+      "utteranceId": 1,
+      "text": "Atlas, run the tests please.",
+      "addressedTo": "Atlas",
+      "focus": "Atlas",
+      "continues": null,
+      "stream": "room",
+      "type": "UserSpoke"
+    }
+  },
+  {
+    "seq": 5,
+    "at": "<time>",
+    "type": "SpeechQueued",
+    "stream": "speech:s1",
+    "data": {
+      "speechId": "s1",
+      "participant": "Atlas",
+      "text": "Tests finished. Two failures in the parser.",
+      "replyTo": 1,
+      "stream": "speech:s1",
+      "type": "SpeechQueued"
+    }
+  },
+  {
+    "seq": 6,
+    "at": "<time>",
+    "type": "FloorGranted",
+    "stream": "room",
+    "data": {
+      "speechId": "s1",
+      "participant": "Atlas",
+      "stream": "room",
+      "type": "FloorGranted"
+    }
+  },
+  {
+    "seq": 7,
+    "at": "<time>",
+    "type": "PlaybackStarted",
+    "stream": "speech:s1",
+    "data": {
+      "speechId": "s1",
+      "participant": "Atlas",
+      "voice": "Miles",
+      "stream": "speech:s1",
+      "type": "PlaybackStarted"
+    }
+  },
+  {
+    "seq": 8,
+    "at": "<time>",
+    "type": "PlaybackFinished",
+    "stream": "speech:s1",
+    "data": {
+      "speechId": "s1",
+      "participant": "Atlas",
+      "stream": "speech:s1",
+      "type": "PlaybackFinished"
+    }
+  },
+  {
+    "seq": 9,
+    "at": "<time>",
+    "type": "UserStartedSpeaking",
+    "stream": "room",
+    "data": {
+      "stream": "room",
+      "type": "UserStartedSpeaking"
+    }
+  },
+  {
+    "seq": 10,
+    "at": "<time>",
+    "type": "UserSpoke",
+    "stream": "room",
+    "data": {
+      "utteranceId": 2,
+      "text": "Atlas, which parser?",
+      "addressedTo": "Atlas",
+      "focus": "Atlas",
+      "continues": null,
+      "stream": "room",
+      "type": "UserSpoke"
+    }
+  },
+  {
+    "seq": 11,
+    "at": "<time>",
+    "type": "UserStartedSpeaking",
+    "stream": "room",
+    "data": {
+      "stream": "room",
+      "type": "UserStartedSpeaking"
+    }
+  },
+  {
+    "seq": 12,
+    "at": "<time>",
+    "type": "ListeningPaused",
+    "stream": "room",
+    "data": {
+      "by": "voice",
+      "stream": "room",
+      "type": "ListeningPaused"
+    }
+  },
+  {
+    "seq": 13,
+    "at": "<time>",
+    "type": "UserStartedSpeaking",
+    "stream": "room",
+    "data": {
+      "stream": "room",
+      "type": "UserStartedSpeaking"
+    }
+  },
+  {
+    "seq": 14,
+    "at": "<time>",
+    "type": "UtteranceDiscarded",
+    "stream": "room",
+    "data": {
+      "reason": "paused",
+      "stream": "room",
+      "type": "UtteranceDiscarded"
+    }
+  },
+  {
+    "seq": 15,
+    "at": "<time>",
+    "type": "UserStartedSpeaking",
+    "stream": "room",
+    "data": {
+      "stream": "room",
+      "type": "UserStartedSpeaking"
+    }
+  },
+  {
+    "seq": 16,
+    "at": "<time>",
+    "type": "ListeningResumed",
+    "stream": "room",
+    "data": {
+      "by": "voice",
+      "stream": "room",
+      "type": "ListeningResumed"
+    }
+  },
+  {
+    "seq": 17,
+    "at": "<time>",
+    "type": "HandoffPosted",
+    "stream": "handoff:h1",
+    "data": {
+      "handoffId": "h1",
+      "from": "Atlas",
+      "text": "Fix the flaky login test.",
+      "utteranceId": 2,
+      "stream": "handoff:h1",
+      "type": "HandoffPosted"
+    }
+  },
+  {
+    "seq": 18,
+    "at": "<time>",
+    "type": "HandoffUpdated",
+    "stream": "handoff:h1",
+    "data": {
+      "handoffId": "h1",
+      "from": "Atlas",
+      "by": "orchestrator",
+      "status": "working",
+      "note": null,
+      "stream": "handoff:h1",
+      "type": "HandoffUpdated"
+    }
+  },
+  {
+    "seq": 19,
+    "at": "<time>",
+    "type": "HandoffUpdated",
+    "stream": "handoff:h1",
+    "data": {
+      "handoffId": "h1",
+      "from": "Atlas",
+      "by": "orchestrator",
+      "status": "done",
+      "note": "Fixed. It was racing the session refresh.",
+      "stream": "handoff:h1",
+      "type": "HandoffUpdated"
+    }
+  },
+  {
+    "seq": 20,
+    "at": "<time>",
+    "type": "UserStartedSpeaking",
+    "stream": "room",
+    "data": {
+      "stream": "room",
+      "type": "UserStartedSpeaking"
+    }
+  },
+  {
+    "seq": 21,
+    "at": "<time>",
+    "type": "TurnModeChanged",
+    "stream": "room",
+    "data": {
+      "mode": "hands-up",
+      "by": "voice",
+      "stream": "room",
+      "type": "TurnModeChanged"
+    }
+  },
+  {
+    "seq": 22,
+    "at": "<time>",
+    "type": "HandRaised",
+    "stream": "room",
+    "data": {
+      "speechId": "s2",
+      "participant": "Nova",
+      "stream": "room",
+      "type": "HandRaised"
+    }
+  },
+  {
+    "seq": 23,
+    "at": "<time>",
+    "type": "SpeechQueued",
+    "stream": "speech:s2",
+    "data": {
+      "speechId": "s2",
+      "participant": "Nova",
+      "text": "One thing on the schema.",
+      "replyTo": null,
+      "stream": "speech:s2",
+      "type": "SpeechQueued"
+    }
+  },
+  {
+    "seq": 24,
+    "at": "<time>",
+    "type": "TurnModeChanged",
+    "stream": "room",
+    "data": {
+      "mode": "open",
+      "by": "cli",
+      "stream": "room",
+      "type": "TurnModeChanged"
+    }
+  },
+  {
+    "seq": 25,
+    "at": "<time>",
+    "type": "FloorGranted",
+    "stream": "room",
+    "data": {
+      "speechId": "s2",
+      "participant": "Nova",
+      "stream": "room",
+      "type": "FloorGranted"
+    }
+  },
+  {
+    "seq": 26,
+    "at": "<time>",
+    "type": "PlaybackStarted",
+    "stream": "speech:s2",
+    "data": {
+      "speechId": "s2",
+      "participant": "Nova",
+      "voice": "Harper",
+      "stream": "speech:s2",
+      "type": "PlaybackStarted"
+    }
+  }
+]
+
+$ bspeak participant delete Nova
+exit 0
+{
+  "left": "Nova"
+}
+
+$ bspeak participant delete Atlas
+exit 0
+{
+  "left": "Atlas"
+}
+
