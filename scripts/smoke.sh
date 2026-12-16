@@ -11,6 +11,8 @@ cat > "$BSPEAK_HOME/config.json" <<'EOF'
 EOF
 fail=0
 check() { local want="$1" got="$2" what="$3"; if [ "$want" = "$got" ]; then echo "ok   $what"; else echo "FAIL $what (exit $got, wanted $want)"; fail=1; fi; }
+# Waits up to 20 s for a line in a host log: a single grep can run before the host has written it. Fails if it never appears.
+log_has() { local log="$1" text="$2"; for _ in $(seq 1 100); do grep -q "$text" "$log" 2>/dev/null && return 0; sleep 0.2; done; return 1; }
 
 "$B" participant post --name Atlas > /dev/null; check 0 $? "join Atlas (auto-starts the host)"
 "$B" participant post > "$BSPEAK_HOME/nova.json"; check 0 $? "join with a pooled name"
@@ -92,7 +94,7 @@ sleep 4
 "$B" participant delete Atlas > /dev/null; check 0 $? "the last agent leaves again"
 for _ in $(seq 1 50); do [ -f "$BSPEAK_HOME/host.json" ] || break; sleep 0.2; done
 [ ! -f "$BSPEAK_HOME/host.json" ]; check 0 $? "the host stops once the room is empty"
-grep -q "room is empty; stopping" "$BSPEAK_HOME/host.log"; check 0 $? "host.log says why it stopped"
+log_has "$BSPEAK_HOME/host.log" "room is empty; stopping"; check 0 $? "host.log says why it stopped"
 [ -f "$BSPEAK_HOME/host.json" ] && "$B" host delete > /dev/null # only if it failed to stop by itself
 
 # A room on another machine, simulated with two profiles: one runs a host in network mode, the other only
@@ -109,7 +111,7 @@ JSON
 echo "{ \"audio\": { \"enabled\": false }, \"updates\": { \"check\": false }, \"client\": { \"discoveryPort\": $DP } }" > "$CLIENT/config.json"
 (BSPEAK_HOME="$NET" "$B" serve --no-audio --network --port "$NP" > "$NET/serve.out" 2>&1 &)
 for _ in $(seq 1 100); do [ -f "$NET/host.json" ] && break; sleep 0.2; done
-grep -q "NO AUTHENTICATION" "$NET/host.log"; check 0 $? "network mode warns that there is no authentication"
+log_has "$NET/host.log" "NO AUTHENTICATION"; check 0 $? "network mode warns that there is no authentication"
 remote() { BSPEAK_HOME="$CLIENT" BSPEAK_ROOM="$1" "$B" "${@:2}"; }
 remote "127.0.0.1:$NP" participant post --name Atlas > /dev/null; check 0 $? "a client profile joins a remote room by host:port"
 remote "127.0.0.1:$NP" speech post "Hello from far away." --as Atlas --wait | grep -q '"state": "finished"'; check 0 $? "a remote agent speaks"
