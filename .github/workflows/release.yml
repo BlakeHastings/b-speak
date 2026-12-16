@@ -1,16 +1,92 @@
 name: release
 
-# Push a tag like v0.2.0 to build self-contained downloads for each platform and publish a GitHub release.
-# Installed copies find it through `bspeak update`.
+# Every push to main: test, then release-please, then build every platform and publish one of two things.
+#   - Stable: when the push merged release-please's Release PR, release-please tags vX.Y.Z, writes CHANGELOG.md
+#     and creates a draft release; this run attaches the archives and SHA256SUMS and publishes it as latest.
+#     It happens in this same run because a tag or release created with GITHUB_TOKEN starts no other workflow.
+#   - Edge: any other push replaces the rolling "edge" prerelease (never latest) with this commit's build.
+# A v* tag pushed by hand still publishes a stable release, as before.
 on:
   push:
+    branches: [main]
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      edge-tag:
+        description: Publish the edge build under this tag. Keep "edge"; use a throwaway name only to try the workflow, and delete it after.
+        default: edge
+
+# One run at a time per ref, never cancelled half way: a cancelled stable run would leave a draft without assets.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
+  pull-requests: write
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # MinVer reads the version from tags
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test -c Release
+      - name: Smoke test (host and CLI, audio off)
+        run: |
+          dotnet build src/BSpeak.Cli -c Debug
+          bash scripts/smoke.sh src/BSpeak.Cli/bin/Debug/net10.0/bspeak
+
+  release-please:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.rp.outputs.release_created }}
+      tag_name: ${{ steps.rp.outputs.tag_name }}
+      sha: ${{ steps.rp.outputs.sha }}
+    steps:
+      - uses: googleapis/release-please-action@v5
+        id: rp
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  plan:
+    needs: [test, release-please]
+    if: ${{ !cancelled() && needs.test.result == 'success' && (needs.release-please.result == 'success' || needs.release-please.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    outputs:
+      channel: ${{ steps.plan.outputs.channel }}
+      tag: ${{ steps.plan.outputs.tag }}
+      sha: ${{ steps.plan.outputs.sha }}
+    steps:
+      - id: plan
+        env:
+          RELEASE_CREATED: ${{ needs.release-please.outputs.release_created }}
+          RP_TAG: ${{ needs.release-please.outputs.tag_name }}
+          RP_SHA: ${{ needs.release-please.outputs.sha }}
+          EDGE_TAG: ${{ inputs.edge-tag || 'edge' }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            channel=stable; tag="$GITHUB_REF_NAME"; sha="$GITHUB_SHA"
+          elif [ "$RELEASE_CREATED" = true ]; then
+            channel=stable; tag="$RP_TAG"; sha="$RP_SHA"
+          else
+            channel=edge; tag="$EDGE_TAG"; sha="$GITHUB_SHA"
+          fi
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Publishing $channel as $tag from $sha"
+
   build:
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
     strategy:
       matrix:
         include:
@@ -21,23 +97,38 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.plan.outputs.sha }}
           fetch-depth: 0
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - name: Test
-        if: matrix.rid == 'linux-x64'
-        run: dotnet test -c Release
+      - name: Version
+        shell: bash
+        env:
+          CHANNEL: ${{ needs.plan.outputs.channel }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          SHA: ${{ needs.plan.outputs.sha }}
+        run: |
+          # The tag is the version: MinVer reads it, and for a stable release it must agree with release-please.
+          if [ "$CHANNEL" = stable ] && ! git rev-parse -q --verify "refs/tags/$TAG" > /dev/null; then git tag "$TAG" "$SHA"; fi
+          dotnet restore src/BSpeak.Cli
+          version=$(dotnet msbuild src/BSpeak.Cli -t:MinVer -getProperty:MinVerVersion -nologo | tr -d '\r' | tail -n 1)
+          if [ "$CHANNEL" = stable ] && [ "$version" != "${TAG#v}" ]; then
+            echo "MinVer says $version but the release is $TAG." >&2; exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "Version $version"
       - name: Publish
         shell: bash
         run: |
-          version="${GITHUB_REF_NAME#v}"
           dotnet publish src/BSpeak.Cli -c Release -r ${{ matrix.rid }} --self-contained -o out/bspeak
           mkdir -p out/bspeak/skill
           cp -r skills/b-speak out/bspeak/skill/
           cp LICENSE out/bspeak/
-          echo "$version" > out/bspeak/bspeak.release
-          name="bspeak-$version-${{ matrix.rid }}.${{ matrix.ext }}"
+          echo "$VERSION" > out/bspeak/bspeak.release
+          # The manifest of every file this build places, so a later update removes only files b-speak put there.
+          (cd out/bspeak && find . -type f | sed "s|^\./||" | sort > bspeak.files)
+          name="bspeak-$VERSION-${{ matrix.rid }}.${{ matrix.ext }}"
           cd out/bspeak
           if [ "${{ matrix.ext }}" = zip ]; then 7z a -tzip "../$name" . > /dev/null; else tar -czf "../$name" .; fi
           echo "ARCHIVE=out/$name" >> "$GITHUB_ENV"
@@ -46,17 +137,31 @@ jobs:
           name: ${{ matrix.rid }}
           path: ${{ env.ARCHIVE }}
 
-  release:
-    needs: build
+  publish:
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
       - name: Checksums
-        run: cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS
+        id: sums
+        run: |
+          cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS
+          # Every archive must carry the same version.
+          versions=$(ls bspeak-*.zip bspeak-*.tar.gz | sed -E 's/^bspeak-(.*)-(win|linux|osx)-(x64|arm64)\.(zip|tar\.gz)$/\1/' | sort -u)
+          [ "$(echo "$versions" | wc -l)" = 1 ] || { echo "Archives disagree on the version: $versions" >&2; exit 1; }
+          echo "version=$versions" >> "$GITHUB_OUTPUT"
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "b-speak $GITHUB_REF_NAME" --generate-notes
+          CHANNEL: ${{ needs.plan.outputs.channel }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          SHA: ${{ needs.plan.outputs.sha }}
+          VERSION: ${{ steps.sums.outputs.version }}
+        run: bash scripts/publish-release.sh "$CHANNEL" "$TAG" "$SHA" dist "$VERSION"

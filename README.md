@@ -23,7 +23,18 @@ Then `bspeak setup` to download the models (about 900 MB, once) and `bspeak self
 
 ### Updates
 
-The host checks for a new release once a day. When there is one, the agent's first command in a voice session (`bspeak brief get`) tells it to ask you; say yes and it runs `bspeak update`, which installs the new version and refreshes the skill, then carries on. You can also run `bspeak update` yourself, or rerun the install line.
+The host checks for a new release once a day and downloads it in the background. It installs it when nobody is using b-speak: when the host stops because the room is empty, or when you run `bspeak host delete`. Never in the middle of a conversation. The next time an agent joins, its brief says what changed. If anything goes wrong, b-speak stays on the version it had and says so. You can also run `bspeak update` yourself, or rerun the install line.
+
+Settings, in `~/.bspeak/config.json`:
+
+```json
+{ "updates": { "channel": "stable", "auto": true } }
+```
+
+- `channel`: `stable` (tagged releases, the default) or `edge` (a build of every change to main, as soon as its tests pass).
+- `auto`: `false` to be asked instead. The agent's first command (`bspeak brief get`) then tells it to ask you, and it runs `bspeak update` if you agree.
+
+Going from `edge` back to `stable` never installs an older version: you stay on the edge build until a newer stable release ships. Copies built from source never update themselves; use git.
 
 ## Use it
 
@@ -84,7 +95,7 @@ dotnet test                      # domain, application and infrastructure tests
 scripts/smoke.sh                 # host and CLI end to end, audio off
 ```
 
-Releases: push a tag like `v0.2.0`; the release workflow builds every platform and publishes it, and installed copies offer the update.
+Releases: every merge to main publishes an edge build. Stable releases come from release-please: merge its Release PR to tag `vX.Y.Z`, update [CHANGELOG.md](CHANGELOG.md) and publish. PR titles follow Conventional Commits because they become the changelog; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

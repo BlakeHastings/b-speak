@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 
 namespace BSpeak.Host;
@@ -15,8 +16,37 @@ public sealed class UpdateOptions
     /// <summary>Check GitHub for a newer release (at most once a day, in the background).</summary>
     public bool Check { get; set; } = true;
 
+    /// <summary>
+    /// <c>stable</c> (the default) follows tagged releases. <c>edge</c> also takes the rolling prerelease built from
+    /// every push to main, whichever of the two is newer.
+    /// </summary>
+    public string Channel { get; set; } = UpdateChannel.Stable;
+
+    /// <summary>
+    /// Install updates without asking: the host downloads one in the background and swaps it in only when it stops
+    /// because the room is empty or someone ran <c>bspeak host delete</c>. Release installs only.
+    /// </summary>
+    public bool Auto { get; set; } = true;
+
     /// <summary>The GitHub repository releases come from.</summary>
     public string Repo { get; set; } = "BlakeHastings/b-speak";
+
+    /// <summary>The GitHub API root. Only tests and mirrors change it.</summary>
+    public string Api { get; set; } = "https://api.github.com";
+}
+
+/// <summary>The two update channels.</summary>
+public static class UpdateChannel
+{
+    public const string Stable = "stable";
+    public const string Edge = "edge";
+
+    /// <summary>The GitHub release tag the edge channel is published under. It never starts with "v", so MinVer and release-please ignore it.</summary>
+    public const string EdgeTag = "edge";
+
+    /// <summary>The channel a setting names; anything unknown counts as stable.</summary>
+    public static string Normalize(string? channel) =>
+        string.Equals(channel?.Trim(), Edge, StringComparison.OrdinalIgnoreCase) ? Edge : Stable;
 }
 
 /// <summary>Where the skill was installed (~/.bspeak/install.json), so updates can refresh it.</summary>
@@ -41,22 +71,76 @@ public sealed class InstallInfo
 }
 
 public sealed record ReleaseAsset([property: JsonPropertyName("name")] string Name, [property: JsonPropertyName("browser_download_url")] string Url);
-public sealed record Release([property: JsonPropertyName("tag_name")] string Tag, [property: JsonPropertyName("html_url")] string Url, [property: JsonPropertyName("assets")] List<ReleaseAsset> Assets)
+
+public sealed record Release(
+    [property: JsonPropertyName("tag_name")] string Tag,
+    [property: JsonPropertyName("html_url")] string Url,
+    [property: JsonPropertyName("assets")] List<ReleaseAsset> Assets)
 {
-    public string Version => Tag.TrimStart('v');
+    [JsonPropertyName("prerelease")] public bool Prerelease { get; init; }
+    [JsonPropertyName("draft")] public bool Draft { get; init; }
+    [JsonPropertyName("target_commitish")] public string? Target { get; init; }
+
+    /// <summary>
+    /// The version the release carries: from a <c>vX.Y.Z</c> tag, or, for the rolling edge release whose tag is just
+    /// "edge", from its archive names (<c>bspeak-0.2.1-alpha.0.5-win-x64.zip</c>).
+    /// </summary>
+    public string Version =>
+        Tag.Length > 1 && Tag[0] == 'v' && char.IsDigit(Tag[1]) ? Tag[1..]
+        : Assets.Select(a => Updates.ArchiveVersion(a.Name)).FirstOrDefault(v => v is not null) ?? Tag;
+
+    /// <summary>
+    /// Where to read what changed: the release notes for a tagged release, or the commit history up to the build
+    /// for edge (its release page is replaced by the next build).
+    /// </summary>
+    public string NotesUrl(string repo) =>
+        Tag == UpdateChannel.EdgeTag && Target is { Length: > 0 } sha ? $"https://github.com/{repo}/commits/{sha}" : Url;
 }
 
-public sealed record UpdateStatus(string Current, string? Latest, bool Available, string? ReleaseUrl, DateTimeOffset? CheckedAt, string Method);
+/// <param name="Note">Why no update is offered when that needs saying, such as an edge build on the stable channel.</param>
+public sealed record UpdateStatus(string Current, string? Latest, bool Available, string? ReleaseUrl, DateTimeOffset? CheckedAt, string Method)
+{
+    public string Channel { get; init; } = UpdateChannel.Stable;
+    public bool Auto { get; init; }
+    public string? Note { get; init; }
+}
+
+/// <summary>A downloaded, checksum-verified and unpacked release, waiting to be swapped in (staging/&lt;version&gt;/staged.json).</summary>
+public sealed record StagedUpdate(string Version, string Channel, string Notes, string Files, DateTimeOffset At);
+
+/// <summary>What the last automatic update did, for the next brief (auto-update.json).</summary>
+public sealed record AutoUpdateRecord(bool Installed, string From, string To, string Notes, string? Error, DateTimeOffset At);
+
+/// <summary>Why the host is stopping, which decides whether an update may be swapped in.</summary>
+public enum StopReason
+{
+    /// <summary>Ctrl+C, a signal, or a crash: not known to be a quiet moment.</summary>
+    Other,
+
+    /// <summary>The room stayed empty long enough (<c>RoomService.ShouldShutDown</c>).</summary>
+    RoomEmpty,
+
+    /// <summary><c>bspeak host delete</c> (or <c>bspeak update</c>, which stops the host first).</summary>
+    Requested,
+}
+
+public sealed record AutoApplyDecision(bool Apply, string Reason);
 
 /// <summary>Finds newer releases on GitHub and installs them in place.</summary>
 public static class Updates
 {
-    private sealed record Cache(string Latest, string Url, DateTimeOffset CheckedAt);
+    private sealed record Cache(string Latest, string Url, DateTimeOffset CheckedAt, string? Channel = null);
 
     private static string CachePath => Path.Combine(Profile.Home, "update.json");
+    private static string StagingRoot => Path.Combine(Profile.Home, "staging");
+    private static string LockPath => Path.Combine(Profile.Home, "update.lock");
+    public static string RecordPath => Path.Combine(Profile.Home, "auto-update.json");
+
+    /// <summary>The marker a release archive carries; it holds the version.</summary>
+    public const string MarkerFile = "bspeak.release";
 
     /// <summary>"release" for a downloaded build (its archive carries a bspeak.release marker), "source" for a local build.</summary>
-    public static string InstallMethod => File.Exists(Path.Combine(AppContext.BaseDirectory, "bspeak.release")) ? "release" : "source";
+    public static string InstallMethod => File.Exists(Path.Combine(AppContext.BaseDirectory, MarkerFile)) ? "release" : "source";
 
     /// <summary>This build's version, from the git tag it was built from (MinVer), without build metadata.</summary>
     public static string CurrentVersion
@@ -69,45 +153,139 @@ public static class Updates
         }
     }
 
-    /// <summary>True when <paramref name="candidate"/> is a newer semantic version than <paramref name="current"/>.</summary>
-    public static bool IsNewer(string candidate, string current)
+    /// <summary>The version installed in <paramref name="binDir"/> now, from its marker, which an update rewrites (the running process may be older).</summary>
+    public static string? InstalledVersion(string binDir)
     {
-        static (Version Core, bool Pre) Parse(string s)
-        {
-            s = s.TrimStart('v');
-            var dash = s.IndexOf('-');
-            var core = dash >= 0 ? s[..dash] : s;
-            return (Version.TryParse(core, out var v) ? v : new Version(0, 0, 0), dash >= 0);
-        }
-        var (a, aPre) = Parse(candidate);
-        var (b, bPre) = Parse(current);
-        var cmp = a.CompareTo(b);
-        return cmp > 0 || (cmp == 0 && bPre && !aPre);
+        try { return File.ReadAllText(Path.Combine(binDir, MarkerFile)).Trim() is { Length: > 0 } v ? v : null; }
+        catch { return null; }
     }
 
-    /// <summary>The cached answer, refreshed from GitHub when older than a day (or when <paramref name="force"/>). Never throws.</summary>
+    /// <summary>True when <paramref name="candidate"/> is a newer semantic version than <paramref name="current"/>.</summary>
+    public static bool IsNewer(string candidate, string current) => CompareVersions(candidate, current) > 0;
+
+    /// <summary>
+    /// Semantic Version 2.0 precedence: major, minor, patch numerically; a prerelease sorts before its release;
+    /// prerelease identifiers compare left to right, numbers numerically and below words, and a shorter list first
+    /// when the rest are equal. Build metadata (+...) is ignored. So 0.2.1-alpha.0.9 &lt; 0.2.1-alpha.0.10 &lt; 0.2.1.
+    /// </summary>
+    public static int CompareVersions(string a, string b)
+    {
+        var (aCore, aPre) = Split(a);
+        var (bCore, bPre) = Split(b);
+        for (var i = 0; i < 3; i++)
+        {
+            var c = aCore[i].CompareTo(bCore[i]);
+            if (c != 0) return c;
+        }
+        // A release sorts after any prerelease of the same version.
+        if (aPre.Length == 0 && bPre.Length == 0) return 0;
+        if (aPre.Length == 0) return 1;
+        if (bPre.Length == 0) return -1;
+        for (var i = 0; i < Math.Min(aPre.Length, bPre.Length); i++)
+        {
+            var aNum = long.TryParse(aPre[i], out var an);
+            var bNum = long.TryParse(bPre[i], out var bn);
+            var c = (aNum, bNum) switch
+            {
+                (true, true) => an.CompareTo(bn),
+                (true, false) => -1,
+                (false, true) => 1,
+                _ => string.CompareOrdinal(aPre[i], bPre[i]),
+            };
+            if (c != 0) return Math.Sign(c);
+        }
+        return aPre.Length.CompareTo(bPre.Length);
+
+        static (long[] Core, string[] Pre) Split(string s)
+        {
+            s = s.Trim().TrimStart('v');
+            var plus = s.IndexOf('+');
+            if (plus >= 0) s = s[..plus];
+            var dash = s.IndexOf('-');
+            var core = (dash >= 0 ? s[..dash] : s).Split('.');
+            var nums = new long[3];
+            for (var i = 0; i < 3 && i < core.Length; i++) long.TryParse(core[i], out nums[i]);
+            return (nums, dash >= 0 ? s[(dash + 1)..].Split('.') : []);
+        }
+    }
+
+    private static readonly Regex ArchiveName = new(@"^bspeak-(?<v>\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)-(?:win|linux|osx)-(?:x64|arm64)\.(?:zip|tar\.gz)$", RegexOptions.CultureInvariant);
+
+    /// <summary>The version in a release archive's file name, or null when it is not one.</summary>
+    public static string? ArchiveVersion(string assetName) => ArchiveName.Match(assetName) is { Success: true } m ? m.Groups["v"].Value : null;
+
+    /// <summary>The archive this platform downloads from <paramref name="release"/>.</summary>
+    public static string ArchiveFor(Release release, string platform) =>
+        $"bspeak-{release.Version}-{platform}{(platform.StartsWith("win") ? ".zip" : ".tar.gz")}";
+
+    /// <summary>
+    /// True when the release is fully published for <paramref name="platform"/>: not a draft, with this platform's
+    /// archive and the SHA256SUMS that lists it. A release still uploading its assets does not count yet.
+    /// </summary>
+    public static bool IsComplete(Release release, string platform) =>
+        !release.Draft
+        && release.Assets.Any(a => a.Name == ArchiveFor(release, platform))
+        && release.Assets.Any(a => a.Name == "SHA256SUMS");
+
+    /// <summary>
+    /// The release a channel offers: the latest stable release, or on edge whichever of that and the edge build is
+    /// newer (so an edge install still moves to a stable release that overtakes it). Incomplete releases are skipped.
+    /// </summary>
+    public static Release? Choose(string channel, Release? stable, Release? edge, string platform)
+    {
+        var candidates = new List<Release>();
+        if (stable is not null && IsComplete(stable, platform)) candidates.Add(stable);
+        if (UpdateChannel.Normalize(channel) == UpdateChannel.Edge && edge is not null && IsComplete(edge, platform)) candidates.Add(edge);
+        return candidates.OrderByDescending(r => r.Version, Comparer<string>.Create(CompareVersions)).FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Whether <paramref name="offered"/> is an update for <paramref name="current"/>, and a note when the answer
+    /// needs explaining. Never offers an older version: an edge build on the stable channel keeps running until a
+    /// stable release newer than it ships.
+    /// </summary>
+    public static (bool Available, string? Note) Assess(string current, string? offered, string channel)
+    {
+        if (offered is null) return (false, null);
+        if (IsNewer(offered, current)) return (true, null);
+        if (IsNewer(current, offered) && UpdateChannel.Normalize(channel) == UpdateChannel.Stable)
+            return (false, $"This build ({current}) is newer than the latest stable release ({offered}). It stays until a stable release newer than it ships; b-speak never moves back to an older version.");
+        return (false, null);
+    }
+
+    /// <summary>The cached answer, refreshed from GitHub when older than a day (or when <paramref name="force"/>, or the channel changed). Never throws.</summary>
     public static async Task<UpdateStatus> CheckAsync(UpdateOptions options, bool force = false, CancellationToken ct = default)
     {
         var method = InstallMethod;
+        var channel = UpdateChannel.Normalize(options.Channel);
         var cache = ReadCache();
-        if (force || cache is null || DateTimeOffset.UtcNow - cache.CheckedAt > TimeSpan.FromDays(1))
+        if (force || cache is null || UpdateChannel.Normalize(cache.Channel) != channel || DateTimeOffset.UtcNow - cache.CheckedAt > TimeSpan.FromDays(1))
         {
             try
             {
-                var release = await LatestReleaseAsync(options, ct);
-                cache = new Cache(release.Version, release.Url, DateTimeOffset.UtcNow);
+                var release = await FindAsync(options, ct);
+                cache = new Cache(release.Version, release.NotesUrl(options.Repo), DateTimeOffset.UtcNow, channel);
+                Directory.CreateDirectory(Profile.Home);
                 File.WriteAllText(CachePath, JsonSerializer.Serialize(cache, Profile.Json));
             }
-            catch { /* offline or rate limited: keep what we had */ }
+            catch { /* offline, rate limited, or a release half published: keep what we had */ }
         }
-        var current = CurrentVersion;
-        return new UpdateStatus(current, cache?.Latest, cache is not null && IsNewer(cache.Latest, current), cache?.Url, cache?.CheckedAt, method);
+        if (cache is not null && UpdateChannel.Normalize(cache.Channel) != channel) cache = null;
+        var current = InstalledVersion(AppContext.BaseDirectory) ?? CurrentVersion;
+        var (available, note) = Assess(current, cache?.Latest, channel);
+        return new UpdateStatus(current, cache?.Latest, available, cache?.Url, cache?.CheckedAt, method)
+        {
+            Channel = channel,
+            Auto = options.Auto && method == "release",
+            Note = note,
+        };
     }
 
     /// <summary>What the brief tells an agent when an update is waiting, or null.</summary>
     public static string? Notice(UpdateStatus status)
     {
         if (!status.Available) return null;
+        if (status.Auto) return null; // it installs itself at the next quiet stop; nothing for the agent to do
         var how = status.Method == "source"
             ? "This copy was built from source: if they agree, update the clone (git pull) and rerun scripts/install-from-source.sh."
             : "If they agree, run `bspeak update`. It stops the host, installs the new version and refreshes the skill, then exits; after that, join the room again and carry on where you were.";
@@ -118,33 +296,67 @@ public static class Updates
             """;
     }
 
+    /// <summary>What the brief says after an automatic update ran while nobody was using b-speak, or null.</summary>
+    public static string? Notice(AutoUpdateRecord? record) => record switch
+    {
+        null => null,
+        { Installed: true } => $"""
+            ## b-speak updated itself
+
+            While nobody was using it, b-speak updated from {record.From} to {record.To}. What changed: {record.Notes}. Mention it to the user in one short sentence when you say hello, then carry on.
+            """,
+        _ => $"""
+            ## Automatic update failed
+
+            b-speak could not update itself to {record.To}: {record.Error} It is still on {record.From} and works as before. Mention it to the user in one short sentence; `bspeak update` tries again.
+            """,
+    };
+
     private static Cache? ReadCache()
     {
         try { return File.Exists(CachePath) ? JsonSerializer.Deserialize<Cache>(File.ReadAllText(CachePath), Profile.Json) : null; }
         catch { return null; }
     }
 
-    private static HttpClient Http()
+    private static HttpClient Http(TimeSpan timeout)
     {
-        var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+        var http = new HttpClient { Timeout = timeout };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("b-speak-updater");
         return http;
     }
 
+    private static bool IsGitHub(UpdateOptions options) => options.Api.TrimEnd('/') == "https://api.github.com";
+
+    /// <summary>The release this machine's channel offers. Throws when nothing complete can be found.</summary>
+    public static async Task<Release> FindAsync(UpdateOptions options, CancellationToken ct)
+    {
+        var channel = UpdateChannel.Normalize(options.Channel);
+        Release? stable = null, edge = null;
+        Exception? stableError = null;
+        try { stable = await LatestReleaseAsync(options, ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { stableError = ex; }
+        if (channel == UpdateChannel.Edge)
+        {
+            // An edge lookup that fails must not fall back to stable alone: the answer would be cached as "nothing newer".
+            edge = await EdgeReleaseAsync(options, ct);
+        }
+        return Choose(channel, stable, edge, Platform)
+            ?? throw new InvalidDataException($"No complete {channel} release for {Platform} was found.", stableError);
+    }
+
     /// <summary>
-    /// The latest release from GitHub's API, or, when the API refuses (it allows 60 calls an hour per IP),
+    /// The latest stable release from GitHub's API, or, when the API refuses (it allows 60 calls an hour per IP),
     /// from the releases/latest redirect with asset links built from the naming convention.
     /// </summary>
     public static async Task<Release> LatestReleaseAsync(UpdateOptions options, CancellationToken ct)
     {
-        using var http = Http();
-        http.Timeout = TimeSpan.FromSeconds(10);
+        using var http = Http(TimeSpan.FromSeconds(10));
         try
         {
-            var json = await http.GetStringAsync($"https://api.github.com/repos/{options.Repo}/releases/latest", ct);
+            var json = await http.GetStringAsync($"{options.Api.TrimEnd('/')}/repos/{options.Repo}/releases/latest", ct);
             return ParseRelease(json);
         }
-        catch (Exception ex) when (ex is HttpRequestException or JsonException or InvalidDataException)
+        catch (Exception ex) when (IsGitHub(options) && ex is HttpRequestException or JsonException or InvalidDataException)
         {
             using var noRedirect = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(10) };
             noRedirect.DefaultRequestHeaders.UserAgent.ParseAdd("b-speak-updater");
@@ -159,7 +371,15 @@ public static class Updates
         }
     }
 
-    /// <summary>Reads a GitHub "latest release" response.</summary>
+    /// <summary>The rolling edge prerelease. Drafts are invisible here, so a build still uploading is never seen.</summary>
+    public static async Task<Release> EdgeReleaseAsync(UpdateOptions options, CancellationToken ct)
+    {
+        using var http = Http(TimeSpan.FromSeconds(10));
+        var json = await http.GetStringAsync($"{options.Api.TrimEnd('/')}/repos/{options.Repo}/releases/tags/{UpdateChannel.EdgeTag}", ct);
+        return ParseRelease(json);
+    }
+
+    /// <summary>Reads a GitHub release response.</summary>
     public static Release ParseRelease(string json)
     {
         var release = JsonSerializer.Deserialize<Release>(json) ?? throw new InvalidDataException("Empty release.");
@@ -178,27 +398,65 @@ public static class Updates
     }
 
     /// <summary>
-    /// Downloads the latest release for this platform, verifies its checksum, and swaps it into the folder
-    /// this program runs from. Files in use (this process, an agent's wait) are renamed aside rather than
-    /// overwritten, which works even on Windows; the leftovers are deleted on a later run.
+    /// The automatic update rule. It applies only on a release install with auto on, only a build already
+    /// downloaded and verified, only when that build is newer than what is installed now and on the channel
+    /// configured now, and only when the host stops at a quiet moment: the room emptied, or someone asked it to stop.
     /// </summary>
-    public static async Task<Release> ApplyAsync(UpdateOptions options, ILogger logger, Func<Task> stopHost, CancellationToken ct = default)
+    public static AutoApplyDecision DecideAutoApply(UpdateOptions options, string method, StagedUpdate? staged, string? installed, StopReason reason)
     {
-        var release = await LatestReleaseAsync(options, ct);
-        var archiveName = $"bspeak-{release.Version}-{Platform}{(OperatingSystem.IsWindows() ? ".zip" : ".tar.gz")}";
+        if (!options.Auto) return new(false, "updates.auto is off");
+        if (method != "release") return new(false, "built from source: update with git");
+        if (staged is null) return new(false, "no update downloaded");
+        if (UpdateChannel.Normalize(staged.Channel) != UpdateChannel.Normalize(options.Channel)) return new(false, $"the downloaded update is for the {staged.Channel} channel");
+        if (installed is not null && !IsNewer(staged.Version, installed)) return new(false, $"{installed} is already installed");
+        return reason switch
+        {
+            StopReason.RoomEmpty => new(true, "the room is empty"),
+            StopReason.Requested => new(true, "the host was asked to stop"),
+            _ => new(false, "the host did not stop at a quiet moment"),
+        };
+    }
+
+    /// <summary>True when the host should download an update in the background, ready for the next quiet stop.</summary>
+    public static bool ShouldStage(UpdateStatus status) => status.Auto && status.Available;
+
+    /// <summary>The update waiting in staging, if one is complete.</summary>
+    public static StagedUpdate? ReadStaged()
+    {
+        try
+        {
+            if (!Directory.Exists(StagingRoot)) return null;
+            return Directory.EnumerateFiles(StagingRoot, "staged.json", SearchOption.AllDirectories)
+                .Select(f => { try { return JsonSerializer.Deserialize<StagedUpdate>(File.ReadAllText(f), Profile.Json); } catch { return null; } })
+                .Where(s => s is not null && Directory.Exists(s.Files))
+                .OrderByDescending(s => s!.Version, Comparer<string>.Create(CompareVersions))
+                .FirstOrDefault();
+        }
+        catch { return null; }
+    }
+
+    /// <summary>
+    /// Downloads <paramref name="release"/> for this platform, checks it against SHA256SUMS and unpacks it into
+    /// staging. Nothing in the install changes. A build already staged is reused.
+    /// </summary>
+    public static async Task<StagedUpdate> StageAsync(Release release, UpdateOptions options, ILogger logger, CancellationToken ct = default)
+    {
+        if (ReadStaged() is { } ready && ready.Version == release.Version) return ready;
+
+        var archiveName = ArchiveFor(release, Platform);
         var archive = release.Assets.FirstOrDefault(a => a.Name == archiveName)
             ?? throw new InvalidOperationException($"Release {release.Tag} has no build for {Platform} ({archiveName}).");
         var sums = release.Assets.FirstOrDefault(a => a.Name == "SHA256SUMS")
             ?? throw new InvalidOperationException($"Release {release.Tag} has no SHA256SUMS.");
 
-        var staging = Path.Combine(Profile.Home, "staging", release.Version);
-        if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+        try { if (Directory.Exists(StagingRoot)) Directory.Delete(StagingRoot, recursive: true); } catch { }
+        var staging = Path.Combine(StagingRoot, release.Version);
         Directory.CreateDirectory(staging);
         var download = Path.Combine(staging, archiveName);
 
-        using (var http = Http())
+        using (var http = Http(TimeSpan.FromMinutes(10)))
         {
-            logger.LogInformation("Downloading {Archive}", archiveName);
+            logger.LogInformation("[update] downloading {Archive}", archiveName);
             await using (var src = await http.GetStreamAsync(archive.Url, ct))
             await using (var dst = File.Create(download))
                 await src.CopyToAsync(dst, ct);
@@ -209,7 +467,8 @@ public static class Updates
             await using var file = File.OpenRead(download);
             var actual = Convert.ToHexStringLower(await SHA256.HashDataAsync(file, ct));
             if (!actual.Equals(expected, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException($"{archiveName} failed its checksum.");
+                throw new InvalidDataException($"{archiveName} failed its checksum (expected {expected}, got {actual}).");
+            logger.LogInformation("[update] {Archive} matches SHA256SUMS ({Sha})", archiveName, actual);
         }
 
         var unpacked = Path.Combine(staging, "files");
@@ -220,40 +479,260 @@ public static class Updates
             await using var gz = new GZipStream(File.OpenRead(download), CompressionMode.Decompress);
             await TarFile.ExtractToDirectoryAsync(gz, unpacked, overwriteFiles: true, ct);
         }
+        File.Delete(download);
+        if (InstalledVersion(unpacked) != release.Version)
+            throw new InvalidDataException($"{archiveName} does not carry the version it claims ({release.Version}).");
 
+        var staged = new StagedUpdate(release.Version, UpdateChannel.Normalize(options.Channel), release.NotesUrl(options.Repo), unpacked, DateTimeOffset.UtcNow);
+        File.WriteAllText(Path.Combine(staging, "staged.json"), JsonSerializer.Serialize(staged, Profile.Json));
+        return staged;
+    }
+
+    /// <summary>
+    /// Swaps a staged update into <paramref name="binDir"/>, under the update lock. Returns false, changing nothing,
+    /// when the installed build is already as new (another updater got there first). If the swap fails part way,
+    /// every file is put back and the exception is rethrown: the old version keeps working.
+    /// </summary>
+    public static bool Install(StagedUpdate staged, string binDir, ILogger logger)
+    {
+        using var lockFile = AcquireLock(TimeSpan.FromSeconds(60))
+            ?? throw new IOException("Another update is in progress.");
+        if (InstalledVersion(binDir) is { } installed && !IsNewer(staged.Version, installed))
+        {
+            logger.LogInformation("[update] {Installed} is already installed; not installing {Version}", installed, staged.Version);
+            return false;
+        }
+        InstallFiles(staged.Files, binDir, Profile.Home, logger);
+        try { RefreshSkills(Path.Combine(binDir, "skill")); }
+        catch (Exception ex) { logger.LogWarning("[update] could not refresh the skill: {Error}", ex.Message); }
+        try { Directory.Delete(StagingRoot, recursive: true); } catch { }
+        return true;
+    }
+
+    /// <summary>
+    /// Downloads the release this machine's channel offers, verifies it, stops the host and swaps it in. Used by
+    /// <c>bspeak update</c>; the files in use are renamed aside, which works even on Windows.
+    /// </summary>
+    public static async Task<Release> ApplyAsync(UpdateOptions options, ILogger logger, Func<Task> stopHost, CancellationToken ct = default)
+    {
+        var release = await FindAsync(options, ct);
+        if (!IsNewer(release.Version, InstalledVersion(AppContext.BaseDirectory) ?? CurrentVersion))
+            throw new InvalidOperationException($"{release.Version} is not newer than this build; b-speak never moves back to an older version.");
+        var staged = await StageAsync(release, options, logger, ct);
         await stopHost();
-        Swap(unpacked, AppContext.BaseDirectory);
-        RefreshSkills(Path.Combine(AppContext.BaseDirectory, "skill"));
-        try { Directory.Delete(Path.Combine(Profile.Home, "staging"), recursive: true); } catch { }
+        Install(staged, AppContext.BaseDirectory, logger);
         return release;
     }
 
-    /// <summary>Moves every file from <paramref name="from"/> into <paramref name="to"/>, renaming files in use aside first.</summary>
-    public static void Swap(string from, string to)
+    /// <summary>The manifest an install leaves next to the executable: every file it placed, one relative path per line.</summary>
+    public const string ManifestFile = "bspeak.files";
+
+    /// <summary>
+    /// Swaps the unpacked build in <paramref name="from"/> into <paramref name="binDir"/>, removes the files the
+    /// previous build placed that this one lacks (<see cref="StaleFiles"/>), and writes the new manifest. Holds no
+    /// lock and touches nothing outside <paramref name="binDir"/>; <see cref="Install"/> wraps it.
+    /// </summary>
+    public static void InstallFiles(string from, string binDir, string profileHome, ILogger logger)
     {
-        var stamp = DateTime.UtcNow.ToString("yyyyMMddHHmmss");
-        foreach (var source in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+        var incoming = Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories)
+            .Select(f => Path.GetRelativePath(from, f).Replace('\\', '/')).ToList();
+        // Read before the swap: the new archive may carry its own manifest.
+        var previous = ReadManifest(binDir);
+        var release = File.Exists(Path.Combine(binDir, MarkerFile));
+        Swap(from, binDir);
+        if (release)
         {
-            var target = Path.Combine(to, Path.GetRelativePath(from, source));
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            if (File.Exists(target))
+            foreach (var stale in StaleFiles(binDir, incoming, profileHome, previous))
             {
-                try { File.Delete(target); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { File.Move(target, $"{target}.old-{stamp}"); }
+                logger.LogInformation("[update] removing {File}: the new build does not have it", stale);
+                RemoveOrSetAside(Path.Combine(binDir, stale));
             }
-            File.Move(source, target);
-            if (!OperatingSystem.IsWindows() && Path.GetFileName(target) == "bspeak")
-                File.SetUnixFileMode(target, File.GetUnixFileMode(target) | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
+        }
+        WriteManifest(binDir, incoming);
+    }
+
+    /// <summary>The files the last install placed in <paramref name="binDir"/>, or null when it left no manifest (installs up to 0.2.0, source builds).</summary>
+    public static IReadOnlyList<string>? ReadManifest(string binDir)
+    {
+        var path = Path.Combine(binDir, ManifestFile);
+        try { return File.Exists(path) ? File.ReadAllLines(path).Select(l => l.Trim()).Where(l => l.Length > 0).ToList() : null; }
+        catch { return null; }
+    }
+
+    private static void WriteManifest(string binDir, IEnumerable<string> files)
+    {
+        var lines = files.Append(ManifestFile).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal);
+        File.WriteAllLines(Path.Combine(binDir, ManifestFile), lines);
+    }
+
+    /// <summary>
+    /// Runtime files a self-contained build puts next to the executable. Left behind under a framework-dependent
+    /// build they make it start on a stale runtime and fail ("You must install or update .NET"). Only these are
+    /// removed from an install that has no manifest.
+    /// </summary>
+    private static readonly Regex KnownRuntimeArtifact = new(
+        @"^(?:lib)?(?:hostfxr|hostpolicy|coreclr|clrjit|clrgc|clrgcexp|mscordbi|mscordaccore(?:_[A-Za-z0-9_.]+)?|mscorrc|System\.Native|System\.Globalization\.Native|System\.IO\.Compression\.Native|System\.Net\.Security\.Native|System\.Security\.Cryptography\.Native\.(?:OpenSsl|Apple)|Microsoft\.DiaSymReader\.Native\.[A-Za-z0-9]+)\.(?:dll|so|dylib)$|^System\.Private\.CoreLib\.dll$|^createdump(?:\.exe)?$",
+        RegexOptions.CultureInvariant);
+
+    /// <summary>True for a file name in <see cref="KnownRuntimeArtifact"/>.</summary>
+    public static bool IsKnownRuntimeArtifact(string fileName) => KnownRuntimeArtifact.IsMatch(fileName);
+
+    /// <summary>
+    /// The files to remove after an update, so a leftover cannot break the new build (a self-contained build's
+    /// hostfxr.dll once made a later framework-dependent build start on a stale runtime). Never a file b-speak did
+    /// not put there: a release archive may sit in a folder shared with other programs.
+    /// <list type="bullet">
+    /// <item>With the previous install's manifest: the files it lists that the new build lacks.</item>
+    /// <item>Without one (installs up to 0.2.0): only known .NET runtime files, directly next to the executable.</item>
+    /// </list>
+    /// Always kept: the skill folder, files a previous update set aside (*.old-*), anything under the profile, and
+    /// any path that leaves <paramref name="binDir"/>. The caller only asks for a folder carrying the release marker.
+    /// </summary>
+    public static IReadOnlyList<string> StaleFiles(string binDir, IEnumerable<string> incoming, string profileHome, IReadOnlyCollection<string>? previousManifest)
+    {
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var keep = new HashSet<string>(incoming.Select(Normalize), comparer) { ManifestFile };
+        var bin = Path.GetFullPath(binDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var profile = Path.GetFullPath(profileHome).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var profileInsideBin = profile.StartsWith(bin, StringComparison.OrdinalIgnoreCase);
+
+        IEnumerable<string> candidates = previousManifest is not null
+            ? previousManifest.Select(Normalize)
+            : Directory.EnumerateFiles(bin, "*", SearchOption.TopDirectoryOnly)
+                .Select(Path.GetFileName).OfType<string>().Where(IsKnownRuntimeArtifact);
+
+        var stale = new List<string>();
+        foreach (var rel in candidates.Distinct(comparer))
+        {
+            if (keep.Contains(rel)) continue;
+            if (rel.StartsWith("skill/", StringComparison.OrdinalIgnoreCase)) continue;
+            if (Path.GetFileName(rel).Contains(".old-", StringComparison.Ordinal)) continue;
+            var full = Path.GetFullPath(Path.Combine(bin, rel));
+            if (!full.StartsWith(bin, StringComparison.OrdinalIgnoreCase)) continue; // a manifest line like ../x
+            if (profileInsideBin && full.StartsWith(profile, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!File.Exists(full)) continue;
+            stale.Add(rel);
+        }
+        return stale;
+
+        static string Normalize(string p) => p.Replace('\\', '/');
+    }
+
+    private static void RemoveOrSetAside(string path)
+    {
+        try { File.Delete(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            try { File.Move(path, $"{path}.old-{DateTime.UtcNow:yyyyMMddHHmmss}"); } catch { }
         }
     }
 
-    /// <summary>Deletes files a previous update renamed aside, where nothing holds them any more.</summary>
+    /// <summary>
+    /// Moves every file from <paramref name="from"/> into <paramref name="to"/>. Each file it replaces is renamed
+    /// aside first (renaming works on a file in use, even on Windows), so if anything fails part way the swap is
+    /// undone and the old build is left whole. Set-aside files are deleted now where possible, or on a later run.
+    /// </summary>
+    public static void Swap(string from, string to)
+    {
+        var stamp = DateTime.UtcNow.ToString("yyyyMMddHHmmss");
+        var done = new List<(string Target, string? Backup)>();
+        try
+        {
+            foreach (var source in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+            {
+                var target = Path.Combine(to, Path.GetRelativePath(from, source));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                string? backup = null;
+                if (File.Exists(target))
+                {
+                    backup = $"{target}.old-{stamp}";
+                    File.Move(target, backup, overwrite: true);
+                }
+                done.Add((target, backup));
+                File.Move(source, target);
+                if (!OperatingSystem.IsWindows() && Path.GetFileName(target) == "bspeak")
+                    File.SetUnixFileMode(target, File.GetUnixFileMode(target) | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
+            }
+        }
+        catch
+        {
+            for (var i = done.Count - 1; i >= 0; i--)
+            {
+                var (target, backup) = done[i];
+                try
+                {
+                    if (File.Exists(target)) File.Delete(target);
+                    if (backup is not null && File.Exists(backup)) File.Move(backup, target);
+                }
+                catch { /* best effort: keep restoring the rest */ }
+            }
+            throw;
+        }
+        foreach (var (_, backup) in done)
+            if (backup is not null) try { File.Delete(backup); } catch { }
+    }
+
+    /// <summary>Deletes files a previous update renamed aside, where nothing holds them any more. Skipped while an update runs.</summary>
     public static void CleanUpOldFiles()
     {
         try
         {
+            if (IsLocked()) return;
             foreach (var old in Directory.EnumerateFiles(AppContext.BaseDirectory, "*.old-*", SearchOption.AllDirectories))
                 try { File.Delete(old); } catch { }
+        }
+        catch { }
+    }
+
+    /// <summary>Takes the update lock (update.lock in the profile), or returns null if another updater keeps it past <paramref name="wait"/>.</summary>
+    public static FileStream? AcquireLock(TimeSpan wait)
+    {
+        Directory.CreateDirectory(Profile.Home);
+        var deadline = DateTime.UtcNow + wait;
+        while (true)
+        {
+            try { return new FileStream(LockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose); }
+            catch (IOException) when (DateTime.UtcNow < deadline) { Thread.Sleep(100); }
+            catch (IOException) { return null; }
+        }
+    }
+
+    /// <summary>True while an update is swapping files in.</summary>
+    public static bool IsLocked()
+    {
+        if (!File.Exists(LockPath)) return false;
+        try { using var probe = new FileStream(LockPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None); return false; }
+        catch (FileNotFoundException) { return false; }
+        catch (IOException) { return true; }
+        catch (UnauthorizedAccessException) { return true; }
+    }
+
+    /// <summary>Waits, up to <paramref name="max"/>, while an update swaps files in, so a host is never started from a half-swapped folder.</summary>
+    public static async Task WaitForUpdateAsync(TimeSpan max)
+    {
+        var deadline = DateTime.UtcNow + max;
+        while (IsLocked() && DateTime.UtcNow < deadline) await Task.Delay(100);
+    }
+
+    /// <summary>Reads and clears the record of the last automatic update, so exactly one host run reports it.</summary>
+    public static AutoUpdateRecord? TakeRecord()
+    {
+        try
+        {
+            if (!File.Exists(RecordPath)) return null;
+            var record = JsonSerializer.Deserialize<AutoUpdateRecord>(File.ReadAllText(RecordPath), Profile.Json);
+            File.Delete(RecordPath);
+            return record;
+        }
+        catch { return null; }
+    }
+
+    public static void WriteRecord(AutoUpdateRecord record)
+    {
+        try
+        {
+            Directory.CreateDirectory(Profile.Home);
+            File.WriteAllText(RecordPath, JsonSerializer.Serialize(record, Profile.Json));
         }
         catch { }
     }
