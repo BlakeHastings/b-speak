@@ -36,7 +36,7 @@ public static class UpdateScreen
 
     public static string ChannelText(string channel, string version) =>
         UpdateChannel.Normalize(channel) == UpdateChannel.Edge
-            ? IsPreview(version) ? "edge channel: a preview build, made from the latest change to main" : "edge channel: this is a stable release"
+            ? IsPreview(version) ? "edge channel: a preview build, made nightly from main" : "edge channel: this is a stable release"
             : "stable channel";
 
     /// <summary>
@@ -212,7 +212,7 @@ public static class UpdateScreen
             new(new Seg(windows ? "" : "  "), new Seg(install, Theme.Command)),
             new(new Seg("  Then choose a channel in ", Theme.Text), new Seg(configPath, Theme.Accent), new Seg(":", Theme.Text)),
             new(new Seg("  "), new Seg("\"updates\": { \"channel\": \"stable\" }", Theme.Option), new Seg("  tagged releases, the default", Theme.Muted)),
-            new(new Seg("  "), new Seg("\"updates\": { \"channel\": \"edge\" }  ", Theme.Option), new Seg("  a build of every change to main", Theme.Muted)),
+            new(new Seg("  "), new Seg("\"updates\": { \"channel\": \"edge\" }  ", Theme.Option), new Seg("  a nightly build of main", Theme.Muted)),
         };
         return rows;
     }
