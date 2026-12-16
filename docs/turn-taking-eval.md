@@ -552,7 +552,8 @@ cases stops a third of the talk-overs. The recommendation is to keep sending you
 now, so they can start thinking, but to let them speak only after 1.2 s of quiet if the model hears you finished, or
 after 2.5 s if it does not. Most replies come about a tenth of a second sooner than today; the slowest tenth come
 about a second later. These are meetings, not someone talking to agents, and three of them; the owner's own
-recordings, in the same format, should confirm the thresholds before they are trusted.
+recordings, in the same format, should confirm the thresholds before they are trusted (two sessions so far: see
+"Owner sessions" below).
 
 ## Session recordings: the owner talking to agents
 
@@ -730,3 +731,181 @@ The unit tests (`SessionImportTests`) do the same on tone bursts with a fake tra
 dropped filler is one candidate and no harness cut-off; with the word before it stretched over it, still one; written
 as "um", it is the same commit as a filler-only harness cut-off and no candidate; a cough after an agent started and
 an abandoned noise are not candidates.
+
+## Owner sessions
+
+Everything above is meetings. This section scores the owner talking to an agent: **owner sessions (2, about 2.8 h)**,
+172 minutes of mic audio from two b-speak sessions with one agent in the room, run with today's production settings
+(ship at 750 ms, the Smart Turn floor from 1200 ms at 0.7 with the cap at 2500 ms from the ship). Only aggregates are
+reported here; the recordings, their transcripts and the clips listened to stay on the owner's machine.
+
+```sh
+dotnet run --project tools/BSpeak.TurnEval -c Release -- import-session ~/.bspeak/sessions/session-<id>.wav   # each session
+dotnet run --project tools/BSpeak.TurnEval -c Release -- run --corpus sessions --per-recording --pauses --session-checks \
+  --config two-stage,FloorMinSilenceMs=1200,FloorThreshold=0.7,FloorCapMs=2500,FloorCapFromShip=true --config silence \
+  --exclude <session-id>@<from>-<to>
+# a flagged moment, cut out and transcribed for listening (the clip goes to scratch space, never the repository)
+dotnet run --project tools/BSpeak.TurnEval -c Release -- clip --corpus sessions --out <scratch dir> --at <session-id>@<seconds>
+```
+
+The owner speaks for very little of that time: **25 true turns, 539 words, 3.0 minutes inside turns** (Whisper
+`small.en`; `large-v3-turbo` is not installed). Most of each session is quiet: the owner working while the agents
+work, and about 12 minutes of agent speech. Every number below is a count of a handful of events, so this section checks the AMI result against
+this speaker; it is far too small to tune on by itself. The second session was copied while it was still being
+recorded, so it has no `end` event: `import-session` now takes the live counts from the events themselves in that case
+(commits, `probable-cut-off` and `probable-talked-over` events, and onsets while an agent was playing as barge-ins).
+
+**Talking to someone else.** In one stretch of the second session (7.5 minutes, 6 of its utterances, 81 words) the
+owner was talking to another agent while b-speak listened. Nothing in the room answered any of it for 11 minutes, and
+the owner then told the room so in their next utterance. That stretch holds 3 of the 4 cut-offs and 2 of the 3
+talk-overs at today's settings. "Meant for b-speak" below leaves it out (`--exclude`, which feeds that audio as silence
+and drops its words), "all owner speech" keeps it. The two other ways a session can carry speech not meant for the
+room, a cough and the agent's own voice, are below.
+
+**Agent audio in the mic.** Agent replies played for 11.6 minutes away from the owner's words, and Silero called
+**0.03%** of those windows speech (6 of about 21,800), against 54% of other people's voices in the AMI headsets. The
+agents' voices do not reach the mic, so they distort none of the counts, and masking them (the AMI correction) changes
+nothing here (masked and raw replays are identical). The 4 owner words inside agent speech are the owner talking over
+an agent on purpose.
+
+### Today's settings
+
+| Corpus | Configuration | 2+ word turns cut off (ship) | Fragments | Unrepaired fragments | Talk-overs (2+ word turns) | Ship latency median / p90 | Floor latency median / p90 |
+|---|---|---|---|---|---|---|---|
+| Owner, meant for b-speak (22 turns, 2.4 min) | silence, the old room rule | 4.5% (1/22) | 4.3% (1/23) | 1 | 1 | 736 / 768 ms | 1440 / 1472 ms |
+| Owner, meant for b-speak | **today** | **4.5% (1/22)** | **4.3% (1/23)** | **1** | **1** | **736 / 768 ms** | **1248 / 2496 ms** |
+| All owner speech (25 turns, 3.0 min) | today | 16.0% (4/25) | 10.3% (3/29) | 2 | 3 | 736 / 768 ms | 1248 / 2496 ms |
+| AMI (528 turns of 2+ words) | today | 29.9% | 14.5% | 11 (0.8%) | 14.0% (146 talk-overs) | 860 / 960 ms | 1438 / 2595 ms |
+
+The replay makes as many commits as the live host did (30 of 30), and each flagged one at the same window as live. The live host released the floor 24 times for
+speech meant for b-speak, 19 of them on Smart Turn and 5 at the cap.
+
+### Live counters against the replay
+
+| | Live | Replay with the live rule | Harness |
+|---|---|---|---|
+| Probable cut-offs (all owner speech) | 2 | 2 | 4 cut-offs |
+| Probable talked-over (all owner speech) | 0 | | 3 talk-overs |
+| Barge-ins | 6 | | |
+
+- **Cut-offs, 2 live against 4 in the harness.** Both live ones are harness cut-offs too. The harness also counts two
+  resumptions the live rule cannot: one 2.5 s after the commit and one 4.3 s after, both past the live rule's 2 s and
+  inside the 5 s turn rule. The first is in the other-agent stretch, the second is a new thought (below). All three
+  that are in the other-agent stretch, including both live ones, are out of the "meant for b-speak" count.
+- **Talk-overs, 0 live against 3.** The harness counts the floor opening inside a turn. Live, an agent then needs time
+  to answer: after a commit, **the agent started speaking a median 9.2 s later (p10 6.2 s)**, so in none of the three
+  did an agent actually start before the owner carried on. Live "probable talked-over" needs real agent speech within
+  1.5 s of the commit, which never happened.
+- **Barge-ins.** Of the 6 onsets while an agent was playing, 4 are the owner deliberately interrupting (after 8.7 to
+  24 s of agent speech). **2 were sounds too short to be speech** (abandoned under `MinSpeechMs`), and each stopped the
+  agent's playback anyway; after the first, the owner had to ask the agent to repeat itself. That is not a floor
+  problem, but it is the one live failure these sessions show (see the recommendations).
+
+### Spot check by ear
+
+Every flagged cut-off at ship 400, 500 and 750 ms (14 distinct moments; 4 of them at today's 750) and every talk-over
+(the 4 floor openings inside a turn across the floor sweep, plus the 6 live barge-ins) was cut out (5 s before to 6 s
+after) and transcribed with Whisper, then classified:
+
+| Class | Cut-offs, all 14 | Cut-offs at today's 750 ms | Talk-overs, all 10 |
+|---|---|---|---|
+| Real cut-off or talk-over of speech meant for b-speak | 8 | **0** | **0** |
+| Intended follow-up (a new thought after a finished one) | 1 | 1 | 1 |
+| The owner talking to someone else | 5 | 3 | 3 |
+| The owner interrupting the agent on purpose | | | 4 |
+| Cough or noise | 0 | 0 | 2 |
+| Timing artifact | 0 | 0 | 0 |
+
+- **At today's settings no flag is a real cut-off or talk-over of speech meant for b-speak.** The one flag left after
+  the exclusion is a single moment counted both ways: a finished question, then 4.3 s later the owner answering it
+  themselves. Two of the three flags in the other-agent stretch would have been real cut-offs had they been meant for
+  the room (a trailing word 0.5 s after the commit, and an "and then" 1.9 s after); the third is a second, separate
+  answer.
+- **All 8 real cut-offs happen only at ship 400 or 500 ms**: mid-sentence breaths (4 of them at 500 ms, 8 at 400 ms).
+- One flag shows a timing artifact as a side effect: a word's DTW anchor landed 0.35 s late, across the commit, so the
+  replay scored the commit as ending one word early (a fragment) where the live transcript had it complete. It is
+  still a cut-off either way.
+
+### Ship at 500 ms (issue #3)
+
+| Ship silence | Owner, meant: 2+ word turns cut off | Owner, meant: fragments | Owner, meant: unrepaired | All owner speech: cut off / fragments / unrepaired | AMI: cut off / fragments / unrepaired | Ship latency median (owner / AMI) |
+|---|---|---|---|---|---|---|
+| 400 | 5/22 | 8 | 1 | 8/25, 12, 2 | 37.9%, 533, 10 | 384 / 500 ms |
+| 500 | 3/22 | 4 | 1 | 6/25, 8, 2 | 34.8%, 367, 11 | 512 / 630 ms |
+| 600 | 1/22 | 1 | 1 | 4/25, 4, 2 | 32.4%, 289, 11 | 608 / 730 ms |
+| **750 (today)** | **1/22** | **1** | **1** | 4/25, 3, 2 | 29.9%, 212, 11 | **736 / 860 ms** |
+| 1000 | 1/22 | 1 | 1 | 4/25, 3, 2 | 23.7%, 109, 11 | 992 / 1120 ms |
+
+Floor numbers do not move with the ship silence on either corpus (the floor waits on silence and Smart Turn), and
+neither do unrepaired fragments. What 500 ms buys is the transcript about 225 ms sooner (owner) or 230 ms (AMI). What
+it costs on the owner's speech is 4 real cut-offs where today has none (the spot check confirmed all four; 3 of them
+ship mid-sentence fragments), all repaired by continuation merging. With agents that take a median 9.2 s to start
+answering, 225 ms is under 3% of the wait. **Recommendation: do not ship at 500 ms; keep 750.** (600 ms costs nothing
+on the owner's speech but 2.5 points of multi-word cut-offs and 77 more fragments on AMI, for 130 ms.)
+
+### The floor
+
+`FloorMinSilenceMs` 800 to 1500, `FloorThreshold` 0.5, 0.7 and 0.9, `FloorCapMs` 2000, 2500 and 3000, all with the cap
+from the ship (36 combinations). A few rows:
+
+| Floor rule | Owner, meant: talk-overs | Owner, meant: floor latency median / p90 | All owner speech: talk-overs | AMI: 2+ word turns talked over (talk-overs) | AMI: floor latency median / p90 |
+|---|---|---|---|---|---|
+| min 800, T 0.5, cap 2000 | 1 | 832 / 1872 ms | 4 | 21.4% (280) | 1014 / 2080 ms |
+| min 1000, T 0.7, cap 2500 | 1 | 1024 / 2058 ms | 3 | 15.3% (182) | 1212 / 2596 ms |
+| **min 1200, T 0.7, cap 2500 (today)** | **1** | **1248 / 2496 ms** | **3** | **14.0% (146)** | **1438 / 2595 ms** |
+| min 1200, T 0.7, cap 3000 | 1 | 1248 / 2656 ms | 2 | 13.6% (140) | 1438 / 3088 ms |
+| min 1200, T 0.9, cap 3000 | 1 | 1248 / 3008 ms | 2 | 12.9% (122) | 1472 / 3129 ms |
+| min 1500, T 0.7, cap 2500 | 1 | 1536 / 2496 ms | 3 | 13.1% (114) | 1726 / 2601 ms |
+
+On speech meant for b-speak, no floor rule in the grid changes the one talk-over (it is the 4.3 s self-answer, which
+any floor under 3 s opens into). Smart Turn heard this speaker as finished at its first check for most turns, so the
+median floor latency is simply `FloorMinSilenceMs` plus a window. A lower minimum would answer this speaker sooner at
+no measured cost here, but on AMI 800 ms nearly doubles the talk-overs (146 to 280), and with agents taking 9 s to
+answer, 400 ms of floor latency is not what the owner waits for today. A longer cap removes one talk-over in the
+other-agent stretch for 160 to 500 ms on the slowest turns. **Recommendation: keep the floor as it is.**
+
+### The continuation window
+
+`room.continuationWindowMs` (3000) merges a resumption into the utterance before it when the owner starts again within
+3 s of it being recorded and before any agent speech plays. The harness's repair window (`RepairWindowSeconds` 2, 3
+and 5) changes no number on either corpus, because the floor opens within about 1.75 s of the ship and the harness
+counts a fragment as repaired only before the floor. Live, what breaks a chain is agent speech, and that comes a median
+9.2 s after a commit. After a commit, the owner carried on before any agent spoke 9 times across all their speech: 3
+times within 3 s (inside the window), once 4.3 s later (the self-answer, rightly a new utterance), and 5 times after more
+than 10 s (new requests). Nothing falls between 3 and 4 s. **Recommendation: keep 3000 ms.**
+
+### How the owner differs from AMI
+
+| Distribution | Owner, meant for b-speak | All owner speech | AMI |
+|---|---|---|---|
+| Silences inside a turn (VAD): p50 / p90 | 160 / 483 ms | 160 / 525 ms | 224 / 1024 ms |
+| 2+ word turns whose longest silence is 750 ms or more | 4.5% | 16.0% | 26.3% |
+| Floor transfer: the other side's start minus the turn's end, median | 10.0 s (agents) | 10.0 s | 1.07 s (people) |
+
+The owner pauses less inside a turn than the meeting participants: talking to an agent, they mostly say a request in one
+breath, then wait. The other side is ten times slower than a person, so the costs AMI weighs (a reply that starts 400 ms
+later against a talk-over) are both small here: a talk-over needs a pause of about 6 s or more, and floor latency is
+hidden behind the agent's own time to answer. Both favour leaving the defaults where they are.
+
+### Stretched words (issue #9)
+
+`run --session-checks` counts words whose span holds a silence of 0.3 s or more (7 of 458 meant for b-speak, 8 of
+539 in all) and words that hold a whole commit, starting before the commit's silence began and ending after the commit,
+which is what moves a word into the next commit and mis-scores the turn: **none at today's 750 ms**, 3 at 500 ms (all owner speech).
+`run --clip-stretched` ends every session word at its first such silence (the candidate fix): it changes **no number
+at 750 or at 500 ms** on either view of the owner's speech, and it does not apply to AMI. There were no candidate filler
+cut-offs either (the one committed utterance with no Whisper word was a noise the live transcriber also heard as
+nothing). On real speech the stretched word does not mis-score a turn, so the importer is left as it is.
+
+### Result
+
+**Today's defaults are right for this speaker, and no default changes.** At today's settings no flag on speech meant
+for b-speak is a real cut-off or talk-over; every setting that ships or opens the floor sooner either adds real
+mid-sentence cut-offs on the owner's speech (ship 500 ms) or adds talk-overs on AMI (a lower floor minimum), for time
+the owner does not wait on today. Two things are worth doing outside these settings:
+
+- **A noise should not stop an agent.** Two of six live barge-ins were sounds too short to be speech that still cut
+  the agent off. Stopping playback only once an onset has lasted `MinSpeechMs` (or resuming it when the onset is
+  abandoned) would have kept both.
+- **Record more.** 2.4 minutes of speech meant for the room is enough to check AMI's direction, not to tune. Rerun
+  this section when the owner has a few hours of their own speech.

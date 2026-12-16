@@ -83,6 +83,12 @@ public sealed record LiveSession(
     /// this existed.
     /// </summary>
     public IReadOnlyList<UnwordedSpan> Unworded { get; init; } = [];
+
+    /// <summary>
+    /// True when the recording had no <c>end</c> event and the counts were taken from the events themselves
+    /// (<see cref="SessionImporter.CountsFromEvents"/>).
+    /// </summary>
+    public bool CountedFromEvents { get; init; }
 }
 
 /// <summary>
