@@ -59,6 +59,11 @@ public static class HostApp
         if (forceNoAudio) config.Audio.Enabled = false;
         var network = forceNetwork || config.Host.Network;
         var roomName = config.RoomName();
+        if (network && !RoomNetwork.IsPort(config.Host.DiscoveryPort))
+        {
+            Console.Error.WriteLine($"host.discoveryPort in config.json is {config.Host.DiscoveryPort}; it must be a UDP port from 1 to 65535 (the default is {RoomNetwork.DiscoveryPort}).");
+            return 1;
+        }
 
         if (Profile.ReadHostInfo() is { } existing && await IsAliveAsync(existing.Port))
         {
@@ -120,9 +125,10 @@ public static class HostApp
             var lan = RoomNetwork.LanAddresses().Select(a => a.ToString()).ToList();
             networkStatus = networkStatus with { Port = actualPort, Addresses = lan };
             logger.LogWarning("[network] NETWORK MODE IS ON, WITH NO AUTHENTICATION. Anyone who can reach this machine on TCP port {Port} can join the room, read everything that is said, and speak through its speakers. Use it only on a network you trust.", actualPort);
-            logger.LogInformation("[network] room '{Name}' on port {Port}, addresses {Addresses}. On another machine: BSPEAK_ROOM={Name} (or a machine name, or address:port), and bspeak room list finds it.", roomName, actualPort, lan.Count == 0 ? "none found" : string.Join(", ", lan), roomName);
+            logger.LogInformation("[network] room '{Name}' on port {Port}, addresses {Addresses}. On another machine: BSPEAK_ROOM={Name} (or a machine name, or address:port), and bspeak room list finds it{Discovery}.", roomName, actualPort, lan.Count == 0 ? "none found" : string.Join(", ", lan), roomName,
+                config.Host.DiscoveryPort == RoomNetwork.DiscoveryPort ? "" : $" with --discovery-port {config.Host.DiscoveryPort}");
             var runId = Guid.NewGuid().ToString("N");
-            discoveryTask = Discovery.AnswerAsync(() => new RoomAnnouncement(runId, roomName, actualPort, Updates.CurrentVersion, room.Status().Participants.Count), logger, stopping.Token);
+            discoveryTask = Discovery.AnswerAsync(() => new RoomAnnouncement(runId, roomName, actualPort, Updates.CurrentVersion, room.Status().Participants.Count), logger, stopping.Token, config.Host.DiscoveryPort);
         }
 
         _stopReason = StopReason.Other;

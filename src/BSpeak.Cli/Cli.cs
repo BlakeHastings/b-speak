@@ -194,9 +194,27 @@ public static class Cli
     {
         var seconds = args.Int("timeout") ?? 2;
         if (seconds is < 1 or > 30) throw new UsageException("--timeout is in seconds, from 1 to 30.");
-        var rooms = await Discovery.QueryAsync(TimeSpan.FromSeconds(seconds));
+        var rooms = await Discovery.QueryAsync(TimeSpan.FromSeconds(seconds), port: DiscoveryPortOf(args.Int("discovery-port"), ConfiguredDiscoveryPort));
         Console.WriteLine(Json.Of(rooms));
         return ExitCodes.Ok;
+    }
+
+    internal static int ConfiguredDiscoveryPort()
+    {
+        try { return Profile.LoadConfig().Client.DiscoveryPort; }
+        catch (JsonException) { return RoomNetwork.DiscoveryPort; }
+    }
+
+    /// <summary>
+    /// The UDP port discovery queries go to: <c>--discovery-port</c>, then <c>client.discoveryPort</c> in
+    /// config.json, which defaults to <see cref="RoomNetwork.DiscoveryPort"/>.
+    /// </summary>
+    public static int DiscoveryPortOf(int? flag, Func<int> config)
+    {
+        var port = flag ?? config();
+        return RoomNetwork.IsPort(port)
+            ? port
+            : throw new UsageException($"{(flag is not null ? "--discovery-port" : "client.discoveryPort in config.json")} is {port}; it must be a UDP port from 1 to 65535.");
     }
 
     private static object VolumeBody(string value) => value.ToLowerInvariant() switch
@@ -482,7 +500,8 @@ public sealed class HostClient
     {
         try
         {
-            var endpoint = await RoomResolver.Default.ResolveAsync(target);
+            var resolver = RoomResolver.Over(Cli.DiscoveryPortOf(null, Cli.ConfiguredDiscoveryPort));
+            var endpoint = await resolver.ResolveAsync(target);
             return new HostClient(endpoint.BaseUri, $"the b-speak room at {endpoint} ({endpoint.Via})", remote: true);
         }
         catch (RoomUnreachableException ex) { throw new HostUnavailableException(ex.Message); }

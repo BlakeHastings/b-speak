@@ -100,10 +100,13 @@ grep -q "room is empty; stopping" "$BSPEAK_HOME/host.log"; check 0 $? "host.log 
 NET="$BSPEAK_HOME-net"; CLIENT="$BSPEAK_HOME-client"
 mkdir -p "$NET" "$CLIENT"
 NP=$((40000 + $$ % 7000))
-cat > "$NET/config.json" <<'JSON'
-{ "audio": { "enabled": false }, "updates": { "check": false }, "room": { "name": "SmokeRoom", "shutdownWhenEmptySeconds": 0 } }
+# Discovery on its own UDP port (never 47474), set on both sides: a network host already running on this machine
+# holds 47474, and smoke must neither fail because of it nor disturb it.
+DP=$((NP + 1))
+cat > "$NET/config.json" <<JSON
+{ "audio": { "enabled": false }, "updates": { "check": false }, "host": { "discoveryPort": $DP }, "room": { "name": "SmokeRoom", "shutdownWhenEmptySeconds": 0 } }
 JSON
-echo '{ "audio": { "enabled": false }, "updates": { "check": false } }' > "$CLIENT/config.json"
+echo "{ \"audio\": { \"enabled\": false }, \"updates\": { \"check\": false }, \"client\": { \"discoveryPort\": $DP } }" > "$CLIENT/config.json"
 (BSPEAK_HOME="$NET" "$B" serve --no-audio --network --port "$NP" > "$NET/serve.out" 2>&1 &)
 for _ in $(seq 1 100); do [ -f "$NET/host.json" ] && break; sleep 0.2; done
 grep -q "NO AUTHENTICATION" "$NET/host.log"; check 0 $? "network mode warns that there is no authentication"
@@ -115,7 +118,10 @@ remote "127.0.0.1:$NP" utterance list --as Atlas --after 0 | grep -q "are you th
 BSPEAK_HOME="$CLIENT" "$B" --room "127.0.0.1:$NP" participant list | grep -q '"Atlas"'; check 0 $? "--room works like BSPEAK_ROOM"
 remote "127.0.0.1:1" participant list > /dev/null; check 5 $? "an unreachable remote room is exit 5"
 [ ! -f "$CLIENT/host.json" ] && [ ! -f "$CLIENT/host.log" ]; check 0 $? "the client profile never started a host"
-"$B" room list --timeout 2 | grep -q "\"port\": $NP"; check 0 $? "room list finds the room on the network"
+! grep -q "discovery is off" "$NET/host.log"; check 0 $? "the network host answers discovery on UDP $DP"
+"$B" room list --timeout 2 --discovery-port "$DP" | grep -q "\"port\": $NP"; check 0 $? "room list --discovery-port finds the room on the network"
+BSPEAK_HOME="$CLIENT" "$B" room list --timeout 2 | grep -q "\"port\": $NP"; check 0 $? "room list finds it through client.discoveryPort"
+remote SmokeRoom participant list | grep -q '"Atlas"'; check 0 $? "a client finds the room by its name"
 lan=$(remote "127.0.0.1:$NP" host get | tr -d '\r\n ' | grep -o '"addresses":\["[^"]*' | cut -d'"' -f4)
 if [ -n "$lan" ]; then
   remote "$lan:$NP" host delete > /dev/null; check 1 $? "host delete from a non-loopback address ($lan) is refused"

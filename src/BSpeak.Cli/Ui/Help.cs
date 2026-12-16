@@ -30,7 +30,7 @@ public static class Help
         new("room", Audience.You, "Watch the room live, or find rooms on the local network.",
             [
                 new("bspeak room tui [--once] [--demo]", "A live view: who is here, who is talking, the floor, what was said. --once prints one plain-text frame. --demo plays a scripted room with no host and no audio."),
-                new("bspeak room list [--timeout <seconds>]", "Rooms in network mode on the local network: name, address, port."),
+                new("bspeak room list [--timeout <seconds>] [--discovery-port <n>]", "Rooms in network mode on the local network: name, address, port. --discovery-port matches a host's host.discoveryPort."),
             ],
             ["bspeak room tui", "bspeak room tui --demo", "bspeak --room Studio room tui"],
             ["Keys in the live view: q quits, space pauses or resumes listening, + and - change the volume, h switches between open floor and hands up, 1 to 9 call on a raised hand, n calls the next."]),

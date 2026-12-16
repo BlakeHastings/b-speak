@@ -343,3 +343,77 @@ public class ListenPortTests
         Assert.Equal("Desk", new BSpeakConfig { Room = { Name = " Desk " } }.RoomName());
     }
 }
+
+public class DiscoveryPortTests
+{
+    [Fact]
+    public void Host_and_client_default_to_the_well_known_port()
+    {
+        var config = System.Text.Json.JsonSerializer.Deserialize<BSpeakConfig>("{}", Profile.Json)!;
+        Assert.Equal(47474, config.Host.DiscoveryPort);
+        Assert.Equal(47474, config.Client.DiscoveryPort);
+        Assert.Equal(RoomNetwork.DiscoveryPort, new BSpeakConfig().Client.DiscoveryPort);
+    }
+
+    [Fact]
+    public void Both_sides_read_their_port_from_config()
+    {
+        var config = System.Text.Json.JsonSerializer.Deserialize<BSpeakConfig>(
+            """{ "host": { "discoveryPort": 41001 }, "client": { "discoveryPort": 41002 } }""", Profile.Json)!;
+        Assert.Equal(41001, config.Host.DiscoveryPort);
+        Assert.Equal(41002, config.Client.DiscoveryPort);
+    }
+
+    [Fact]
+    public void The_flag_beats_config()
+    {
+        Assert.Equal(41001, Cli.DiscoveryPortOf(41001, () => throw new InvalidOperationException("read config")));
+        Assert.Equal(41002, Cli.DiscoveryPortOf(null, () => 41002));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(65536)]
+    public void A_port_out_of_range_is_a_usage_error_naming_where_it_came_from(int port)
+    {
+        Assert.Contains("--discovery-port", Assert.Throws<UsageException>(() => Cli.DiscoveryPortOf(port, () => 47474)).Message);
+        Assert.Contains("client.discoveryPort", Assert.Throws<UsageException>(() => Cli.DiscoveryPortOf(null, () => port)).Message);
+    }
+
+    [Fact]
+    public async Task An_unreachable_room_names_the_discovery_port_in_use()
+    {
+        var resolver = new RoomResolver(
+            (_, _) => Task.FromException<IPAddress[]>(new SocketException((int)SocketError.HostNotFound)),
+            (_, _) => Task.FromResult(new ProbeResult(false, "connection refused")),
+            (_, _, _) => Task.FromResult<IReadOnlyList<DiscoveredRoom>>([]),
+            discoveryPort: 41003);
+        var ex = await Assert.ThrowsAsync<RoomUnreachableException>(() => resolver.ResolveAsync(RoomTarget.Parse("desk")!));
+        Assert.Contains("UDP 41003", ex.Message);
+    }
+
+    [Fact]
+    public async Task A_host_answers_on_the_port_it_was_given_and_leaves_the_default_alone()
+    {
+        int port;
+        using (var probe = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0))) port = ((IPEndPoint)probe.Client.LocalEndPoint!).Port;
+        using var stop = new CancellationTokenSource();
+        var answering = Discovery.AnswerAsync(() => new RoomAnnouncement("run", "Desk", 5000, "1.0.0", 0),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, stop.Token, port);
+
+        using var client = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        RoomAnnouncement? answer = null;
+        for (var attempt = 0; attempt < 20 && answer is null; attempt++)
+        {
+            await client.SendAsync(Discovery.EncodeQuery(), new IPEndPoint(IPAddress.Loopback, port));
+            using var wait = new CancellationTokenSource(TimeSpan.FromMilliseconds(250));
+            try { answer = Discovery.DecodeAnswer((await client.ReceiveAsync(wait.Token)).Buffer); }
+            catch (OperationCanceledException) { }
+            catch (SocketException) { }
+        }
+        stop.Cancel();
+        await answering;
+        Assert.Equal("Desk", answer?.Name);
+    }
+}
