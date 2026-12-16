@@ -917,3 +917,26 @@ exit 0
   "left": "Atlas"
 }
 
+$ bspeak update check
+exit 0
+{
+  "current": "<version>",
+  "latest": "9.9.9",
+  "available": true,
+  "releaseUrl": "https://github.com/BlakeHastings/b-speak/releases/tag/v9.9.9",
+  "checkedAt": "<time>",
+  "method": "source",
+  "channel": "stable",
+  "auto": false,
+  "note": null
+}
+
+$ bspeak update
+exit 1
+{
+  "error": {
+    "code": "installed-from-source",
+    "message": "This copy was built from source. Update the clone (git pull) and rerun scripts/install-from-source.sh."
+  }
+}
+

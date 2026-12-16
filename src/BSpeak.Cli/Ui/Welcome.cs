@@ -1,5 +1,7 @@
 using System.Net;
+using System.Reflection;
 using System.Text.Json;
+using BSpeak.Host;
 
 namespace BSpeak.Cli.Ui;
 
@@ -33,10 +35,44 @@ public sealed record RoomSummary(bool Running, string? Where = null, IReadOnlyLi
     }
 }
 
+/// <summary>b-speak changed version since the welcome last showed: from what, and where to read what changed.</summary>
+public sealed record UpdateNews(string From, string? Link)
+{
+    private sealed record Seen(string Version);
+
+    private static string SeenPath => Path.Combine(Profile.Home, "welcome.json");
+
+    /// <summary>
+    /// Compares this build with the version the welcome last showed, and remembers this one. Returns news once after
+    /// an update, automatic or not. Only for a person at a terminal, so an agent running bare bspeak never uses it up.
+    /// </summary>
+    public static UpdateNews? Take(string current, string repo)
+    {
+        try
+        {
+            var seen = File.Exists(SeenPath) ? JsonSerializer.Deserialize<Seen>(File.ReadAllText(SeenPath), Profile.Json)?.Version : null;
+            if (seen == current) return null;
+            Directory.CreateDirectory(Profile.Home);
+            File.WriteAllText(SeenPath, JsonSerializer.Serialize(new Seen(current), Profile.Json));
+            return seen is not null && Updates.IsNewer(current, seen) ? new UpdateNews(seen, LinkFor(current, repo)) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
+    }
+
+    /// <summary>The release notes for a tagged release, or the commit history up to this build for an edge build.</summary>
+    public static string? LinkFor(string version, string repo)
+    {
+        if (!version.Contains('-')) return $"https://github.com/{repo}/releases/tag/v{version}";
+        var info = typeof(UpdateNews).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "";
+        var plus = info.IndexOf('+');
+        return plus >= 0 && info.Length > plus + 7 ? $"https://github.com/{repo}/commits/{info[(plus + 1)..][..Math.Min(12, info.Length - plus - 1)]}" : null;
+    }
+}
+
 /// <summary>Bare <c>bspeak</c>: the mark, the version, the room, and the few commands a person needs.</summary>
 public static class Welcome
 {
-    public static List<Line> Render(Caps caps, string version, int seed, RoomSummary room)
+    public static List<Line> Render(Caps caps, string version, int seed, RoomSummary room, UpdateNews? news = null)
     {
         var g = caps.Glyphs;
         var rows = new List<Line>();
@@ -52,6 +88,14 @@ public static class Welcome
             rows.Add(new Line(new Seg("Talk with your coding agents by voice.")));
         }
         rows.Add(new Line());
+
+        if (news is not null)
+        {
+            rows.Add(new Line(new Seg($"  {g.Ok} ", Theme.Ok), new Seg($"Updated to {version}", Theme.Bold), new Seg($" from {news.From}", Theme.Muted),
+                new Seg(news.Link is null ? "." : ". What changed:", Theme.Text)).Fit(Math.Min(Help.MaxWidth, caps.Width), g));
+            if (news.Link is not null) rows.Add(new Line(new Seg("    "), new Seg(news.Link, Theme.Accent)));
+            rows.Add(new Line());
+        }
 
         var status = new Line(new Seg("  Room  ", Theme.Heading));
         var place = room.Where is null ? "this machine" : $"the room at {room.Where}";

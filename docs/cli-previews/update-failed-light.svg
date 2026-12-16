@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="514" viewBox="0 0 700 514">
+<rect width="100%" height="100%" rx="8" fill="#fbfbf8"/>
+<g font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="14" xml:space="preserve">
+<text x="14" y="27.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#1f2328" font-weight="700">Updating b-speak</text>
+<text x="165.2" y="27.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">0.4.0</text>
+<text x="215.6" y="27.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">→</text>
+<text x="232.4" y="27.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">0.5.0</text>
+<text x="14" y="45.5" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">stable channel</text>
+<text x="14" y="81.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#1f2328" font-weight="700">What changed</text>
+<text x="30.8" y="99.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Features</text>
+<text x="47.6" y="117.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">•</text>
+<text x="64.4" y="117.5" textLength="554.4" lengthAdjust="spacingAndGlyphs" fill="#1f2328">cli: a themed update with release notes, progress and a demo (#19)</text>
+<text x="47.6" y="135.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">•</text>
+<text x="64.4" y="135.5" textLength="487.2" lengthAdjust="spacingAndGlyphs" fill="#1f2328">room: agents on other machines find the room by name (#18)</text>
+<text x="47.6" y="153.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">•</text>
+<text x="64.4" y="153.5" textLength="478.8" lengthAdjust="spacingAndGlyphs" fill="#1f2328">cli: a b-speak theme, readable help and a demo room (#17)</text>
+<text x="30.8" y="171.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Bug Fixes</text>
+<text x="47.6" y="189.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">•</text>
+<text x="64.4" y="189.5" textLength="571.2" lengthAdjust="spacingAndGlyphs" fill="#1f2328">audio: a sound too short to be speech no longer stops an agent (#16)</text>
+<text x="47.6" y="207.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">•</text>
+<text x="64.4" y="207.5" textLength="470.4" lengthAdjust="spacingAndGlyphs" fill="#1f2328">update: keep the old build when the checksum fails (#21)</text>
+<text x="30.8" y="225.5" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#7a828c">and 1 more</text>
+<text x="30.8" y="243.5" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#7a828c">All of it:</text>
+<text x="123.2" y="243.5" textLength="504" lengthAdjust="spacingAndGlyphs" fill="#059488">https://github.com/BlakeHastings/b-speak/releases/tag/v0.5.0</text>
+<text x="14" y="279.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#b17000">!</text>
+<text x="30.8" y="279.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#4c7dd9">Atlas</text>
+<text x="81.2" y="279.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#1f2328">and</text>
+<text x="114.8" y="279.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9e7b0b">Nova</text>
+<text x="156.8" y="279.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#1f2328">are in the room.</text>
+<text x="30.8" y="297.5" textLength="562.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Updating stops the host, so they drop out until their next command.</text>
+<text x="30.8" y="315.5" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Update now?</text>
+<text x="131.6" y="315.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">[y/N]</text>
+<text x="182" y="315.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#1f2328">y</text>
+<text x="14" y="351.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
+<text x="30.8" y="351.5" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Downloaded</text>
+<text x="215.6" y="351.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">112 MB  5.0s</text>
+<text x="14" y="369.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#ca564d">✗</text>
+<text x="30.8" y="369.5" textLength="184.8" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Checksum did not match</text>
+<text x="14" y="405.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#ca564d">✗</text>
+<text x="30.8" y="405.5" textLength="554.4" lengthAdjust="spacingAndGlyphs" fill="#1f2328" font-weight="700">The download did not match its checksum, so nothing was installed.</text>
+<text x="30.8" y="423.5" textLength="630" lengthAdjust="spacingAndGlyphs" fill="#7a828c">bspeak-0.5.0-win-x64.zip failed its checksum (expected 3f2a9c81d0b4..., got</text>
+<text x="30.8" y="441.5" textLength="142.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">9c41e7a2b8f0...).</text>
+<text x="30.8" y="459.5" textLength="327.6" lengthAdjust="spacingAndGlyphs" fill="#1f2328">b-speak is unchanged and still works on</text>
+<text x="366.8" y="459.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#1f2328" font-weight="700">0.4.0</text>
+<text x="408.8" y="459.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#1f2328">.</text>
+<text x="30.8" y="477.5" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Try again with</text>
+<text x="156.8" y="477.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">bspeak update</text>
+<text x="266" y="477.5" textLength="302.4" lengthAdjust="spacingAndGlyphs" fill="#1f2328">. If it keeps failing, rerunning the</text>
+<text x="30.8" y="495.5" textLength="420" lengthAdjust="spacingAndGlyphs" fill="#1f2328">install line from INSTALL.md also updates b-speak.</text>
+</g>
+</svg>

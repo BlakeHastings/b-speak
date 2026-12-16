@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="734" height="244" viewBox="0 0 733.6 244">
+<rect width="100%" height="100%" rx="8" fill="#15191d"/>
+<g font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="14" xml:space="preserve">
+<text x="14" y="27.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#b17000">!</text>
+<text x="30.8" y="27.5" textLength="613.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">This copy of b-speak was built from source, so it does not update itself.</text>
+<text x="30.8" y="45.5" textLength="495.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">It is 0.2.1-alpha.0.15. The latest stable release is 0.2.0.</text>
+<text x="14" y="81.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">To update it</text>
+<text x="114.8" y="81.5" textLength="226.8" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">, in your clone of b-speak:</text>
+<text x="30.8" y="99.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">git pull</text>
+<text x="30.8" y="117.5" textLength="294" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">bash scripts/install-from-source.sh</text>
+<text x="14" y="153.5" textLength="252" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">To switch to a release install</text>
+<text x="274.4" y="153.5" textLength="243.6" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">that keeps itself up to date:</text>
+<text x="14" y="171.5" textLength="688.8" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">irm https://raw.githubusercontent.com/BlakeHastings/b-speak/main/install.ps1 | iex</text>
+<text x="30.8" y="189.5" textLength="201.6" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Then choose a channel in</text>
+<text x="240.8" y="189.5" textLength="268.8" lengthAdjust="spacingAndGlyphs" fill="#059488">C:\Users\you\.bspeak\config.json</text>
+<text x="509.6" y="189.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">:</text>
+<text x="30.8" y="207.5" textLength="285.6" lengthAdjust="spacingAndGlyphs" fill="#059488">&quot;updates&quot;: { &quot;channel&quot;: &quot;stable&quot; }</text>
+<text x="333.2" y="207.5" textLength="235.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">tagged releases, the default</text>
+<text x="30.8" y="225.5" textLength="268.8" lengthAdjust="spacingAndGlyphs" fill="#059488">&quot;updates&quot;: { &quot;channel&quot;: &quot;edge&quot; }</text>
+<text x="333.2" y="225.5" textLength="260.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">a build of every change to main</text>
+</g>
+</svg>

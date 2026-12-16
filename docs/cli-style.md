@@ -6,7 +6,9 @@ How b-speak looks in a terminal. Read this before changing anything a person see
 
 **Machine output never changes.** Every command that prints JSON prints exactly the same JSON, with no color, spinner, banner or extra line, whatever the terminal. `bspeak brief get` is plain text for agents and is just as fixed. The skill, `scripts/smoke.sh` and agents in the wild parse these. `MachineOutputTests` compares them byte for byte with a recording made before the theme.
 
-Styling is for four places only: the help, the welcome (bare `bspeak`), `room tui`, and progress while a person waits. Progress goes to stderr, never stdout.
+Styling is for five places only: the help, the welcome (bare `bspeak`), `room tui`, `update` and `update check`, and progress while a person waits. Progress goes to stderr, never stdout.
+
+`update` and `update check` show their screens only when a person is watching (both streams are terminals) and `--json` is not given. Otherwise they print the JSON they always did, byte for byte.
 
 ## When there is color, and when there is not
 
@@ -25,6 +27,8 @@ Styling is for four places only: the help, the welcome (bare `bspeak`), `room tu
 Glyphs are Unicode on Windows Terminal, VS Code, ConEmu, mintty and on Unix with a UTF-8 locale. The classic Windows console and the Linux text console get ASCII. `BSPEAK_ASCII=1` forces ASCII.
 
 Progress shows only when both stdout and stderr are terminals, so a person is watching and nothing can end up in captured output.
+
+`BSPEAK_TERMINAL=1` treats both streams as a terminal even when they are captured. It exists for tests and recordings (the update previews are captured with it); nothing else sets it.
 
 ## Palette
 
@@ -69,6 +73,7 @@ Color is never the only signal. Every state has a word or a glyph too: "talking"
 | Listening / not | ● / ○ | * / o |
 | You addressed someone | you → Atlas | you -> Atlas |
 | Separator | · | - |
+| List item | • | - |
 | Levels (meters, bars, the mark) | ▁▂▃▄▅▆▇█ | . . : : \| \| \| # |
 
 Only single-width characters. No emoji: their width differs between terminals and breaks alignment.
@@ -93,10 +98,22 @@ The mark is the waveform of someone saying "b-speak", two rows tall: a short bur
 - Help is grouped by who runs a command: "Commands you run" and "Commands your agents run". Agent commands are listed by name only; agents learn them from the skill and `bspeak brief get`. Every command has its own page (`bspeak help <command>` or `bspeak <command> --help`) with its options and an example.
 - `room tui` fits any size: header items drop when narrow, the text column goes before names do, the key labels shorten, transcript lines wrap under their text, and a wrapped entry is shown whole or not at all. It redraws in place inside a synchronized update, without clearing first, so it does not flicker.
 
+## The update
+
+`bspeak update` at a terminal, top to bottom:
+
+1. A header: `Updating b-speak`, the old version (gray) `→` the new one (teal, bold), and the channel on the next line. An edge build says it is a preview build.
+2. What changed: up to five entries under the changelog's own headings (Features, Bug Fixes, ...), then "and N more" and the link. Without notes, just the link.
+3. With agents in the room, and no `--yes`: who is there, in their agent colors, and `Update now? [y/N]`. Anything but y is no. An agent who joins during the download is asked about before the host stops.
+4. One tick per step, labels padded so the notes line up: downloaded (with the waveform bar, sizes and speed while it runs), checksum verified, unpacked, stopped the host (and who was in the room), installed, skill refreshed, cleaned up old files.
+5. The ending: a bold sentence with a tick, and what happens next in plain words. A failure says what failed in one sentence, the error in gray, whether b-speak is unchanged (read from the install, not assumed), and what to try next.
+
+`bspeak update check` shows the header, what changed and how to install it, or "up to date" with the channel and the note when there is one. A source install gets an explanation of how to update it and how to switch to a release install, not an error. The welcome shows one line after b-speak changes version (`welcome.json` in the profile remembers the last one it showed). `bspeak update --demo` plays a scripted update of about twelve seconds against a fake release, touching nothing; `--demo --fail` fails its checksum.
+
 ## Writing
 
 Plain, short, concrete. No em dashes or spaced en dashes; restructure the sentence instead.
 
 ## Previews
 
-`dotnet run --project tools/BSpeak.Previews -- docs/cli-previews` redraws the SVG previews in `docs/cli-previews/` (help, welcome, room view frames, progress; dark and light). They are drawn from the same escape codes a terminal gets. Rerun it after a visual change and commit the result, so the change can be reviewed as pictures. `bspeak room tui --demo` shows the room view live with no host and no audio; `--demo --once --at <seconds>` prints one plain frame of it.
+`dotnet run --project tools/BSpeak.Previews -- docs/cli-previews` redraws the SVG previews in `docs/cli-previews/` (help, welcome, room view frames, progress, the update screens; dark and light). `-- docs/cli-previews --capture <file> <name>` draws the final screen of a run captured with `BSPEAK_TERMINAL=1`. They are drawn from the same escape codes a terminal gets. Rerun it after a visual change and commit the result, so the change can be reviewed as pictures. `bspeak room tui --demo` shows the room view live with no host and no audio; `--demo --once --at <seconds>` prints one plain frame of it.

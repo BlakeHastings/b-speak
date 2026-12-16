@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="370" viewBox="0 0 700 370">
+<rect width="100%" height="100%" rx="8" fill="#15191d"/>
+<g font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="14" xml:space="preserve">
+<text x="14" y="27.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">Updating b-speak</text>
+<text x="165.2" y="27.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">0.4.0</text>
+<text x="215.6" y="27.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">→</text>
+<text x="232.4" y="27.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">0.5.0</text>
+<text x="14" y="45.5" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">stable channel</text>
+<text x="14" y="81.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">What changed</text>
+<text x="30.8" y="99.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Features</text>
+<text x="47.6" y="117.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">•</text>
+<text x="64.4" y="117.5" textLength="554.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">cli: a themed update with release notes, progress and a demo (#19)</text>
+<text x="47.6" y="135.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">•</text>
+<text x="64.4" y="135.5" textLength="487.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">room: agents on other machines find the room by name (#18)</text>
+<text x="47.6" y="153.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">•</text>
+<text x="64.4" y="153.5" textLength="478.8" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">cli: a b-speak theme, readable help and a demo room (#17)</text>
+<text x="30.8" y="171.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Bug Fixes</text>
+<text x="47.6" y="189.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">•</text>
+<text x="64.4" y="189.5" textLength="571.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">audio: a sound too short to be speech no longer stops an agent (#16)</text>
+<text x="47.6" y="207.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">•</text>
+<text x="64.4" y="207.5" textLength="470.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">update: keep the old build when the checksum fails (#21)</text>
+<text x="30.8" y="225.5" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#7a828c">and 1 more</text>
+<text x="30.8" y="243.5" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#7a828c">All of it:</text>
+<text x="123.2" y="243.5" textLength="504" lengthAdjust="spacingAndGlyphs" fill="#059488">https://github.com/BlakeHastings/b-speak/releases/tag/v0.5.0</text>
+<text x="14" y="279.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#b17000">!</text>
+<text x="30.8" y="279.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#4c7dd9">Atlas</text>
+<text x="81.2" y="279.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">and</text>
+<text x="114.8" y="279.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9e7b0b">Nova</text>
+<text x="156.8" y="279.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">are in the room.</text>
+<text x="30.8" y="297.5" textLength="562.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Updating stops the host, so they drop out until their next command.</text>
+<text x="30.8" y="315.5" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Update now?</text>
+<text x="131.6" y="315.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">[y/N]</text>
+<text x="182" y="315.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">y</text>
+<rect x="14" y="340.25" width="8.45" height="15.8" fill="#059488"/>
+<rect x="22.4" y="340.25" width="8.45" height="15.8" fill="#059488"/>
+<rect x="30.8" y="349.25" width="8.45" height="6.8" fill="#059488"/>
+<rect x="39.2" y="353.75" width="8.45" height="2.3" fill="#059488"/>
+<text x="56" y="351.5" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Downloading</text>
+<rect x="165.2" y="349.25" width="8.45" height="6.8" fill="#059488"/>
+<rect x="173.6" y="340.25" width="8.45" height="15.8" fill="#059488"/>
+<rect x="182" y="340.25" width="8.45" height="15.8" fill="#059488"/>
+<rect x="190.4" y="342.5" width="8.45" height="13.55" fill="#059488"/>
+<rect x="198.8" y="344.75" width="8.45" height="11.3" fill="#059488"/>
+<rect x="207.2" y="347" width="8.45" height="9.05" fill="#059488"/>
+<rect x="215.6" y="342.5" width="8.45" height="13.55" fill="#059488"/>
+<rect x="224" y="340.25" width="8.45" height="15.8" fill="#059488"/>
+<rect x="232.4" y="342.5" width="8.45" height="13.55" fill="#059488"/>
+<rect x="240.8" y="347" width="8.45" height="9.05" fill="#059488"/>
+<rect x="249.2" y="340.25" width="8.45" height="15.8" fill="#059488"/>
+<rect x="257.6" y="338" width="8.45" height="18.05" fill="#059488"/>
+<rect x="266" y="342.5" width="8.45" height="13.55" fill="#059488"/>
+<rect x="274.4" y="353.75" width="8.45" height="2.3" fill="#7a828c"/>
+<rect x="282.8" y="353.75" width="8.45" height="2.3" fill="#7a828c"/>
+<rect x="291.2" y="353.75" width="8.45" height="2.3" fill="#7a828c"/>
+<rect x="299.6" y="353.75" width="8.45" height="2.3" fill="#7a828c"/>
+<rect x="308" y="353.75" width="8.45" height="2.3" fill="#7a828c"/>
+<rect x="316.4" y="353.75" width="8.45" height="2.3" fill="#7a828c"/>
+<rect x="324.8" y="353.75" width="8.45" height="2.3" fill="#7a828c"/>
+<rect x="333.2" y="353.75" width="8.45" height="2.3" fill="#7a828c"/>
+<rect x="341.6" y="353.75" width="8.45" height="2.3" fill="#7a828c"/>
+<rect x="350" y="353.75" width="8.45" height="2.3" fill="#7a828c"/>
+<rect x="358.4" y="353.75" width="8.45" height="2.3" fill="#7a828c"/>
+<text x="392" y="351.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">54%</text>
+<text x="434" y="351.5" textLength="126" lengthAdjust="spacingAndGlyphs" fill="#7a828c">61 MB of 112 MB</text>
+<text x="576.8" y="351.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">21.4 MB/s</text>
+</g>
+</svg>

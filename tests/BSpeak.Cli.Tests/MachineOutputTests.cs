@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -58,6 +60,9 @@ public sealed class MachineOutputTests
         ["event", "list", "--after", "0"],
         ["participant", "delete", "Nova"],
         ["participant", "delete", "Atlas"],
+        // Against a fake release source (FakeReleases): a newer release is out, and this build is a source install.
+        ["update", "check"],
+        ["update"],
     ];
 
     [Fact]
@@ -66,8 +71,9 @@ public sealed class MachineOutputTests
         var exe = Environment.GetEnvironmentVariable("BSPEAK_COMPAT_EXE") is { Length: > 0 } e ? e : Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "bspeak.exe" : "bspeak");
         var home = Path.Combine(Path.GetTempPath(), $"bspeak-compat-{Guid.NewGuid():N}");
         Directory.CreateDirectory(home);
+        using var releases = new FakeReleases();
         await File.WriteAllTextAsync(Path.Combine(home, "config.json"),
-            """{ "audio": { "enabled": false }, "updates": { "check": false }, "room": { "userGapMs": 300, "shutdownWhenEmptySeconds": 0 } }""");
+            $$"""{ "audio": { "enabled": false }, "updates": { "check": false, "api": "{{releases.Api}}" }, "room": { "userGapMs": 300, "shutdownWhenEmptySeconds": 0 } }""");
         var transcript = new StringBuilder();
         try
         {
@@ -103,19 +109,21 @@ public sealed class MachineOutputTests
         text = text.Replace(home.Replace("\\", "\\\\"), "<home>").Replace(home, "<home>");
         text = Regex.Replace(text, @"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)?", "<time>");
         text = Regex.Replace(text, @"""(pid|port|uptimeSeconds|[a-zA-Z]*Ms|[a-zA-Z]*Seconds|secondsAgo|[a-zA-Z]*SecondsAgo)"": -?[\d.]+", @"""$1"": <n>");
-        text = Regex.Replace(text, @"""version"": ""[^""]*""", @"""version"": ""<version>""");
+        text = Regex.Replace(text, @"""(version|current)"": ""[^""]*""", @"""$1"": ""<version>""");
         text = Regex.Replace(text, @"b-speak \d+\.\d+\.\d+\S*", "b-speak <version>"); // the brief names the build
         text = Regex.Replace(text, @"\b\d+ (seconds?|minutes?) ago\b", "<n> $1 ago");
         return text;
     }
 
-    private static async Task<(int Code, string Stdout, string Stderr)> RunAsync(string exe, string home, string[] args)
+    private static async Task<(int Code, string Stdout, string Stderr)> RunAsync(string exe, string home, string[] args, params (string Key, string Value)[] env)
     {
         var psi = new ProcessStartInfo(exe) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         foreach (var a in args) psi.ArgumentList.Add(a);
         psi.Environment["BSPEAK_HOME"] = home;
         psi.Environment.Remove("BSPEAK_ROOM");
         psi.Environment.Remove("BSPEAK_AS");
+        psi.Environment.Remove("BSPEAK_TERMINAL");
+        foreach (var (key, value) in env) psi.Environment[key] = value;
         using var p = Process.Start(psi)!;
         var stdout = p.StandardOutput.ReadToEndAsync();
         var stderr = p.StandardError.ReadToEndAsync();
@@ -137,6 +145,88 @@ public sealed class MachineOutputTests
             if (!host.WaitForExit(5000)) host.Kill();
         }
         catch (ArgumentException) { } // already gone
+    }
+
+    [Fact]
+    public async Task Update_with_json_at_a_terminal_prints_what_piped_update_prints()
+    {
+        var exe = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "bspeak.exe" : "bspeak");
+        var home = Path.Combine(Path.GetTempPath(), $"bspeak-compat-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(home);
+        using var releases = new FakeReleases();
+        await File.WriteAllTextAsync(Path.Combine(home, "config.json"), $$"""{ "updates": { "check": false, "api": "{{releases.Api}}" } }""");
+        try
+        {
+            foreach (var verb in new[] { "check", "" })
+            {
+                string[] args = verb == "" ? ["update"] : ["update", verb];
+                var piped = await RunAsync(exe, home, args);
+                // BSPEAK_TERMINAL makes both streams count as a terminal, as for a person, and --json still wins.
+                var json = await RunAsync(exe, home, [.. args, "--json"], ("BSPEAK_TERMINAL", "1"));
+                Assert.Equal(Mask(piped.Stdout, home), Mask(json.Stdout, home));
+                Assert.Equal(piped.Code, json.Code);
+                Assert.StartsWith("{", piped.Stdout);
+            }
+        }
+        finally { try { Directory.Delete(home, recursive: true); } catch (IOException) { } }
+    }
+
+    /// <summary>
+    /// A stand-in for GitHub's API with one release, 9.9.9, complete for this platform. Enough for update check and
+    /// for update to decide; nothing is ever downloaded, since a source install stops before that.
+    /// </summary>
+    private sealed class FakeReleases : IDisposable
+    {
+        private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+        private readonly CancellationTokenSource _stop = new();
+
+        public string Api { get; }
+
+        public FakeReleases()
+        {
+            _listener.Start();
+            Api = $"http://127.0.0.1:{((IPEndPoint)_listener.LocalEndpoint).Port}";
+            _ = ServeAsync();
+        }
+
+        private async Task ServeAsync()
+        {
+            var platform = BSpeak.Host.Updates.Platform;
+            var archive = $"bspeak-9.9.9-{platform}{(platform.StartsWith("win") ? ".zip" : ".tar.gz")}";
+            var release = $$"""
+                { "tag_name": "v9.9.9", "html_url": "https://github.com/BlakeHastings/b-speak/releases/tag/v9.9.9", "prerelease": false, "draft": false,
+                  "body": "### Features\n\n* **cli:** something new ([#1](https://example/1))",
+                  "assets": [ { "name": "{{archive}}", "browser_download_url": "{{Api}}/download/{{archive}}" },
+                              { "name": "SHA256SUMS", "browser_download_url": "{{Api}}/download/SHA256SUMS" } ] }
+                """;
+            while (!_stop.IsCancellationRequested)
+            {
+                TcpClient client;
+                try { client = await _listener.AcceptTcpClientAsync(_stop.Token); }
+                catch (Exception) { return; }
+                _ = Task.Run(async () =>
+                {
+                    using (client)
+                    {
+                        var stream = client.GetStream();
+                        var reader = new StreamReader(stream, Encoding.ASCII);
+                        var path = (await reader.ReadLineAsync())?.Split(' ').ElementAtOrDefault(1) ?? "";
+                        while (await reader.ReadLineAsync() is { Length: > 0 }) { }
+                        var (status, body) = path.EndsWith("/releases/latest") || path.EndsWith("/releases/tags/v9.9.9") ? ("200 OK", release) : ("404 Not Found", """{ "message": "Not Found" }""");
+                        var bytes = Encoding.UTF8.GetBytes(body);
+                        var head = Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {bytes.Length}\r\nConnection: close\r\n\r\n");
+                        await stream.WriteAsync(head);
+                        await stream.WriteAsync(bytes);
+                    }
+                });
+            }
+        }
+
+        public void Dispose()
+        {
+            _stop.Cancel();
+            _listener.Stop();
+        }
     }
 
     private static string FixturesDir([System.Runtime.CompilerServices.CallerFilePath] string here = "") => Path.Combine(Path.GetDirectoryName(here)!, "Fixtures");
