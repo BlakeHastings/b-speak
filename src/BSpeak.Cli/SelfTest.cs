@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using BSpeak.Application;
+using BSpeak.Cli.Ui;
 using BSpeak.Domain;
 using BSpeak.Host;
 using BSpeak.Infrastructure.Audio;
@@ -42,7 +43,7 @@ public static class SelfTest
     {
         var config = Profile.LoadConfig();
         if (provider is not null) config.Tts.Providers = [provider];
-        using var factory = LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true));
+        using var factory = Ui.Progress.Loggers();
         var logger = factory.CreateLogger("bspeak");
         var store = new ModelStore(Profile.ModelsDir, config.Stt, config.Tts, logger);
         var tts = await SpeechEngines.StartTtsAsync(config.Tts, store, new HttpClient { Timeout = TimeSpan.FromSeconds(60) }, logger);
@@ -102,18 +103,20 @@ public static class SelfTest
     {
         var config = Profile.LoadConfig();
         if (provider is not null) config.Tts.Providers = [provider];
-        using var factory = LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true));
+        using var factory = Ui.Progress.Loggers();
         var logger = factory.CreateLogger("bspeak");
         var store = new ModelStore(Profile.ModelsDir, config.Stt, config.Tts, logger);
         await store.EnsureCoreAsync();
 
         var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+        Progress.Step("Loading the speech engines");
         var clock = Stopwatch.StartNew();
         var tts = await SpeechEngines.StartTtsAsync(config.Tts, store, http, logger);
         var stt = SpeechEngines.CreateStt(config.Stt, store, http);
         var vad = new SileroVad(store.SileroPath);
         var loadMs = clock.ElapsedMilliseconds;
 
+        Progress.Step("Speaking a test sentence");
         clock.Restart();
         var voice = config.Tts.RoomVoices[0];
         var speech = await tts.SynthesizeAsync(Sentence, voice);
@@ -128,6 +131,7 @@ public static class SelfTest
         long firstAudioMs = -1;
         await foreach (var _ in tts.StreamAsync(Sentence, voice)) if (firstAudioMs < 0) firstAudioMs = clock.ElapsedMilliseconds; // time until playback could start
 
+        Progress.Step("Hearing it back");
         var audio16k = Resampling.Resample(speech, tts.SampleRate, 16_000);
         var padded = new float[16_000].Concat(audio16k).Concat(new float[32_000]).ToArray();
         var endpointer = new Endpointer(config.Audio);
@@ -151,6 +155,7 @@ public static class SelfTest
 
         if (play)
         {
+            Progress.Step("Playing it");
             PortAudioSystem.EnsureInitialized();
             using var render = new RenderDevice(config.Audio);
             render.Start();
@@ -163,6 +168,8 @@ public static class SelfTest
             await done.Task.WaitAsync(TimeSpan.FromSeconds(15));
         }
 
+        if (onset && committed is not null && match) Progress.Done();
+        else Progress.Failed(note: $"heard \"{transcript.Trim()}\"");
         Console.WriteLine(Json.Of(new
         {
             ok = onset && committed is not null && match,

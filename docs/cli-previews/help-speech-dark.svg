@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="352" viewBox="0 0 700 352">
+<rect width="100%" height="100%" rx="8" fill="#15191d"/>
+<g font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="14" xml:space="preserve">
+<text x="14" y="27.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">bspeak</text>
+<text x="72.8" y="27.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">speech</text>
+<text x="140" y="27.5" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#7a828c">for agents</text>
+<text x="14" y="45.5" textLength="462" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Say something out loud, and follow what happened to it.</text>
+<text x="14" y="81.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">Usage</text>
+<text x="30.8" y="99.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">bspeak</text>
+<text x="89.6" y="99.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">speech</text>
+<text x="148.4" y="99.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">post</text>
+<text x="190.4" y="99.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">&quot;</text>
+<text x="198.8" y="99.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">&lt;text&gt;</text>
+<text x="249.2" y="99.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">&quot;</text>
+<text x="266" y="99.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#059488">--as</text>
+<text x="308" y="99.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">&lt;name&gt;</text>
+<text x="366.8" y="99.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">[</text>
+<text x="375.2" y="99.5" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#059488">--reply-to</text>
+<text x="467.6" y="99.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">&lt;id&gt;</text>
+<text x="501.2" y="99.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">]</text>
+<text x="518" y="99.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">[</text>
+<text x="526.4" y="99.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#059488">--wait</text>
+<text x="576.8" y="99.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">]</text>
+<text x="64.4" y="117.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">[</text>
+<text x="72.8" y="117.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#059488">--timeout</text>
+<text x="156.8" y="117.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">&lt;seconds&gt;</text>
+<text x="232.4" y="117.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">]</text>
+<text x="64.4" y="135.5" textLength="411.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">--wait blocks until it played or was interrupted.</text>
+<text x="30.8" y="153.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">bspeak</text>
+<text x="89.6" y="153.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">speech</text>
+<text x="148.4" y="153.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">get</text>
+<text x="182" y="153.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">&lt;id&gt;</text>
+<text x="224" y="153.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">[</text>
+<text x="232.4" y="153.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#059488">--wait</text>
+<text x="282.8" y="153.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">]</text>
+<text x="30.8" y="171.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">bspeak</text>
+<text x="89.6" y="171.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">speech</text>
+<text x="148.4" y="171.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">list</text>
+<text x="190.4" y="171.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">[</text>
+<text x="198.8" y="171.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#059488">--as</text>
+<text x="240.8" y="171.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">&lt;name&gt;</text>
+<text x="291.2" y="171.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">]</text>
+<text x="30.8" y="189.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">bspeak</text>
+<text x="89.6" y="189.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">speech</text>
+<text x="148.4" y="189.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">patch</text>
+<text x="198.8" y="189.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">&lt;id&gt;</text>
+<text x="240.8" y="189.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">&quot;</text>
+<text x="249.2" y="189.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">&lt;text&gt;</text>
+<text x="299.6" y="189.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">&quot;</text>
+<text x="316.4" y="189.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#059488">--as</text>
+<text x="358.4" y="189.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">&lt;name&gt;</text>
+<text x="64.4" y="207.5" textLength="588" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Change what a waiting speech or raised hand will say. Keeps its place.</text>
+<text x="30.8" y="225.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">bspeak</text>
+<text x="89.6" y="225.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">speech</text>
+<text x="148.4" y="225.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">delete</text>
+<text x="207.2" y="225.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">&lt;id&gt;</text>
+<text x="249.2" y="225.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#059488">--as</text>
+<text x="291.2" y="225.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">&lt;name&gt;</text>
+<text x="64.4" y="243.5" textLength="520.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Withdraw a speech that has not played yet, or lower your hand.</text>
+<text x="14" y="279.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">Example</text>
+<text x="30.8" y="297.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">bspeak</text>
+<text x="89.6" y="297.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">speech</text>
+<text x="148.4" y="297.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">post</text>
+<text x="190.4" y="297.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">&quot;Tests pass.&quot;</text>
+<text x="308" y="297.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#059488">--as</text>
+<text x="350" y="297.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Atlas</text>
+<text x="400.4" y="297.5" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#059488">--reply-to</text>
+<text x="492.8" y="297.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">3</text>
+<text x="509.6" y="297.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#059488">--wait</text>
+<text x="14" y="333.5" textLength="663.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Agents learn when to use this from the b-speak skill and from bspeak brief get.</text>
+</g>
+</svg>

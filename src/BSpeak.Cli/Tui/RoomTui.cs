@@ -1,7 +1,8 @@
+using System.Diagnostics;
 using System.Net;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using BSpeak.Cli.Ui;
 using BSpeak.Host;
 
 namespace BSpeak.Cli.Tui;
@@ -20,7 +21,7 @@ public static class RoomTui
         var client = HostClient.Target is not null
             ? await HostClient.ConnectAsync()
             : await HostClient.TryExistingAsync() ?? throw new HostUnavailableException("The b-speak host is not running.");
-        var screen = new RoomScreen { Volume = await VolumeAsync(client) };
+        var screen = new RoomScreen { Volume = await VolumeAsync(client), Remote = HostClient.Target?.ToString() };
         while (true)
         {
             var (code, body) = await client.RawAsync(HttpMethod.Get, $"/api/events?after={screen.Cursor}");
@@ -33,46 +34,127 @@ public static class RoomTui
         var (hostCode, hostBody) = await client.RawAsync(HttpMethod.Get, "/api/host");
         if (hostCode != HttpStatusCode.OK) return client.Print(hostCode, hostBody);
         using (var host = JsonDocument.Parse(hostBody)) screen.Sync(host.RootElement);
-        var text = screen.Render(DateTimeOffset.Now, width, height).SkipLast(1).Select(r => r.Plain.TrimEnd()).ToList();
+        PrintPlain(screen.Render(DateTimeOffset.Now, width, height, Term.Out.Glyphs));
+        return ExitCodes.Ok;
+    }
+
+    /// <summary><c>room tui --demo --once [--at &lt;seconds&gt;]</c>: one plain frame of the demo, as a script would see it.</summary>
+    public static int DemoOnce(double at, int width = 100, int height = 30)
+    {
+        PrintPlain(RoomDemo.At(at).Render(RoomDemo.Start.AddSeconds(at), width, height, Term.Out.Glyphs));
+        return ExitCodes.Ok;
+    }
+
+    private static void PrintPlain(List<Line> rows)
+    {
+        var text = rows.SkipLast(1).Select(r => r.Plain.TrimEnd()).ToList();
         while (text.Count > 0 && text[^1].Length == 0) text.RemoveAt(text.Count - 1);
         text.ForEach(Console.WriteLine);
-        return ExitCodes.Ok;
     }
 
     public static async Task<int> RunAsync()
     {
-        if (Console.IsOutputRedirected || Console.IsInputRedirected)
-            throw new UsageException("bspeak room tui needs an interactive terminal (or pass --once for a single plain-text frame).");
-        EnableAnsi();
-
-        var screen = new RoomScreen { Disconnected = "Looking for the b-speak host..." };
+        var screen = new RoomScreen { Disconnected = "Looking for the b-speak host...", Remote = HostClient.Target?.ToString() };
         var gate = new object();
         var dirty = new SemaphoreSlim(0);
         using var stop = new CancellationTokenSource();
         HostClient? client = null;
+        return await ShowAsync(screen, gate, dirty, stop, () => DateTimeOffset.Now,
+            () => FollowAsync(screen, gate, dirty, c => client = c, stop.Token),
+            key => OnKeyAsync(key, screen, gate, client),
+            () => { if (HostClient.Target is null) screen.Volume = Preferences.Load().Volume; });
+    }
+
+    /// <summary>
+    /// <c>room tui --demo</c>: the scripted room, drawn by the same loop as the real one, with no host and no audio.
+    /// Space pauses, r starts over, q quits.
+    /// </summary>
+    public static async Task<int> DemoAsync()
+    {
+        var gate = new object();
+        var dirty = new SemaphoreSlim(0);
+        using var stop = new CancellationTokenSource();
+        var screen = RoomDemo.At(0);
+        var played = 0.0;
+        var paused = false;
+
+        void Restart()
+        {
+            screen.Clear();
+            screen.Remote = null;
+            screen.Disconnected = null;
+            RoomDemo.Play(screen, 0, 0);
+            played = 0;
+        }
+
+        return await ShowAsync(screen, gate, dirty, stop, () => RoomDemo.Start.AddSeconds(played),
+            async () =>
+            {
+                var clock = Stopwatch.StartNew();
+                var last = TimeSpan.Zero;
+                while (!stop.IsCancellationRequested)
+                {
+                    await Delay(TimeSpan.FromMilliseconds(50), stop.Token);
+                    var elapsed = clock.Elapsed;
+                    lock (gate)
+                    {
+                        if (!paused)
+                        {
+                            var from = played;
+                            played += (elapsed - last).TotalSeconds;
+                            if (played >= RoomDemo.Length) Restart();
+                            else RoomDemo.Play(screen, from, played);
+                        }
+                    }
+                    last = elapsed;
+                }
+            },
+            key =>
+            {
+                lock (gate)
+                {
+                    if (key.KeyChar == ' ') paused = !paused;
+                    else if (key.KeyChar is 'r' or 'R') Restart();
+                }
+                return Task.CompletedTask;
+            },
+            () => { });
+    }
+
+    /// <summary>
+    /// Owns the terminal while the view is up: the alternate screen, a hidden cursor, a redraw about seven times a
+    /// second (the animations come from the clock, not from the host), and keys. Restores the terminal on the way out.
+    /// </summary>
+    private static async Task<int> ShowAsync(RoomScreen screen, object gate, SemaphoreSlim dirty, CancellationTokenSource stop,
+        Func<DateTimeOffset> clock, Func<Task> background, Func<ConsoleKeyInfo, Task> onKey, Action beforeFrame)
+    {
+        if (Console.IsOutputRedirected || Console.IsInputRedirected)
+            throw new UsageException("bspeak room tui needs an interactive terminal (or pass --once for a single plain-text frame).");
+        Term.EnableVt();
+        var caps = Term.Out;
 
         Console.TreatControlCAsInput = true;
         Console.Write("\x1b[?1049h\x1b[?25l\x1b[2J");
         try
         {
-            var follow = FollowAsync(screen, gate, dirty, c => client = c, stop.Token);
-            var keys = KeysAsync(screen, gate, dirty, () => client, stop);
+            var work = background();
+            var keys = KeysAsync(dirty, stop, onKey);
             var lastSize = (0, 0);
             while (!stop.IsCancellationRequested)
             {
-                var size = (Console.WindowWidth, Console.WindowHeight);
+                var size = (Term.WindowWidth, WindowHeight());
                 if (size != lastSize) { Console.Write("\x1b[2J"); lastSize = size; }
                 List<Line> rows;
                 lock (gate)
                 {
-                    if (HostClient.Target is null) screen.Volume = Preferences.Load().Volume;
-                    rows = screen.Render(DateTimeOffset.Now, size.Item1, size.Item2);
+                    beforeFrame();
+                    rows = screen.Render(clock(), size.Item1 - 1, size.Item2, caps.Glyphs);
                 }
-                Draw(rows, size.Item1, size.Item2);
+                Draw(rows, caps, size.Item1, size.Item2);
                 try { await dirty.WaitAsync(TimeSpan.FromMilliseconds(140), stop.Token); }
                 catch (OperationCanceledException) { }
             }
-            await Task.WhenAll(follow, keys).WaitAsync(TimeSpan.FromSeconds(2)).ContinueWith(_ => { });
+            await Task.WhenAll(work, keys).WaitAsync(TimeSpan.FromSeconds(2)).ContinueWith(_ => { });
         }
         finally
         {
@@ -80,6 +162,12 @@ public static class RoomTui
             Console.TreatControlCAsInput = false;
         }
         return ExitCodes.Ok;
+    }
+
+    private static int WindowHeight()
+    {
+        try { return Math.Max(4, Console.WindowHeight); }
+        catch (IOException) { return 24; }
     }
 
     /// <summary>Connects, replays the log, then follows it. Starts over from nothing if the host restarts.</summary>
@@ -136,7 +224,7 @@ public static class RoomTui
         }
     }
 
-    private static async Task KeysAsync(RoomScreen screen, object gate, SemaphoreSlim dirty, Func<HostClient?> client, CancellationTokenSource stop)
+    private static async Task KeysAsync(SemaphoreSlim dirty, CancellationTokenSource stop, Func<ConsoleKeyInfo, Task> onKey)
     {
         while (!stop.IsCancellationRequested)
         {
@@ -148,40 +236,45 @@ public static class RoomTui
                 dirty.Release();
                 return;
             }
-            if (client() is not { } c) continue;
-            try
-            {
-                switch (key.KeyChar)
-                {
-                    case ' ':
-                        bool on;
-                        lock (gate) on = !screen.Listening;
-                        await c.RawAsync(HttpMethod.Put, "/api/listening", new { on, @as = "the room view" });
-                        break;
-                    case '+' or '=':
-                        await c.RawAsync(HttpMethod.Put, "/api/volume", new { step = "up" });
-                        break;
-                    case '-' or '_':
-                        await c.RawAsync(HttpMethod.Put, "/api/volume", new { step = "down" });
-                        break;
-                    case 'h' or 'H':
-                        string mode;
-                        lock (gate) mode = screen.Turns == "hands-up" ? "open" : "hands-up";
-                        await c.RawAsync(HttpMethod.Put, "/api/turns", new { mode });
-                        break;
-                    case 'n' or 'N':
-                        await c.RawAsync(HttpMethod.Post, "/api/turns/call", new { by = "the room view" });
-                        break;
-                    case >= '1' and <= '9':
-                        string? who;
-                        lock (gate) who = screen.HandOrder.ElementAtOrDefault(key.KeyChar - '1');
-                        if (who is not null) await c.RawAsync(HttpMethod.Post, "/api/turns/call", new { name = who, by = "the room view" });
-                        break;
-                }
-            }
-            catch (HostUnavailableException) { }
+            await onKey(key);
             dirty.Release();
         }
+    }
+
+    private static async Task OnKeyAsync(ConsoleKeyInfo key, RoomScreen screen, object gate, HostClient? c)
+    {
+        if (c is null) return;
+        try
+        {
+            switch (key.KeyChar)
+            {
+                case ' ':
+                    bool on;
+                    lock (gate) on = !screen.Listening;
+                    await c.RawAsync(HttpMethod.Put, "/api/listening", new { on, @as = "the room view" });
+                    break;
+                case '+' or '=':
+                    await c.RawAsync(HttpMethod.Put, "/api/volume", new { step = "up" });
+                    break;
+                case '-' or '_':
+                    await c.RawAsync(HttpMethod.Put, "/api/volume", new { step = "down" });
+                    break;
+                case 'h' or 'H':
+                    string mode;
+                    lock (gate) mode = screen.Turns == "hands-up" ? "open" : "hands-up";
+                    await c.RawAsync(HttpMethod.Put, "/api/turns", new { mode });
+                    break;
+                case 'n' or 'N':
+                    await c.RawAsync(HttpMethod.Post, "/api/turns/call", new { by = "the room view" });
+                    break;
+                case >= '1' and <= '9':
+                    string? who;
+                    lock (gate) who = screen.HandOrder.ElementAtOrDefault(key.KeyChar - '1');
+                    if (who is not null) await c.RawAsync(HttpMethod.Post, "/api/turns/call", new { name = who, by = "the room view" });
+                    break;
+            }
+        }
+        catch (HostUnavailableException) { }
     }
 
     /// <summary>The playback volume: from this machine's preferences, or from the room when it is remote.</summary>
@@ -199,38 +292,21 @@ public static class RoomTui
         try { await Task.Delay(delay, ct); } catch (OperationCanceledException) { }
     }
 
-    /// <summary>Writes a whole frame at once, each row cut to the window width so nothing wraps or scrolls.</summary>
-    private static void Draw(List<Line> rows, int width, int height)
+    /// <summary>
+    /// Writes a whole frame at once, inside a synchronized update where the terminal supports one, each row cut to
+    /// the window width so nothing wraps or scrolls. Rows are overwritten in place, never cleared first: no flicker.
+    /// </summary>
+    private static void Draw(List<Line> rows, Caps caps, int width, int height)
     {
-        var sb = new StringBuilder("\x1b[H");
-        var count = Math.Min(rows.Count, Math.Max(1, height - 1));
+        var sb = new StringBuilder("\x1b[?2026h\x1b[H");
+        var count = Math.Min(rows.Count, Math.Max(1, height));
         for (var r = 0; r < count; r++)
         {
-            var left = Math.Max(0, width - 1);
-            foreach (var seg in rows[r].Segs)
-            {
-                if (left <= 0) break;
-                var text = seg.Text.Length > left ? seg.Text[..left] : seg.Text;
-                left -= text.Length;
-                if (seg.Style is null) sb.Append(text);
-                else sb.Append("\x1b[").Append(seg.Style).Append('m').Append(text).Append("\x1b[0m");
-            }
-            sb.Append("\x1b[K");
+            sb.Append(Ansi.Render(rows[r], caps, Math.Max(0, width - 1))).Append("\x1b[K");
             if (r < count - 1) sb.Append("\r\n");
         }
-        sb.Append("\x1b[J");
+        sb.Append("\x1b[J\x1b[?2026l");
         Console.Out.Write(sb.ToString());
         Console.Out.Flush();
     }
-
-    private static void EnableAnsi()
-    {
-        if (!OperatingSystem.IsWindows()) return;
-        var handle = GetStdHandle(-11);
-        if (GetConsoleMode(handle, out var mode)) SetConsoleMode(handle, mode | 0x0004 /* ENABLE_VIRTUAL_TERMINAL_PROCESSING */);
-    }
-
-    [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr GetStdHandle(int handle);
-    [DllImport("kernel32.dll", SetLastError = true)] private static extern bool GetConsoleMode(IntPtr handle, out uint mode);
-    [DllImport("kernel32.dll", SetLastError = true)] private static extern bool SetConsoleMode(IntPtr handle, uint mode);
 }

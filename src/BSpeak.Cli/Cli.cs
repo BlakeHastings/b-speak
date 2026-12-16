@@ -35,7 +35,7 @@ public static class Json
 /// <summary>Parsed command line: <c>bspeak &lt;resource&gt; &lt;verb&gt; [positional...] [--option value] [--flag]</c>.</summary>
 public sealed class Args
 {
-    private static readonly HashSet<string> Flags = ["wait", "for-you", "no-audio", "background", "help", "play", "claude", "version", "once", "network"];
+    private static readonly HashSet<string> Flags = ["wait", "for-you", "no-audio", "background", "help", "play", "claude", "version", "once", "network", "demo"];
 
     public List<string> Positional { get; } = [];
     public Dictionary<string, string> Options { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -77,73 +77,12 @@ public sealed class Args
 
 public static class Cli
 {
-    private static readonly string Help = $$"""
-        bspeak: talk with your agents by voice.
-
-        Commands print JSON. Exit codes: 0 ok, 1 rejected by a rule, 2 usage, 3 wait timed out, 4 not found, 5 host unavailable.
-        Any command starts the host in the background if it is not running.
-
-        A room on another machine: --room <room name | machine name | host:port>, or the BSPEAK_ROOM environment
-        variable, or client.room in config.json. Commands then go there and never start a host here.
-        model, update, skill, setup, selftest, serve, version, device, config and room list always run on this machine.
-
-          brief get [--as <name>]                          Instructions for agents, plus who is in the room (text)
-          participant post [--name <name>]                 Join the room; prints your name, voice and "after"
-          participant list
-          participant delete <name>                        Leave the room
-          participant patch <name> --voice <voice>         Change an agent's voice (see voice list)
-          voice list                                       Voices the speaking engine has, and who uses which
-          volume get | volume put <0-100|up|down>          Playback volume
-          utterance list --as <name> [--after <id>] [--for-you] [--wait] [--timeout <seconds>]
-                                                           What the user said after utterance <id>; --wait blocks until they speak
-          utterance post "<text>"                          Type as if you had said it (testing, or no mic)
-          inbox list --as <name> [--after <seq>] [--wait]  Voice agent's wait: utterances, handoff updates, interruptions. Pass "next" back as --after
-          handoff post "<task>" --as <name> [--utterance <id>]
-                                                           Voice agent passes work to the orchestrator
-          handoff list [--status open|working|done|failed] [--wait]
-                                                           Orchestrator's wait: --wait blocks until a handoff is open
-          handoff get <id>
-          handoff patch <id> --status working|done|failed [--note "<spoken result>"] [--by <who>]
-          speech post "<text>" --as <name> [--reply-to <id>] [--wait] [--timeout <seconds>]
-                                                           Say something; --wait blocks until it played or was interrupted
-          speech get <id> [--wait]
-          speech list [--as <name>]
-          speech patch <id> "<text>" --as <name>          Change what a waiting speech (or raised hand) will say; keeps its place
-          speech delete <id> --as <name>                   Withdraw a speech that has not played yet, or lower your hand
-          turns get                                        Turn mode (open or hands-up) and the raised hands, in order
-          turns put open|hands-up                          Same as saying "open floor" / "hands up"
-          turns call [<name>]                              Call on a raised hand (the first one up when no name is given)
-          listening get
-          listening put on|off [--as <name>]               Same as saying "start listening" / "stop listening"
-          listening patch --mode always|wake-word [--wake-word "<phrase>"]
-          event list [--after <seq>] [--wait]              The raw event log
-          room tui [--once]                                Live view of the room: who is here, who is talking, what was said
-                                                           --once prints a single plain-text frame
-          room list [--timeout <seconds>]                  Rooms in network mode on the local network: name, address, port
-          host get                                         Status: audio, devices, models, room
-          host delete                                      Stop the host (only from the machine it runs on)
-          device list                                      Audio devices (set audio.inputDevice / outputDevice in config.json)
-          model list | model pull                          Local model files; pull downloads what is missing
-          config get                                       Where config.json is, and what it says
-          version                                          This build: version, platform, install method
-          update check | update                            Is a newer release out on updates.channel (stable or edge)? / Install it now (stops the host)
-          skill install --claude | --dir <skills folder>   Copy the b-speak skill where your harness loads skills
-          setup                                            First run: download the models and check the engines
-          selftest [--play] [--provider phonon|kokoro|openai] Speak a sentence and transcribe it back through the real engines
-          serve [--no-audio] [--port <n>] [--network]      Run the host in the foreground. --network lets other machines join,
-                                                           with NO authentication, on port {{RoomNetwork.DefaultPort}} unless --port says otherwise
-        """;
-
     public static async Task<int> RunAsync(string[] argv)
     {
         Updates.CleanUpOldFiles();
         var args = Args.Parse(argv);
         if (args.Positional.Count == 0 && args.Has("version")) args.Positional.Add("version");
-        if (args.Positional.Count == 0 || args.Positional[0] is "help" or "-h" || args.Has("help"))
-        {
-            Console.WriteLine(Help);
-            return ExitCodes.Ok;
-        }
+        if (await Ui.HelpCommand.TryRunAsync(args) is { } shown) return shown;
 
         var resource = args.Positional[0];
         var verb = args.Positional.Count > 1 ? args.Positional[1] : "";
@@ -172,6 +111,8 @@ public static class Cli
                 return ExitCodes.Ok;
             case "room" when verb == "list":
                 return await RoomListAsync(args);
+            case "room" when verb == "tui" && args.Has("demo"):
+                return args.Has("once") ? Tui.RoomTui.DemoOnce(double.TryParse(args.Get("at"), out var at) ? at : 38) : await Tui.RoomTui.DemoAsync();
         }
 
         HostClient.Target = TargetOf(args);
@@ -375,7 +316,7 @@ public static class Cli
     private static async Task<int> ModelAsync(string verb)
     {
         var config = Profile.LoadConfig();
-        using var factory = LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true));
+        using var factory = Ui.Progress.Loggers();
         var store = new ModelStore(Profile.ModelsDir, config.Stt, config.Tts, factory.CreateLogger("bspeak"), config.Turn);
         switch (verb)
         {
@@ -411,7 +352,7 @@ public static class Cli
             Console.WriteLine(Json.Error("installed-from-source", "This copy was built from source. Update the clone (git pull) and rerun scripts/install-from-source.sh."));
             return ExitCodes.Rule;
         }
-        using var factory = LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true));
+        using var factory = Ui.Progress.Loggers();
         Release release;
         try { release = await Updates.ApplyAsync(config.Updates, factory.CreateLogger("bspeak"), async () => await StopHostQuietlyAsync()); }
         catch (Exception ex)
@@ -505,10 +446,18 @@ public sealed class HostClient
         if (Profile.ReadHostInfo() is { } info && await HostApp.IsAliveAsync(info.Port)) return new HostClient(info.Port);
         await Updates.WaitForUpdateAsync(TimeSpan.FromSeconds(60)); // a stopping host may be swapping in an update
         StartHost();
-        for (var i = 0; i < 300; i++)
+        using (Ui.Progress.Begin())
         {
-            await Task.Delay(100);
-            if (Profile.ReadHostInfo() is { } started && await HostApp.IsAliveAsync(started.Port)) return new HostClient(started.Port);
+            Ui.Progress.Step("Starting the b-speak host");
+            for (var i = 0; i < 300; i++)
+            {
+                await Task.Delay(100);
+                if (Profile.ReadHostInfo() is { } started && await HostApp.IsAliveAsync(started.Port))
+                {
+                    Ui.Progress.Done("Started the b-speak host", $"pid {started.Pid}");
+                    return new HostClient(started.Port);
+                }
+            }
         }
         throw new HostUnavailableException($"The b-speak host did not start. See {Profile.LogPath}.");
     }
