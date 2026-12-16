@@ -35,7 +35,7 @@ public static class Json
 /// <summary>Parsed command line: <c>bspeak &lt;resource&gt; &lt;verb&gt; [positional...] [--option value] [--flag]</c>.</summary>
 public sealed class Args
 {
-    private static readonly HashSet<string> Flags = ["wait", "for-you", "no-audio", "background", "help", "play", "claude", "version", "once", "network", "demo"];
+    private static readonly HashSet<string> Flags = ["wait", "for-you", "no-audio", "background", "help", "play", "claude", "version", "once", "network", "demo", "json", "yes", "fail"];
 
     public List<string> Positional { get; } = [];
     public Dictionary<string, string> Options { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -95,8 +95,12 @@ public static class Cli
             case "version":
                 Console.WriteLine(Json.Of(new { version = Updates.CurrentVersion, platform = Updates.Platform, method = Updates.InstallMethod, path = AppContext.BaseDirectory }));
                 return ExitCodes.Ok;
+            case "update" when args.Has("demo"):
+                return await UpdateCommand.DemoAsync(args.Has("fail"), args.Has("yes"));
+            case "update" when UpdateCommand.ForPerson(args) && verb is "" or "check":
+                return verb == "check" ? await UpdateCommand.ForThisMachine().CheckAsync() : await UpdateCommand.ForThisMachine().RunAsync(args.Has("yes"));
             case "update":
-                return await UpdateAsync(verb);
+                return await UpdateJsonAsync(verb);
             case "skill" when verb == "install":
                 return SkillInstall(args);
             case "setup":
@@ -332,7 +336,8 @@ public static class Cli
         }
     }
 
-    private static async Task<int> UpdateAsync(string verb)
+    /// <summary>The update for agents and scripts: piped, or with --json. Its output never changes.</summary>
+    private static async Task<int> UpdateJsonAsync(string verb)
     {
         var config = Profile.LoadConfig();
         var status = await Updates.CheckAsync(config.Updates, force: true);
@@ -390,7 +395,7 @@ public static class Cli
         return await SelfTest.ReportFailuresAsync(() => SelfTest.RunAsync(play: false));
     }
 
-    private static async Task StopHostQuietlyAsync()
+    internal static async Task StopHostQuietlyAsync()
     {
         if (Profile.ReadHostInfo() is not { } info || !await HostApp.IsAliveAsync(info.Port)) return;
         using var http = new HttpClient();

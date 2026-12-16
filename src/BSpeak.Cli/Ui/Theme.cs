@@ -82,10 +82,10 @@ public static class Theme
 /// <summary>The symbols b-speak draws with, in Unicode and in plain ASCII for terminals whose font lacks them.</summary>
 public sealed record Glyphs(
     string Ok, string Fail, string Warn, string Talking, string UpNext, string Waiting, string Hand,
-    string On, string Off, string Arrow, string Dot, string Rule, string Levels, string Ellipsis)
+    string On, string Off, string Arrow, string Dot, string Rule, string Levels, string Ellipsis, string Bullet)
 {
-    public static readonly Glyphs Unicode = new("✓", "✗", "!", "▶", "»", "…", "↑", "●", "○", "→", "·", "─", " ▁▂▃▄▅▆▇█", "…");
-    public static readonly Glyphs Ascii = new("+", "x", "!", ">", ">>", "~", "^", "*", "o", "->", "-", "-", " ..::|||#", "...");
+    public static readonly Glyphs Unicode = new("✓", "✗", "!", "▶", "»", "…", "↑", "●", "○", "→", "·", "─", " ▁▂▃▄▅▆▇█", "…", "•");
+    public static readonly Glyphs Ascii = new("+", "x", "!", ">", ">>", "~", "^", "*", "o", "->", "-", "-", " ..::|||#", "...", "-");
 
     public static Glyphs For(bool unicode) => unicode ? Unicode : Ascii;
 

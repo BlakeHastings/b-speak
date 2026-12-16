@@ -158,8 +158,14 @@ public static class Term
     private static Caps? _out, _err;
     private static bool? _vt;
 
-    public static Caps Out => _out ??= Detect(!Console.IsOutputRedirected);
-    public static Caps Err => _err ??= Detect(!Console.IsErrorRedirected);
+    public static Caps Out => _out ??= Detect(!Console.IsOutputRedirected || Forced);
+    public static Caps Err => _err ??= Detect(!Console.IsErrorRedirected || Forced);
+
+    /// <summary>
+    /// <c>BSPEAK_TERMINAL=1</c> treats stdout and stderr as a terminal even when they are captured, so tests and
+    /// recordings can see exactly what a person would. Nothing else sets it.
+    /// </summary>
+    public static bool Forced => Environment.GetEnvironmentVariable("BSPEAK_TERMINAL") == "1";
 
     /// <summary>For tests and previews: replaces what was detected.</summary>
     public static void Override(Caps? stdout, Caps? stderr)
@@ -180,7 +186,7 @@ public static class Term
     }
 
     private static Caps Detect(bool terminal) =>
-        Caps.Detect(terminal, Environment.GetEnvironmentVariable, OperatingSystem.IsWindows(), terminal && EnableVt(), terminal ? WindowWidth : 80);
+        Caps.Detect(terminal, Environment.GetEnvironmentVariable, OperatingSystem.IsWindows(), terminal && (EnableVt() || Forced), terminal ? WindowWidth : 80);
 
     /// <summary>Turns on VT processing for both console handles on Windows. True when escape codes will render.</summary>
     public static bool EnableVt()

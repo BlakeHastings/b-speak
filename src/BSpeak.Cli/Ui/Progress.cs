@@ -84,7 +84,8 @@ public sealed class Progress : IDisposable
     // ---- rendering: pure, so tests and previews can draw any moment ----
 
     /// <summary>The line for a step in progress.</summary>
-    public static Line Frame(Caps caps, string label, string? detail, long bytes, long? total, long frame)
+    /// <param name="perSecond">The download speed in bytes a second, shown after the sizes when given.</param>
+    public static Line Frame(Caps caps, string label, string? detail, long bytes, long? total, long frame, double? perSecond = null)
     {
         var g = caps.Glyphs;
         var line = new Line(new Seg(Mark.Meter(Mark.SeedOf(label), frame, 4, g), Theme.Accent), new Seg(" "), new Seg(label));
@@ -92,8 +93,13 @@ public sealed class Progress : IDisposable
         {
             var fraction = Math.Clamp(bytes / (double)t, 0, 1);
             line.Add("  ").Add(Bar(caps, label, fraction, 24)).Add($"  {fraction * 100,3:0}%", Theme.Text).Add($"  {Size(bytes)} of {Size(t)}", Theme.Muted);
+            if (perSecond is > 0 and var rate) line.Add($"  {Speed(rate)}", Theme.Muted);
         }
-        else if (bytes > 0) line.Add($"  {Size(bytes)}", Theme.Muted);
+        else if (bytes > 0)
+        {
+            line.Add($"  {Size(bytes)}", Theme.Muted);
+            if (perSecond is > 0 and var rate) line.Add($"  {Speed(rate)}", Theme.Muted);
+        }
         else if (detail is not null) line.Add($"  {detail}", Theme.Muted);
         return line;
     }
@@ -119,6 +125,10 @@ public sealed class Progress : IDisposable
         }
         return new Line(new Seg(wave.ToString(), Theme.Accent), new Seg(new string(caps.Unicode ? g.Levels[1] : '-', width - filled), Theme.Muted));
     }
+
+    /// <summary>A download speed: "12.4 MB/s", "640 KB/s".</summary>
+    public static string Speed(double bytesPerSecond) =>
+        bytesPerSecond >= 1 << 20 ? $"{bytesPerSecond / (1 << 20):0.0} MB/s" : $"{Math.Max(1, bytesPerSecond / 1024):0} KB/s";
 
     public static string Size(long bytes) => bytes >= 1 << 30 ? $"{bytes / (double)(1 << 30):0.0} GB" : bytes >= 1 << 20 ? $"{bytes >> 20} MB" : $"{Math.Max(1, bytes >> 10)} KB";
 
@@ -185,7 +195,13 @@ public sealed class Progress : IDisposable
         {
             if (_label is null || _paused) return;
             var width = Math.Max(20, Term.WindowWidth - 1);
-            var line = Frame(_caps, _label, _detail, _bytes, _total, _frame++).Fit(width, _caps.Glyphs);
+            var seconds = (_clock.Elapsed - _stepStarted).TotalSeconds;
+            double? rate = _bytes > 0 && seconds > 0.5 ? _bytes / seconds : null;
+            var line = Frame(_caps, _label, _detail, _bytes, _total, _frame, rate);
+            // The speed is the first thing to go when the line does not fit.
+            if (line.Width > width) line = Frame(_caps, _label, _detail, _bytes, _total, _frame);
+            _frame++;
+            line = line.Fit(width, _caps.Glyphs);
             var text = Ansi.Render(line, _caps);
             if (_caps.Color) _err.Write("\r" + text + "\x1b[K");
             else _err.Write("\r" + text.PadRight(_drawn));

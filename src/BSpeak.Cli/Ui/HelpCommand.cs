@@ -34,8 +34,15 @@ public static class HelpCommand
             room = await RoomSummary.FetchAsync();
         }
         catch (UsageException) { room = new RoomSummary(false); }
-        Print(Welcome.Render(Term.Out, Updates.CurrentVersion, Random.Shared.Next(), room));
+        var news = Term.Out.Live ? UpdateNews.Take(Updates.CurrentVersion, LoadRepo()) : null;
+        Print(Welcome.Render(Term.Out, Updates.CurrentVersion, Random.Shared.Next(), room, news));
         return ExitCodes.Ok;
+    }
+
+    private static string LoadRepo()
+    {
+        try { return Profile.LoadConfig().Updates.Repo; }
+        catch (System.Text.Json.JsonException) { return new UpdateOptions().Repo; }
     }
 
     private static void Print(List<Line> lines)

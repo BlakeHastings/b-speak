@@ -1,15 +1,27 @@
 using System.Globalization;
 using System.Security;
 using System.Text;
+using BSpeak.Cli;
 using BSpeak.Cli.Tui;
+using BSpeak.Host;
 using BSpeak.Cli.Ui;
 
 // Renders the CLI's human-facing surfaces to SVG, on a dark and a light terminal background, so the look can be
 // reviewed without a terminal. Each surface goes through the same ANSI writer the terminal gets, and the SVG is drawn
 // from those escape codes. Everything is seeded and clocked, so a rerun draws the same pictures.
 //   dotnet run --project tools/BSpeak.Previews -- docs/cli-previews
+// A captured run (BSPEAK_TERMINAL=1 bspeak ... > out.txt 2>&1) can be drawn the same way, from its final screen:
+//   dotnet run --project tools/BSpeak.Previews -- docs/cli-previews --capture out.txt update-e2e
 var dir = args.Length > 0 ? args[0] : "docs/cli-previews";
 Directory.CreateDirectory(dir);
+if (args.Length > 3 && args[1] == "--capture")
+{
+    var screen = Capture.FinalScreen(File.ReadAllText(args[2]));
+    foreach (var (bg, theme) in new[] { ("dark", Palette.Dark), ("light", Palette.Light) })
+        File.WriteAllText(Path.Combine(dir, $"{args[3]}-{bg}.svg"), Svg.Render(screen, 80, theme));
+    Console.WriteLine($"Wrote {args[3]} to {Path.GetFullPath(dir)}");
+    return;
+}
 
 var color = new Caps(ColorDepth.TrueColor, Unicode: true, Live: true, Width: 80);
 var ascii = color with { Unicode = false };
@@ -26,8 +38,47 @@ var progress = new List<Line>
     Progress.Frame(color, "Speaking a test sentence", "kokoro", 0, null, frame: 4),
 };
 
+// The update, at four moments of bspeak update --demo, and update check.
+var demo = UpdateCommand.DemoStatus;
+var notes = UpdateCommand.DemoNotes;
+List<Line> UpdateTop()
+{
+    var top = UpdateScreen.Header(color, "Updating b-speak", demo.Current, demo.Latest!, demo.Channel);
+    top.Add(new Line());
+    top.AddRange(UpdateScreen.Notes(color, notes, null));
+    top.Add(new Line());
+    var question = UpdateScreen.Question(color, ["Atlas", "Nova"]);
+    question[^1].Add("y");
+    top.AddRange(question);
+    top.Add(new Line());
+    return top;
+}
+Line Tick(string label, string note) => Progress.Finished(color, UpdateScreen.Pad(label), note, ok: true);
+var downloaded = Tick("Downloaded", "112 MB  5.0s");
+var verified = Tick("Checksum verified", "sha256 3f2a9c81d0b4");
+var updating = UpdateTop();
+updating.Add(Progress.Frame(color, "Downloading", null, 61L << 20, 112L << 20, frame: 7, perSecond: 21.4 * (1 << 20)));
+var done = UpdateTop();
+done.AddRange([downloaded, verified, Tick("Unpacked", "214 files"), Tick("Stopped the host", "Atlas and Nova were in the room"), Tick("Installed 0.5.0", "0.9s"),
+    Tick("Skill refreshed", "1 folder"), Tick("Cleaned up old files", "3 files the new build no longer has"), new Line()]);
+done.AddRange(UpdateScreen.Done(color, "0.5.0", ["Atlas", "Nova"]));
+var failed = UpdateTop();
+failed.AddRange([downloaded, Progress.Finished(color, UpdateScreen.Pad("Checksum did not match"), "", ok: false), new Line()]);
+failed.AddRange(UpdateScreen.Failed(color, "The download did not match its checksum, so nothing was installed.", UpdateCommand.DemoChecksumError, demo.Current, demo.Current, hostStopped: false));
+var upToDate = UpdateScreen.UpToDate(color, demo with { Available = false, Current = "0.2.1-alpha.0.12", Latest = "0.2.0",
+    Note = "This build (0.2.1-alpha.0.12) is newer than the latest stable release (0.2.0). It stays until a stable release newer than it ships; b-speak never moves back to an older version." });
+var source = UpdateScreen.SourceInstall(color, demo with { Current = "0.2.1-alpha.0.15", Latest = "0.2.0", Method = "source" }, "BlakeHastings/b-speak", @"C:\Users\you\.bspeak\config.json", windows: true);
+var updatedWelcome = Welcome.Render(color, "0.5.0", Seed, new RoomSummary(true, Agents: ["Atlas", "Nova"]), new UpdateNews("0.4.0", UpdateNews.LinkFor("0.5.0", "BlakeHastings/b-speak")));
+
 var surfaces = new (string Name, List<Line> Lines, int Columns)[]
 {
+    ("update-progress", updating, 80),
+    ("update-done", done, 80),
+    ("update-failed", failed, 80),
+    ("update-check-available", UpdateScreen.Available(color, demo, notes), 80),
+    ("update-check-up-to-date", upToDate, 80),
+    ("update-source", source, 84),
+    ("welcome-updated", updatedWelcome, 80),
     ("welcome", Welcome.Render(color, Version, Seed, new RoomSummary(true, Agents: ["Atlas", "Nova", "Orion"])), 80),
     ("help", Help.Root(color, Version, Seed), 80),
     ("help-speech", Help.Page(Help.Find("speech")!, color), 80),
@@ -48,6 +99,14 @@ Console.WriteLine($"Wrote previews to {Path.GetFullPath(dir)}");
 
 static List<Line> Frame(double at, int width, int height, Glyphs? glyphs = null) =>
     RoomDemo.At(at, TimeZoneInfo.Utc).Render(RoomDemo.Start.AddSeconds(at), width, height, glyphs ?? Glyphs.Unicode);
+
+/// <summary>What a captured terminal run leaves on screen: each row keeps what follows its last carriage return.</summary>
+static class Capture
+{
+    public static IEnumerable<string> FinalScreen(string stream) =>
+        stream.Replace("\r\n", "\n").TrimEnd('\n').Split('\n')
+            .Select(row => row.Split('\r')[^1].Replace("\x1b[K", ""));
+}
 
 sealed record Palette(string Background, string Foreground)
 {

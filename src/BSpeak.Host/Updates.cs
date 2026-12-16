@@ -126,6 +126,34 @@ public enum StopReason
 
 public sealed record AutoApplyDecision(bool Apply, string Reason);
 
+/// <summary>Where an update has got to, for a person watching it.</summary>
+public enum UpdateStage
+{
+    /// <summary>Downloading the archive: <see cref="UpdateProgress.Bytes"/> of <see cref="UpdateProgress.Total"/> (null when the server does not say).</summary>
+    Downloading,
+    /// <summary>The archive is down; checking it against SHA256SUMS.</summary>
+    Verifying,
+    /// <summary>The checksum matched; <see cref="UpdateProgress.Detail"/> is the SHA-256.</summary>
+    Verified,
+    /// <summary>Unpacked into staging; <see cref="UpdateProgress.Count"/> files.</summary>
+    Unpacked,
+    /// <summary>The same version was already downloaded and verified (in the background); nothing to download.</summary>
+    Reused,
+    /// <summary>Swapping the files in.</summary>
+    Installing,
+    /// <summary>The installed build was already as new; nothing was swapped.</summary>
+    AlreadyInstalled,
+    /// <summary>Files the previous build placed that the new one lacks were removed; <see cref="UpdateProgress.Count"/> of them.</summary>
+    FilesRemoved,
+    /// <summary>The skill was copied into <see cref="UpdateProgress.Count"/> folders.</summary>
+    SkillRefreshed,
+    /// <summary>The skill could not be refreshed; <see cref="UpdateProgress.Detail"/> says why. The update itself went ahead.</summary>
+    SkillFailed,
+}
+
+/// <summary>One report from an update in progress. Reports only: nothing about how an update decides or swaps depends on them.</summary>
+public sealed record UpdateProgress(UpdateStage Stage, long Bytes = 0, long? Total = null, string? Detail = null, int Count = 0);
+
 /// <summary>Finds newer releases on GitHub and installs them in place.</summary>
 public static class Updates
 {
@@ -439,9 +467,13 @@ public static class Updates
     /// Downloads <paramref name="release"/> for this platform, checks it against SHA256SUMS and unpacks it into
     /// staging. Nothing in the install changes. A build already staged is reused.
     /// </summary>
-    public static async Task<StagedUpdate> StageAsync(Release release, UpdateOptions options, ILogger logger, CancellationToken ct = default)
+    public static async Task<StagedUpdate> StageAsync(Release release, UpdateOptions options, ILogger logger, CancellationToken ct = default, IProgress<UpdateProgress>? progress = null)
     {
-        if (ReadStaged() is { } ready && ready.Version == release.Version) return ready;
+        if (ReadStaged() is { } ready && ready.Version == release.Version)
+        {
+            progress?.Report(new UpdateProgress(UpdateStage.Reused, Detail: ready.Version));
+            return ready;
+        }
 
         var archiveName = ArchiveFor(release, Platform);
         var archive = release.Assets.FirstOrDefault(a => a.Name == archiveName)
@@ -457,9 +489,24 @@ public static class Updates
         using (var http = Http(TimeSpan.FromMinutes(10)))
         {
             logger.LogInformation("[update] downloading {Archive}", archiveName);
-            await using (var src = await http.GetStreamAsync(archive.Url, ct))
-            await using (var dst = File.Create(download))
-                await src.CopyToAsync(dst, ct);
+            using (var response = await http.GetAsync(archive.Url, HttpCompletionOption.ResponseHeadersRead, ct))
+            {
+                response.EnsureSuccessStatusCode();
+                var total = response.Content.Headers.ContentLength;
+                await using var src = await response.Content.ReadAsStreamAsync(ct);
+                await using var dst = File.Create(download);
+                progress?.Report(new UpdateProgress(UpdateStage.Downloading, 0, total));
+                var buffer = new byte[81920];
+                long done = 0;
+                int read;
+                while ((read = await src.ReadAsync(buffer, ct)) > 0)
+                {
+                    await dst.WriteAsync(buffer.AsMemory(0, read), ct);
+                    done += read;
+                    progress?.Report(new UpdateProgress(UpdateStage.Downloading, done, total));
+                }
+            }
+            progress?.Report(new UpdateProgress(UpdateStage.Verifying));
             var expected = (await http.GetStringAsync(sums.Url, ct)).Split('\n')
                 .Select(l => l.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries))
                 .FirstOrDefault(p => p.Length == 2 && p[1].TrimStart('*') == archiveName)?[0]
@@ -469,6 +516,7 @@ public static class Updates
             if (!actual.Equals(expected, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException($"{archiveName} failed its checksum (expected {expected}, got {actual}).");
             logger.LogInformation("[update] {Archive} matches SHA256SUMS ({Sha})", archiveName, actual);
+            progress?.Report(new UpdateProgress(UpdateStage.Verified, Detail: actual));
         }
 
         var unpacked = Path.Combine(staging, "files");
@@ -482,6 +530,7 @@ public static class Updates
         File.Delete(download);
         if (InstalledVersion(unpacked) != release.Version)
             throw new InvalidDataException($"{archiveName} does not carry the version it claims ({release.Version}).");
+        progress?.Report(new UpdateProgress(UpdateStage.Unpacked, Count: Directory.EnumerateFiles(unpacked, "*", SearchOption.AllDirectories).Count()));
 
         var staged = new StagedUpdate(release.Version, UpdateChannel.Normalize(options.Channel), release.NotesUrl(options.Repo), unpacked, DateTimeOffset.UtcNow);
         File.WriteAllText(Path.Combine(staging, "staged.json"), JsonSerializer.Serialize(staged, Profile.Json));
@@ -493,18 +542,24 @@ public static class Updates
     /// when the installed build is already as new (another updater got there first). If the swap fails part way,
     /// every file is put back and the exception is rethrown: the old version keeps working.
     /// </summary>
-    public static bool Install(StagedUpdate staged, string binDir, ILogger logger)
+    public static bool Install(StagedUpdate staged, string binDir, ILogger logger, IProgress<UpdateProgress>? progress = null)
     {
         using var lockFile = AcquireLock(TimeSpan.FromSeconds(60))
             ?? throw new IOException("Another update is in progress.");
         if (InstalledVersion(binDir) is { } installed && !IsNewer(staged.Version, installed))
         {
             logger.LogInformation("[update] {Installed} is already installed; not installing {Version}", installed, staged.Version);
+            progress?.Report(new UpdateProgress(UpdateStage.AlreadyInstalled, Detail: installed));
             return false;
         }
-        InstallFiles(staged.Files, binDir, Profile.Home, logger);
-        try { RefreshSkills(Path.Combine(binDir, "skill")); }
-        catch (Exception ex) { logger.LogWarning("[update] could not refresh the skill: {Error}", ex.Message); }
+        progress?.Report(new UpdateProgress(UpdateStage.Installing, Detail: staged.Version));
+        InstallFiles(staged.Files, binDir, Profile.Home, logger, progress);
+        try { progress?.Report(new UpdateProgress(UpdateStage.SkillRefreshed, Count: RefreshSkills(Path.Combine(binDir, "skill")))); }
+        catch (Exception ex)
+        {
+            logger.LogWarning("[update] could not refresh the skill: {Error}", ex.Message);
+            progress?.Report(new UpdateProgress(UpdateStage.SkillFailed, Detail: ex.Message));
+        }
         try { Directory.Delete(StagingRoot, recursive: true); } catch { }
         return true;
     }
@@ -513,14 +568,15 @@ public static class Updates
     /// Downloads the release this machine's channel offers, verifies it, stops the host and swaps it in. Used by
     /// <c>bspeak update</c>; the files in use are renamed aside, which works even on Windows.
     /// </summary>
-    public static async Task<Release> ApplyAsync(UpdateOptions options, ILogger logger, Func<Task> stopHost, CancellationToken ct = default)
+    /// <param name="progress">Told where the update has got to, for a person watching. Reports only.</param>
+    public static async Task<Release> ApplyAsync(UpdateOptions options, ILogger logger, Func<Task> stopHost, CancellationToken ct = default, IProgress<UpdateProgress>? progress = null)
     {
         var release = await FindAsync(options, ct);
         if (!IsNewer(release.Version, InstalledVersion(AppContext.BaseDirectory) ?? CurrentVersion))
             throw new InvalidOperationException($"{release.Version} is not newer than this build; b-speak never moves back to an older version.");
-        var staged = await StageAsync(release, options, logger, ct);
+        var staged = await StageAsync(release, options, logger, ct, progress);
         await stopHost();
-        Install(staged, AppContext.BaseDirectory, logger);
+        Install(staged, AppContext.BaseDirectory, logger, progress);
         return release;
     }
 
@@ -532,7 +588,7 @@ public static class Updates
     /// previous build placed that this one lacks (<see cref="StaleFiles"/>), and writes the new manifest. Holds no
     /// lock and touches nothing outside <paramref name="binDir"/>; <see cref="Install"/> wraps it.
     /// </summary>
-    public static void InstallFiles(string from, string binDir, string profileHome, ILogger logger)
+    public static void InstallFiles(string from, string binDir, string profileHome, ILogger logger, IProgress<UpdateProgress>? progress = null)
     {
         var incoming = Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories)
             .Select(f => Path.GetRelativePath(from, f).Replace('\\', '/')).ToList();
@@ -540,14 +596,17 @@ public static class Updates
         var previous = ReadManifest(binDir);
         var release = File.Exists(Path.Combine(binDir, MarkerFile));
         Swap(from, binDir);
+        var removed = 0;
         if (release)
         {
             foreach (var stale in StaleFiles(binDir, incoming, profileHome, previous))
             {
                 logger.LogInformation("[update] removing {File}: the new build does not have it", stale);
                 RemoveOrSetAside(Path.Combine(binDir, stale));
+                removed++;
             }
         }
+        progress?.Report(new UpdateProgress(UpdateStage.FilesRemoved, Count: removed));
         WriteManifest(binDir, incoming);
     }
 
@@ -737,13 +796,15 @@ public static class Updates
         catch { }
     }
 
-    /// <summary>Copies the skill shipped with this build into every folder it was installed to.</summary>
-    public static void RefreshSkills(string shippedSkillDir)
+    /// <summary>Copies the skill shipped with this build into every folder it was installed to. Returns how many folders.</summary>
+    public static int RefreshSkills(string shippedSkillDir)
     {
         var source = Path.Combine(shippedSkillDir, "b-speak");
-        if (!Directory.Exists(source)) return;
-        foreach (var dir in InstallInfo.Load().SkillDirs)
+        if (!Directory.Exists(source)) return 0;
+        var dirs = InstallInfo.Load().SkillDirs;
+        foreach (var dir in dirs)
             CopySkill(source, dir);
+        return dirs.Count;
     }
 
     /// <summary>Copies the skill folder into <paramref name="skillsRoot"/>/b-speak and records it for updates.</summary>
