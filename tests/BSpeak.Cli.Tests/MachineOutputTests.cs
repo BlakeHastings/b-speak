@@ -104,6 +104,7 @@ public sealed class MachineOutputTests
         text = Regex.Replace(text, @"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)?", "<time>");
         text = Regex.Replace(text, @"""(pid|port|uptimeSeconds|[a-zA-Z]*Ms|[a-zA-Z]*Seconds|secondsAgo|[a-zA-Z]*SecondsAgo)"": -?[\d.]+", @"""$1"": <n>");
         text = Regex.Replace(text, @"""version"": ""[^""]*""", @"""version"": ""<version>""");
+        text = Regex.Replace(text, @"b-speak \d+\.\d+\.\d+\S*", "b-speak <version>"); // the brief names the build
         text = Regex.Replace(text, @"\b\d+ (seconds?|minutes?) ago\b", "<n> $1 ago");
         return text;
     }

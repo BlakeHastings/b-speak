@@ -391,6 +391,7 @@ You are in a voice conversation with the user. They hear you through a headset a
 - Focus: Atlas
 - Volume: 100%
 - Utterances so far: 2
+- Version: b-speak <version>
 
 ## How this is usually set up
 
