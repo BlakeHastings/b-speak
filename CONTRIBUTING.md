@@ -64,6 +64,8 @@ END_COMMIT_OVERRIDE
 
 Each line becomes its own changelog entry. The same block in a PR description before merging sets the entries up front, which is useful when one PR holds several changes.
 
+Write the two marker words (`BEGIN_COMMIT_OVERRIDE` and `END_COMMIT_OVERRIDE`) only as the block's own first and last lines, and nowhere else in the PR description, not even in backticks. release-please takes everything from the first begin marker to the first end marker anywhere in the description, so a marker named in the prose turns that prose into one long commit message it can't parse, and every entry from the PR is dropped. In the prose, call it "a commit override block". This file can name the markers because release-please reads only PR descriptions; the PR template must not, since it is copied into every PR description.
+
 ## Merging and releasing
 
 - **Merge method: squash merge, with the PR title as the commit title.** The repository settings should allow squash merging only and set the default squash commit message to the PR title (Settings, General, Pull Requests). The owner sets these; this file only records them.
