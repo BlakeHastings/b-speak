@@ -17,6 +17,7 @@ internal sealed class FakePlayback : IPlayback
 
     public void Play(PlaybackRequest request) { Played.Add(request); Calls.Add($"play {request.SpeechId}"); }
     public void Stop(string speechId) => Calls.Add($"stop {speechId}");
+    public void Duck(bool on) => Calls.Add(on ? "duck" : "unduck");
     public void PlayEarcon(Earcon earcon) => Calls.Add($"earcon {earcon}");
 }
 

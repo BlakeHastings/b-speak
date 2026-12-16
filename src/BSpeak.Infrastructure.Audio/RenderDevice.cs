@@ -35,6 +35,8 @@ public sealed class RenderDevice : IDisposable
         _options = options;
         _preroll = Math.Max(1, options.DeviceSampleRate * options.RenderPrerollMs / 1000);
         _keepAlive = options.KeepAliveDb is { } db && db < 0 ? (float)Math.Pow(10, db / 20.0) : 0f;
+        _duckGain = options.BargeInDuckDb is { } duck && duck < 0 ? (float)Math.Pow(10, duck / 20.0) : 1f;
+        _duck = new GainRamp(options.DeviceSampleRate);
     }
 
     /// <summary>Playback level for speech and tones, 0 to 1. The keep-alive floor is not scaled.</summary>
@@ -45,6 +47,24 @@ public sealed class RenderDevice : IDisposable
     }
 
     private volatile float _volume = 1f;
+
+    /// <summary>
+    /// Lowers speech and tones by <see cref="AudioOptions.BargeInDuckDb"/> (on) or brings them back (off), over a short
+    /// ramp so the change does not click. Used while a sound you made might still turn out to be noise.
+    /// </summary>
+    public bool Ducked
+    {
+        get => _ducked;
+        set
+        {
+            _ducked = value;
+            _duck.Target = value ? _duckGain : 1f;
+        }
+    }
+
+    private volatile bool _ducked;
+    private readonly float _duckGain;
+    private readonly GainRamp _duck;
 
     public int SampleRate => _options.DeviceSampleRate;
     public string DeviceName { get; private set; } = "";
@@ -140,7 +160,7 @@ public sealed class RenderDevice : IDisposable
             if (!_primed && _ring.Count > 0 && (_ring.Count >= _preroll || _endOfData)) _primed = true;
             var take = _primed ? Math.Min(n, _ring.Count) : 0;
             var gain = Volume;
-            for (var i = 0; i < take; i++) _scratch[i] = _ring.Dequeue() * gain;
+            for (var i = 0; i < take; i++) _scratch[i] = _ring.Dequeue() * gain * _duck.Next();
             // Fill the rest with a faint noise floor rather than digital silence, so devices that power down
             // on silence (many wireless headsets) stay awake and do not swallow the start of the next speech.
             for (var i = take; i < n; i++) _scratch[i] = NextNoise() * _keepAlive;
@@ -169,5 +189,32 @@ public sealed class RenderDevice : IDisposable
         try { _stream?.Dispose(); } catch { }
         _stream = null;
         _due.Writer.TryComplete();
+    }
+}
+
+/// <summary>
+/// A gain that moves to its <see cref="Target"/> in a straight line over <c>rampMs</c>, one step per sample, so a
+/// level change (ducking an agent while you might be starting to talk) has no click. <see cref="Target"/> may be set
+/// from any thread; <see cref="Next"/> belongs to the audio thread.
+/// </summary>
+public sealed class GainRamp(int sampleRate, int rampMs = 15)
+{
+    private readonly float _step = 1f / Math.Max(1, sampleRate * rampMs / 1000);
+    private volatile float _target = 1f;
+    private float _current = 1f;
+
+    public float Target
+    {
+        get => _target;
+        set => _target = Math.Clamp(value, 0f, 1f);
+    }
+
+    /// <summary>The gain for the next sample.</summary>
+    public float Next()
+    {
+        var target = _target;
+        if (_current < target) _current = Math.Min(target, _current + _step);
+        else if (_current > target) _current = Math.Max(target, _current - _step);
+        return _current;
     }
 }

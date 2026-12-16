@@ -9,7 +9,10 @@ namespace BSpeak.Infrastructure.Audio;
 /// by voice detection and segmented by the endpointer. Onset tells the room you started speaking; a
 /// committed turn goes to speech to text on its own worker so capture never stalls; an abandoned turn
 /// closes the turn with an empty transcript. Each onset gets a sequence number that its transcript (or its
-/// abandonment) carries, so the room matches them exactly. After every window the <see cref="UserFloor"/>
+/// abandonment) carries, so the room matches them exactly. With <see cref="AudioOptions.BargeInDuckDb"/> set
+/// (the default) the onset is provisional: the room ducks an agent's playback, and stops it only when the
+/// endpointer confirms the speech (it lasted <c>MinSpeechMs</c>); an abandoned onset restores it. A commit
+/// confirms its onset too, in case the endpointer never said so separately. After every window the <see cref="UserFloor"/>
 /// decides whether an agent may now have the floor, and the room hears it through
 /// <see cref="RoomService.ReleaseUserFloor"/>. An optional <see cref="ICaptureObserver"/> sees every window,
 /// result and release (session recording, turn metrics) without taking part.
@@ -28,6 +31,7 @@ public sealed class CapturePipeline(
     private readonly Channel<(float[] Audio, int Seq)> _utterances = Channel.CreateUnbounded<(float[], int)>(new UnboundedChannelOptions { SingleReader = true });
     private readonly UserFloor _floor = floor ?? new UserFloor(new FloorOptions(), options.OnsetThreshold, judge: null, "no end of turn model given", logger);
     private int _seq;
+    private bool _confirmed = true;
     private int _lastShipped;
 
     /// <summary>The floor rule in use.</summary>
@@ -82,17 +86,32 @@ public sealed class CapturePipeline(
         {
             case EndpointKind.Onset:
                 logger.LogDebug("[capture] speech onset");
-                room.SpeechOnset(++_seq);
+                _confirmed = false;
+                room.SpeechOnset(++_seq, provisional: options.BargeInDuckDb is not null);
+                break;
+            case EndpointKind.Confirmed:
+                Confirm();
                 break;
             case EndpointKind.Committed:
+                Confirm();
                 logger.LogDebug("[capture] utterance {Seconds:F1}s", result.Audio!.Length / 16_000.0);
                 _lastShipped = _seq;
                 _utterances.Writer.TryWrite((result.Audio, _seq));
                 break;
             case EndpointKind.Abandoned:
+                logger.LogDebug("[capture] onset dropped as noise");
                 room.Utterance("", _seq);
                 break;
         }
+    }
+
+    /// <summary>The current onset is speech, not noise: a barge-in it began now stops the agent.</summary>
+    private void Confirm()
+    {
+        if (_confirmed) return;
+        _confirmed = true;
+        logger.LogDebug("[capture] speech confirmed");
+        room.SpeechConfirmed(_seq);
     }
 
     private async Task TranscribeLoopAsync(CancellationToken ct)

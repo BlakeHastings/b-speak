@@ -48,6 +48,7 @@ public sealed class TurnObserver : ICaptureObserver, IDisposable
                 o.PreRollMs, o.MaxUtteranceSeconds, o.MuteMicWhilePlaying, o.DeviceSampleRate,
             },
             heuristics = new { stats.CutOffWindowSeconds, stats.TalkedOverWindowSeconds },
+            bargeIn = new { duckDb = o.BargeInDuckDb },
             floor = floor is null ? null : new
             {
                 rule = floor.UsesSmartTurn ? "smart-turn" : "fallback",
@@ -75,6 +76,9 @@ public sealed class TurnObserver : ICaptureObserver, IDisposable
             case EndpointKind.Onset:
                 _metrics.Onset(Seconds(end));
                 _recorder?.Event(new { type = "onset", sample = end, at = DateTimeOffset.UtcNow });
+                break;
+            case EndpointKind.Confirmed:
+                _recorder?.Event(new { type = "confirmed", sample = end, at = DateTimeOffset.UtcNow });
                 break;
             case EndpointKind.Committed:
                 var id = ++_utterances;
@@ -184,7 +188,7 @@ public sealed class TurnObserver : ICaptureObserver, IDisposable
     {
         if (_recorder is null) return;
         var stats = _metrics.Snapshot();
-        _recorder.Event(new { type = "end", sample = Samples, at = DateTimeOffset.UtcNow, stats.Commits, stats.BargeIns, stats.ProbableCutOffs, stats.ProbableTalkedOver, stats.FloorReleases });
+        _recorder.Event(new { type = "end", sample = Samples, at = DateTimeOffset.UtcNow, stats.Commits, stats.BargeIns, stats.ProbableCutOffs, stats.ProbableTalkedOver, stats.NoiseBargeIns, stats.FloorReleases });
         _recorder.Dispose();
     }
 }

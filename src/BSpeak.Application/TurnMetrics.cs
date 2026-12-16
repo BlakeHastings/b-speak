@@ -17,7 +17,7 @@ public enum TurnVerdictKind
 public sealed record TurnVerdict(TurnVerdictKind Kind, double SecondsAfterCommit);
 
 /// <param name="Commits">Turns the endpointer ended and sent to speech to text.</param>
-/// <param name="BargeIns">Times you started speaking while an agent was playing.</param>
+/// <param name="BargeIns">Times you started speaking while an agent was playing (an onset), counting the ones later dropped as noise (<see cref="NoiseBargeIns"/>).</param>
 /// <param name="ProbableCutOffs">
 /// Commits followed, within <paramref name="CutOffWindowSeconds"/> and before any agent speech began, by you speaking
 /// again (that turn itself committed). The endpointer probably ended your turn in the middle of a thought.
@@ -31,6 +31,12 @@ public sealed record TurnStats(int Commits, int BargeIns, int ProbableCutOffs, i
 {
     /// <summary>Times the capture side let an agent have the floor after you stopped, by why.</summary>
     public FloorReleaseCounts FloorReleases { get; init; } = new(0, 0, 0);
+
+    /// <summary>
+    /// Barge-ins the endpointer then dropped as too short to be speech (a cough, a click). With
+    /// <c>audio.bargeInDuckDb</c> set the agent was only ducked for them and carried on; without it they stopped it.
+    /// </summary>
+    public int NoiseBargeIns { get; init; }
 }
 
 /// <summary>Why the capture side let an agent have the floor after a turn of yours.</summary>
@@ -66,7 +72,8 @@ public sealed class TurnMetrics(double cutOffWindowSeconds = TurnMetrics.Default
     private double? _agentStartedAfterCommit;
     private bool _agentPlaying;
     private TurnVerdict? _pending;
-    private int _commits, _bargeIns, _cutOffs, _talkedOver;
+    private int _commits, _bargeIns, _cutOffs, _talkedOver, _noiseBargeIns;
+    private bool _bargeInOpen;
     private readonly int[] _releases = new int[3];
 
     public TurnStats Snapshot()
@@ -75,6 +82,7 @@ public sealed class TurnMetrics(double cutOffWindowSeconds = TurnMetrics.Default
             return new TurnStats(_commits, _bargeIns, _cutOffs, _talkedOver, cutOffWindowSeconds, talkedOverWindowSeconds)
             {
                 FloorReleases = new FloorReleaseCounts(_releases[0], _releases[1], _releases[2]),
+                NoiseBargeIns = _noiseBargeIns,
             };
     }
 
@@ -90,6 +98,7 @@ public sealed class TurnMetrics(double cutOffWindowSeconds = TurnMetrics.Default
         lock (_gate)
         {
             _pending = null;
+            _bargeInOpen = _agentPlaying;
             if (_agentPlaying)
             {
                 _bargeIns++;
@@ -109,6 +118,7 @@ public sealed class TurnMetrics(double cutOffWindowSeconds = TurnMetrics.Default
             _commits++;
             var verdict = _pending;
             _pending = null;
+            _bargeInOpen = false;
             if (verdict?.Kind == TurnVerdictKind.ProbableCutOff) _cutOffs++;
             else if (verdict?.Kind == TurnVerdictKind.ProbableTalkedOver) _talkedOver++;
             _lastCommit = seconds;
@@ -117,10 +127,15 @@ public sealed class TurnMetrics(double cutOffWindowSeconds = TurnMetrics.Default
         }
     }
 
-    /// <summary>The endpointer dropped the turn as noise: whatever it began does not count.</summary>
+    /// <summary>The endpointer dropped the turn as noise: whatever it began does not count, and a barge-in it began was noise.</summary>
     public void Abandoned(double seconds)
     {
-        lock (_gate) _pending = null;
+        lock (_gate)
+        {
+            _pending = null;
+            if (_bargeInOpen) _noiseBargeIns++;
+            _bargeInOpen = false;
+        }
     }
 
     /// <summary>An agent's speech began playing.</summary>

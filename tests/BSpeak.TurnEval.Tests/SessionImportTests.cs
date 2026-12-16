@@ -369,6 +369,33 @@ public sealed class SessionImportTests
     }
 
     [Fact]
+    public void Session_checks_tell_a_noise_barge_in_from_speech_and_time_the_duck_and_the_stop()
+    {
+        var w = Replay.WindowSeconds;
+        var p = new float[(int)(20 / w)];
+        void Voice(int from, int count) { for (var i = from; i < from + count; i++) p[i] = 0.9f; }
+        Voice(100, 6);     // a cough while the agent plays: onset at 5 windows, dropped (under 9)
+        Voice(200, 30);    // the wearer interrupting: onset at 5 windows, confirmed at 9
+        Voice(450, 30);    // speech with no agent playing: not a barge-in
+        EvalSpurt[] agents = [new(80 * w, 205 * w, "Atlas")];
+        var windows = Enumerable.Range(0, p.Length).Select(_ => new float[Endpointer.WindowSamples]).ToList();
+
+        var c = new SessionChecks();
+        c.AddBargeIns(windows, p, new AudioOptions(), agents);
+
+        Assert.Equal(2, c.BargeIns.Count);
+        var noise = c.BargeIns[0];
+        Assert.False(noise.Speech);
+        Assert.Equal(5 * w, noise.ToOnset, 6);
+        Assert.Null(noise.ToConfirmed);
+        var speech = c.BargeIns[1];
+        Assert.True(speech.Speech);
+        Assert.Equal(5 * w, speech.ToOnset, 6);       // 160 ms: where playback stopped before, and ducks now
+        Assert.Equal(9 * w, speech.ToConfirmed!.Value, 6); // 288 ms: where it stops now
+        Assert.Contains("2 dropped", new SessionChecks { BargeIns = { noise, noise } }.Describe("x"));
+    }
+
+    [Fact]
     public void Chunks_split_at_long_silences_pad_their_edges_and_cut_long_speech_without_gaps()
     {
         var w = Replay.WindowSeconds;

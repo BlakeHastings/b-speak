@@ -48,6 +48,7 @@ Without a mic, or to test: `bspeak utterance post "Atlas, what's the status?"` t
 | `tts.phonon.voices`, `tts.kokoro.voices` | six built-in voices each | Phonon names come from Gradium's catalog; voices map across providers by position |
 | `audio.inputDevice`, `audio.outputDevice` | `default` | A name fragment or index from `bspeak device list` |
 | `audio.endOfTurnSilenceMs` | `750` | How long a pause ends your turn and sends your words to the agents (they start thinking; they may not speak yet) |
+| `audio.bargeInDuckDb` | `-12` | When you seem to start talking over an agent, its voice drops by this much at once, and stops only once the sound has lasted long enough to be speech (about 0.3 s). A cough or a click is dropped as noise and the agent carries on at full level. `null` stops the agent at the first sound, cough or not |
 | `turn.smartTurn` | `true` | Decide when an agent may start talking (the floor) with Pipecat's Smart Turn model (8.7 MB, downloaded on first use), which hears whether you sound finished. `false`, or a missing or failing model, opens the floor `turn.floorFallbackGapMs` after you stop. `bspeak host get` shows which rule is in force under `audio.floor` |
 | `turn.floorMinSilenceMs` | `1200` | The floor never opens before this much silence. Lower answers sooner and talks over more thinking pauses |
 | `turn.floorThreshold` | `0.7` | How sure Smart Turn must be that you finished. Higher holds the floor more often (fewer talk-overs, more waits up to the cap). Measured under ONNX Runtime 1.22.0 |
@@ -60,7 +61,7 @@ Without a mic, or to test: `bspeak utterance post "Atlas, what's the status?"` t
 | `audio.enabled` | `true` | `false` runs without devices |
 | `room.shutdownWhenEmptySeconds` | `10` | Once the last agent has left and nothing is left to play, the host stops after this many seconds unless someone joins. A host nobody has joined yet keeps running. `null` or `0` keeps it running until `bspeak host delete` |
 
-The host log is `~/.bspeak/host.log`; `bspeak host get` shows audio state, devices, who is in the room, and `turnTaking`: how many turns ended, how many times you talked over an agent, two counts of probable cut-offs (you started again within 2 s of a turn ending, before any agent spoke; or an agent started within 1.5 s and you talked over it), and `floorReleases`: how many times the floor opened because Smart Turn heard you finish, because the cap was reached, or by the fixed gap. The cut-off counts are heuristics, so they say "probable".
+The host log is `~/.bspeak/host.log`; `bspeak host get` shows audio state, devices, who is in the room, and `turnTaking`: how many turns ended, how many times you talked over an agent (`bargeIns`, and `noiseBargeIns`: how many of those were sounds too short to be speech, which only ducked the agent), two counts of probable cut-offs (you started again within 2 s of a turn ending, before any agent spoke; or an agent started within 1.5 s and you talked over it), and `floorReleases`: how many times the floor opened because Smart Turn heard you finish, because the cap was reached, or by the fixed gap. The cut-off counts are heuristics, so they say "probable".
 
 ## Layout
 

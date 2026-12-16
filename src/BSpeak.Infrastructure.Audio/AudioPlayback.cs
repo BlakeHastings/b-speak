@@ -36,6 +36,8 @@ public sealed class AudioPlayback(RenderDevice render, ITextToSpeech tts, ILogge
         render.Flush();
     }
 
+    public void Duck(bool on) => render.Ducked = on;
+
     public void PlayEarcon(Earcon earcon) => _work.Writer.TryWrite(new EarconWork(earcon));
 
     public async Task RunAsync(CancellationToken ct)

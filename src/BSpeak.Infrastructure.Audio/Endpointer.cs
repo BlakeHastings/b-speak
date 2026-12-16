@@ -1,6 +1,6 @@
 namespace BSpeak.Infrastructure.Audio;
 
-public enum EndpointKind { None, Onset, Committed, Abandoned }
+public enum EndpointKind { None, Onset, Committed, Abandoned, Confirmed }
 
 /// <param name="Audio">The utterance audio at 16 kHz, for <see cref="EndpointKind.Committed"/>.</param>
 public readonly record struct EndpointResult(EndpointKind Kind, float[]? Audio = null)
@@ -10,10 +10,14 @@ public readonly record struct EndpointResult(EndpointKind Kind, float[]? Audio =
 
 /// <summary>
 /// Turns per-window voice probabilities into turn boundaries. Speech that lasts <c>OnsetMs</c> announces
-/// <see cref="EndpointKind.Onset"/> (you started talking: barge-in). Pauses shorter than the end-of-turn
-/// silence stay in the same utterance. When the turn ends it is either <see cref="EndpointKind.Committed"/>
-/// with its audio, or <see cref="EndpointKind.Abandoned"/> when it was too short to be speech, so the room
-/// can close the turn it opened.
+/// <see cref="EndpointKind.Onset"/> (you may have started talking). Once it has lasted <c>MinSpeechMs</c> it is
+/// <see cref="EndpointKind.Confirmed"/>: the turn can no longer be dropped as noise, so a barge-in may now stop an
+/// agent for good. Pauses shorter than the end-of-turn silence stay in the same utterance. When the turn ends it is
+/// either <see cref="EndpointKind.Committed"/> with its audio, or <see cref="EndpointKind.Abandoned"/> when it was too
+/// short to be speech, so the room can close the turn it opened and undo what the onset began. Every announced turn
+/// ends in exactly one of the two. A committed turn was confirmed first, unless it ended in the very window its speech
+/// reached <c>MinSpeechMs</c> (only possible when <c>OnsetMs</c> is at least <c>MinSpeechMs</c>, or at the utterance
+/// length cap), so a consumer should treat a commit as confirming its turn too.
 /// </summary>
 public sealed class Endpointer
 {
@@ -29,7 +33,7 @@ public sealed class Endpointer
     private State _state = State.Idle;
     private int _speechFrames;
     private int _silenceFrames;
-    private bool _announced;
+    private bool _announced, _confirmed;
 
     public Endpointer(AudioOptions o)
     {
@@ -64,6 +68,7 @@ public sealed class Endpointer
                     _speechFrames = 1;
                     _silenceFrames = 0;
                     _announced = false;
+                    _confirmed = false;
                     return MaybeAnnounce();
                 }
                 _preRoll.Enqueue(window);
@@ -86,15 +91,25 @@ public sealed class Endpointer
                     return MaybeAnnounce();
                 }
                 _silenceFrames++;
-                return _silenceFrames >= _endFrames || _segment.Count >= _maxFrames ? Finish() : EndpointResult.None;
+                return _silenceFrames >= _endFrames || _segment.Count >= _maxFrames ? Finish() : MaybeAnnounce();
         }
     }
 
+    /// <summary>
+    /// Onset once the speech has lasted <c>OnsetMs</c>, then Confirmed once it has lasted <c>MinSpeechMs</c>: in the
+    /// same window that gets there, or the next one when both thresholds fall in a single window.
+    /// </summary>
     private EndpointResult MaybeAnnounce()
     {
-        if (_announced || _speechFrames < _onsetFrames) return EndpointResult.None;
-        _announced = true;
-        return new EndpointResult(EndpointKind.Onset);
+        if (!_announced)
+        {
+            if (_speechFrames < _onsetFrames) return EndpointResult.None;
+            _announced = true;
+            return new EndpointResult(EndpointKind.Onset);
+        }
+        if (_confirmed || _speechFrames < _minSpeechFrames) return EndpointResult.None;
+        _confirmed = true;
+        return new EndpointResult(EndpointKind.Confirmed);
     }
 
     private EndpointResult Finish()
@@ -107,6 +122,7 @@ public sealed class Endpointer
         _speechFrames = 0;
         _silenceFrames = 0;
         _announced = false;
+        _confirmed = false;
         if (!announced) return EndpointResult.None;
         if (!enough) return new EndpointResult(EndpointKind.Abandoned);
         var audio = new float[segment.Sum(s => s.Length)];

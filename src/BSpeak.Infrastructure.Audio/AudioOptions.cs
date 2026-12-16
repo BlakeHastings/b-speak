@@ -32,6 +32,14 @@ public sealed class AudioOptions
     /// <summary>Utterances shorter than this are treated as noise.</summary>
     public int MinSpeechMs { get; set; } = 300;
 
+    /// <summary>
+    /// How far an agent's playback drops, in dB, from the moment you seem to start talking (<see cref="OnsetMs"/>) until
+    /// the sound has lasted <see cref="MinSpeechMs"/>. Then it stops; if the sound is dropped as noise instead (a cough, a
+    /// click), playback comes back to full level and the agent carries on. Null stops playback at the onset, as before
+    /// this setting existed, so a cough stops the agent too.
+    /// </summary>
+    public double? BargeInDuckDb { get; set; } = -12;
+
     /// <summary>Silence that ends your turn. Pauses shorter than this stay in the same utterance.</summary>
     public int EndOfTurnSilenceMs { get; set; } = 750;
 

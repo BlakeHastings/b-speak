@@ -2,7 +2,7 @@
 
 Two things for answering "how often does it cut me off?" from real use rather than guesswork:
 
-- **Live counts**, always on: `bspeak host get` shows `turnTaking` with the number of commits, barge-ins, the two probable cut-off heuristics below, and floor releases by reason (`floorReleases`). The host log gets a `[turns]` line for each probable cut-off.
+- **Live counts**, always on: `bspeak host get` shows `turnTaking` with the number of commits, barge-ins (and how many of them were noise), the two probable cut-off heuristics below, and floor releases by reason (`floorReleases`). The host log gets a `[turns]` line for each probable cut-off.
 - **Session recording**, off unless you turn it on: the mic exactly as the endpointer heard it, plus the turn events, so a session can be replayed offline against a changed endpointer.
 
 ## Privacy
@@ -20,7 +20,8 @@ Recording writes your voice to disk. It is off by default. When `audio.recordSes
 All times are in the capture clock: seconds of audio fed to the endpointer (the sample offsets below, divided by 16 000).
 
 - **Commit**: the endpointer ended your turn and sent it to speech to text.
-- **Barge-in**: the endpointer heard you start (onset) while an agent's speech was playing.
+- **Barge-in**: the endpointer heard you start (onset) while an agent's speech was playing. With `audio.bargeInDuckDb` set (the default) the onset only ducks the agent; it stops once the sound lasts `minSpeechMs` (a `confirmed` event).
+- **Noise barge-in** (`noiseBargeIns`): a barge-in the endpointer then dropped as too short to be speech. With ducking the agent carried on at full level; without it, it was stopped.
 - **Probable cut-off**: after a commit, your next onset came within **2 s** of the commit, before any agent speech began playing. The endpointer probably ended your turn mid-thought. Logged as `[turns] probable cut-off: resumed 0.9 s after commit`.
 - **Probable talked-over**: a barge-in on agent speech that began within **1.5 s** of your previous commit. The agent probably started over the rest of your thought.
 
@@ -43,8 +44,9 @@ One JSON object per line. Every line has `type`, `sample` (offset into the WAV, 
 
 | `type` | When | Other fields |
 |---|---|---|
-| `session` | first line | `version` (1), `sampleRate`, `windowSamples`, `wav` (file name), `audio` (what the samples are), `endpointer` (every endpointer setting in force: `onsetThreshold`, `offsetThreshold`, `onsetMs`, `minSpeechMs`, `endOfTurnSilenceMs`, `preRollMs`, `maxUtteranceSeconds`, `muteMicWhilePlaying`, `deviceSampleRate`), `heuristics` (`cutOffWindowSeconds`, `talkedOverWindowSeconds`), `floor` (the floor rule in force: `rule` `smart-turn` or `fallback`, `fallbackReason` when there is one, `minSilenceMs`, `threshold`, `recheckMs`, `capMs`, `capFrom` (`ship`), `fallbackGapMs`) |
+| `session` | first line | `version` (1), `sampleRate`, `windowSamples`, `wav` (file name), `audio` (what the samples are), `endpointer` (every endpointer setting in force: `onsetThreshold`, `offsetThreshold`, `onsetMs`, `minSpeechMs`, `endOfTurnSilenceMs`, `preRollMs`, `maxUtteranceSeconds`, `muteMicWhilePlaying`, `deviceSampleRate`), `heuristics` (`cutOffWindowSeconds`, `talkedOverWindowSeconds`), `bargeIn` (`duckDb`: `audio.bargeInDuckDb`, null when an onset stops playback at once), `floor` (the floor rule in force: `rule` `smart-turn` or `fallback`, `fallbackReason` when there is one, `minSilenceMs`, `threshold`, `recheckMs`, `capMs`, `capFrom` (`ship`), `fallbackGapMs`) |
 | `onset` | the endpointer announced you started speaking (the end of the window where it did) | |
+| `confirmed` | the sound since that onset lasted `minSpeechMs`: it is speech, and a barge-in now stops the agent (older hosts did not write it; their header has no `bargeIn`) | |
 | `committed` | the endpointer ended your turn | `utterance` (1, 2, ...), `startSample` (first sample of the audio sent to speech to text, pre-roll included) |
 | `abandoned` | a turn was dropped as too short to be speech | |
 | `transcript` | speech to text returned, seconds later | `utterance`, `text`; `sample` is the commit's offset, `arrivedAtSample` when the text arrived |
@@ -54,7 +56,7 @@ One JSON object per line. Every line has `type`, `sample` (offset into the WAV, 
 | `playback-started` | an agent's speech began playing | `speechId`, `participant` |
 | `playback-finished` | it played to the end | `speechId`, `participant` |
 | `playback-interrupted` | it was cut off (you talked, or playback failed) | `speechId`, `participant`, `heardThrough` (sentences heard) |
-| `end` | last line, on any clean stop (including the empty-room stop) | `commits`, `bargeIns`, `probableCutOffs`, `probableTalkedOver`, `floorReleases` (`smartTurn`, `cap`, `fallback`) |
+| `end` | last line, on any clean stop (including the empty-room stop) | `commits`, `bargeIns`, `probableCutOffs`, `probableTalkedOver`, `noiseBargeIns`, `floorReleases` (`smartTurn`, `cap`, `fallback`) |
 
 Playback events come from the room's event log and are stamped with the capture clock when the observer sees them, a few milliseconds late at most.
 
