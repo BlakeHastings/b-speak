@@ -1,0 +1,27 @@
+# Weekly dependency updates. The commit prefixes keep Dependabot's PR titles valid Conventional Commits
+# (build(deps): ..., ci(deps): ...), so they pass the pr-title check and stay out of the changelog.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      nuget:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      actions:
+        patterns: ["*"]

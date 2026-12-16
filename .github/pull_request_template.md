@@ -9,6 +9,8 @@ This description is public too and can end up in the release notes. See CONTRIBU
 
 ## What and why
 
+Closes #
+
 
 
 ## Checklist

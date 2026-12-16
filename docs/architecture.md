@@ -1,6 +1,6 @@
 # Architecture
 
-Status: v1 is built: domain, application core, host, CLI, local and remote speech engines, and headset audio. Install with `scripts/install.sh`. The visual version of this document is `docs/model.html`.
+Status: v1 is built: domain, application core, host, CLI, local and remote speech engines, and headset audio. Install it as the [README](../README.md#quick-start) says, or from a clone as [development.md](development.md) says. The visual version of this document is `docs/model.html`.
 
 ## What b-speak is
 

@@ -1,0 +1,51 @@
+name: Bug report
+description: Something in b-speak does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. Issues are public: please leave out anything from your
+        recordings or transcripts, and anything personal from logs.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. bspeak host delete
+        2. bspeak utterance post "Atlas, what's the status?"
+        3. ...
+  - type: input
+    id: version
+    attributes:
+      label: b-speak version
+      description: The output of `bspeak --version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [Windows, macOS (Apple silicon), Linux (x64), Other]
+    validations:
+      required: true
+  - type: input
+    id: harness
+    attributes:
+      label: Agent harness
+      description: Claude Code, Codex, OpenCode, Cursor, a script, ...
+  - type: textarea
+    id: host
+    attributes:
+      label: Host status and log
+      description: |
+        The output of `bspeak host get`, and the relevant lines from `~/.bspeak/host.log`.
+        The log can contain what was said in the room: remove any of that before posting.
+      render: text
