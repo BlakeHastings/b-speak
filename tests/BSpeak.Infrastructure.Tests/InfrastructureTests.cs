@@ -18,7 +18,7 @@ public sealed class EndpointerTests
         var e = new Endpointer(Options);
         Assert.Empty(Feed(e, 0.0f, 10));
         var speaking = Feed(e, 0.9f, 40);
-        Assert.Equal([EndpointKind.Onset], speaking.Select(r => r.Kind));
+        Assert.Equal([EndpointKind.Onset, EndpointKind.Confirmed], speaking.Select(r => r.Kind));
         Assert.Empty(Feed(e, 0.0f, 20));                   // a pause shorter than 900 ms keeps the turn open
         var ended = Feed(e, 0.0f, 20);
         var committed = Assert.Single(ended);
@@ -33,7 +33,7 @@ public sealed class EndpointerTests
         var e = new Endpointer(Options);
         Feed(e, 0.9f, 20);
         Assert.Empty(Feed(e, 0.1f, 15));
-        Assert.Empty(Feed(e, 0.9f, 20));                    // resumed: no second onset
+        Assert.Empty(Feed(e, 0.9f, 20));                    // resumed: no second onset or confirmation
         Assert.Equal(EndpointKind.Committed, Assert.Single(Feed(e, 0.0f, 40)).Kind);
     }
 
@@ -51,6 +51,43 @@ public sealed class EndpointerTests
         var e = new Endpointer(Options);
         Assert.Equal([EndpointKind.Onset], Feed(e, 0.9f, 6).Select(r => r.Kind));
         Assert.Equal(EndpointKind.Abandoned, Assert.Single(Feed(e, 0.0f, 40)).Kind);
+    }
+
+    [Fact]
+    public void Speech_is_confirmed_once_it_lasts_the_minimum_and_never_before()
+    {
+        var e = new Endpointer(Options);
+        var kinds = Enumerable.Range(0, 12).Select(_ => e.Process(Window, 0.9f).Kind).ToList();
+        // Onset at the 5th voiced window (160 ms), confirmation at the 9th (288 ms, MinSpeechMs 300 rounded to windows).
+        Assert.Equal(EndpointKind.Onset, kinds[4]);
+        Assert.Equal(EndpointKind.Confirmed, kinds[8]);
+        Assert.Equal(2, kinds.Count(k => k != EndpointKind.None));
+    }
+
+    [Fact]
+    public void A_sound_too_short_to_be_speech_is_never_confirmed()
+    {
+        var e = new Endpointer(Options);
+        var results = Feed(e, 0.9f, 6).Concat(Feed(e, 0.0f, 5)).Concat(Feed(e, 0.9f, 2)).Concat(Feed(e, 0.0f, 40));
+        Assert.Equal([EndpointKind.Onset, EndpointKind.Abandoned], results.Select(r => r.Kind));
+    }
+
+    [Fact]
+    public void Speech_split_by_a_short_pause_is_confirmed_when_its_voiced_windows_add_up()
+    {
+        var e = new Endpointer(Options);
+        Assert.Equal([EndpointKind.Onset], Feed(e, 0.9f, 6).Select(r => r.Kind));
+        Assert.Empty(Feed(e, 0.1f, 5));
+        Assert.Equal([EndpointKind.Confirmed], Feed(e, 0.9f, 3).Select(r => r.Kind));
+    }
+
+    [Fact]
+    public void When_onset_and_minimum_speech_meet_in_one_window_the_confirmation_follows_a_window_later()
+    {
+        var e = new Endpointer(new AudioOptions { OnsetMs = 300, MinSpeechMs = 160 });
+        var kinds = Enumerable.Range(0, 11).Select(_ => e.Process(Window, 0.9f).Kind).ToList();
+        Assert.Equal(EndpointKind.Onset, kinds[8]);
+        Assert.Equal(EndpointKind.Confirmed, kinds[9]);
     }
 
     [Fact]
@@ -165,5 +202,25 @@ public sealed class AudioFormatTests
         var tone = Earcons.Render(BSpeak.Application.Earcon.ListeningPaused, 48_000);
         Assert.InRange(tone.Length / 48_000.0, 0.15, 0.4);
         Assert.All(tone, s => Assert.InRange(s, -0.2f, 0.2f));
+    }
+}
+
+public sealed class GainRampTests
+{
+    [Fact]
+    public void Ducking_ramps_down_and_back_without_a_jump()
+    {
+        var ramp = new GainRamp(sampleRate: 48_000, rampMs: 10);   // 480 samples end to end
+        Assert.Equal(1f, ramp.Next());
+
+        ramp.Target = 0.25f;
+        var down = Enumerable.Range(0, 600).Select(_ => ramp.Next()).ToList();
+        Assert.All(down.Zip(down.Skip(1)), p => Assert.InRange(p.First - p.Second, 0f, 1f / 480 + 1e-6f));
+        Assert.Equal(0.25f, down[^1], 4);
+        Assert.True(down[100] > 0.25f);                             // still on its way down after ~2 ms
+
+        ramp.Target = 1f;
+        var up = Enumerable.Range(0, 600).Select(_ => ramp.Next()).ToList();
+        Assert.Equal(1f, up[^1], 4);
     }
 }

@@ -247,7 +247,7 @@ const lanes = [
       { n: "PATCH listening", http: "PATCH /api/listening {mode, wakeWord?}", cli: "listening patch --mode wake-word --wake-word \"hey room\"", by: ["You"], ev: ["ListeningModeChanged"], rules: ["mode-invalid", "wake-word-required"],
         note: "always is the v1 default. wake-word mode is designed but not built yet." },
       { n: "Begin user turn", internal: true, by: ["Audio pipeline"], ev: ["UserStartedSpeaking"], rules: [],
-        note: "Raised the moment voice detection hears speech onset, before any transcript exists. This is what makes barge-in instant." },
+        note: "Raised the moment voice detection hears speech onset, before any transcript exists. From the mic it ducks playback at once; the barge-in follows when the sound is confirmed as speech." },
       { n: "Record utterance", internal: true, by: ["Audio pipeline"], ev: ["UserSpoke", "UtteranceDiscarded", "ListeningPaused", "ListeningResumed"], rules: [],
         note: "A whole-utterance control phrase becomes ListeningPaused or ListeningResumed instead of UserSpoke. Otherwise the address resolver sets addressedTo and focus. While paused, only the resume phrase is accepted and everything else becomes UtteranceDiscarded with no text." },
       { n: "Grant floor", internal: true, by: ["Host"], ev: ["FloorGranted"], rules: [],
@@ -283,7 +283,7 @@ const policies = [
   { n: "Participant timeout", on: [], clock: true, then: "DELETE participant", row: "ParticipantJoined", note: "On a clock tick: a participant silent past the window is removed." },
   { n: "Withdraw on leave", on: ["ParticipantLeft"], then: "DELETE speech", note: "Anything the leaving participant had queued is withdrawn." },
   { n: "Earcon", on: ["ListeningPaused", "ListeningResumed"], then: null, ext: "ext:headset", note: "Plays a short distinct tone so you know the state without looking." },
-  { n: "Barge-in", on: ["UserStartedSpeaking"], then: "Interrupt", note: "Only when a speech is playing. Playback stops within one audio frame." },
+  { n: "Barge-in", on: ["UserStartedSpeaking"], then: "Interrupt", note: "Only when a speech is playing. From the mic: playback is ducked at the onset and stopped once the sound lasts minSpeechMs (about 128 ms later); a sound dropped as noise brings it back to full level with nothing interrupted. Typed: playback stops within one audio frame." },
   { n: "Play on grant", on: ["FloorGranted"], then: "Start playback", ext: "ext:tts", note: "Synthesizes sentence by sentence and starts as soon as the first is ready." },
   { n: "Next speaker", on: ["SpeechQueued", "PlaybackFinished", "SpeechInterrupted", "SpeechWithdrawn"], then: "Grant floor", row: "PlaybackFinished", note: "Grants the oldest queued speech once nobody holds the floor and the gap after your last words has passed." },
 ];

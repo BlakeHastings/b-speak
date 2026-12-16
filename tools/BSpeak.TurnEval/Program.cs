@@ -77,7 +77,9 @@ switch (command)
               --clip-stretched               sessions only: end each word at its first inner silence of 0.3 s or more (the
                                              candidate fix for issue #9), to measure what stretched words change
               --session-checks               per recording: agent speech the mic picked up, words stretched over a commit
-                                             (issue #9), and how soon the wearer resumed after each commit
+                                             (issue #9), how soon the wearer resumed after each commit, and for sessions
+                                             each barge-in: speech or noise, and how long before it ducks and stops the
+                                             agent (issue #14)
               --only id1,id2                 only these recordings
               --exclude ID@FROM-TO           leave seconds FROM to TO of a recording out (audio fed as silence, its words
                                              dropped), e.g. where the wearer was talking to someone else (repeatable)
@@ -221,6 +223,8 @@ namespace BSpeak.TurnEval
                 if (opts.Has("session-checks"))
                     checks[recording.Id] = SessionChecks.Compute(words, recording.Others, probabilities, replays[(0, recording.Id)].Commits,
                         configs[0].Options.OnsetThreshold, configs[0].Options.EndOfTurnSilenceMs / 1000.0);
+                if (opts.Has("session-checks") && recording.Live is not null)
+                    checks[recording.Id].AddBargeIns(windows, probabilities, configs[0].Options, recording.Others);
                 // Sessions only: commits that would be cut-offs if the voice Whisper wrote no word for were a filler.
                 if (recording.Live is { } session)
                     fillerCutOffs[recording.Id] = SessionImporter.FillerCutOffs(recording.Id, words, recording.Others, recording.Turns ?? rules,

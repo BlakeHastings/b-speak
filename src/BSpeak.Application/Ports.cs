@@ -30,6 +30,12 @@ public interface IPlayback
     /// <summary>Stops a speech now and discards anything buffered for it (barge-in).</summary>
     void Stop(string speechId);
 
+    /// <summary>
+    /// Lowers everything playing (on) while a sound you made may still turn out to be noise, or brings it back to
+    /// full level (off). Playback goes on underneath either way; nothing is dropped.
+    /// </summary>
+    void Duck(bool on);
+
     void PlayEarcon(Earcon earcon);
 }
 

@@ -31,6 +31,9 @@ public sealed class RoomService
     private string? _announcing;
     private int _speechCounter;
     private int _handoffCounter;
+    private int? _onsetPending;
+    private int? _provisional;
+    private bool _ducked;
 
     /// <param name="shutdownWhenEmpty">
     /// How long the room must stay empty and quiet, after someone has been in it, before <see cref="ShouldShutDown"/>
@@ -352,15 +355,49 @@ public sealed class RoomService
 
     // ================= audio pipeline (capture side)
 
+    /// <summary>
+    /// You started speaking. You count as speaking from here (the floor stays shut), and whoever is playing is stopped
+    /// (barge-in). A <paramref name="provisional"/> onset is a sound that may still turn out to be noise: playback is
+    /// only ducked, and is stopped by <see cref="SpeechConfirmed"/> or brought back by the empty <see cref="Utterance"/>
+    /// that drops the onset. Nothing is interrupted, and so nothing reaches an inbox, until then.
+    /// </summary>
     /// <param name="seq">The capture side's number for this onset, carried again by its transcript. Null when typed.</param>
-    public void SpeechOnset(int? seq = null) => Run(() => _room.BeginUserTurn(_clock.Now, seq));
+    /// <param name="provisional">Duck rather than stop until the onset is confirmed or dropped. Needs a <paramref name="seq"/>.</param>
+    public void SpeechOnset(int? seq = null, bool provisional = false) => Run(() =>
+    {
+        // Read by the barge-in policy when the events commit, at the end of this command; Run clears it after.
+        _onsetPending = provisional ? seq : null;
+        _room.BeginUserTurn(_clock.Now, seq);
+    });
+
+    /// <summary>
+    /// The provisional onset <paramref name="seq"/> lasted long enough to be speech: stop whoever is playing, as a
+    /// barge-in at the onset would have. Ignored for any other onset.
+    /// </summary>
+    public void SpeechConfirmed(int seq) => Run(() =>
+    {
+        if (_provisional != seq) return;
+        _provisional = null;
+        BargeIn();
+        Unduck();
+    });
 
     /// <summary>A finished transcript (empty when the turn was abandoned or held no words).</summary>
     /// <param name="seq">
     /// The number its onset carried. With one (the mic), the floor waits for <see cref="ReleaseUserFloor"/>; without one
-    /// (typed), it opens the room's user gap later.
+    /// (typed), it opens the room's user gap later. An empty transcript for a provisional onset that was never confirmed
+    /// is a noise: ducked playback comes back to full level and the agent carries on.
     /// </param>
-    public void Utterance(string transcript, int? seq = null) => Run(() => _room.RecordUtterance(transcript, _clock.Now, seq));
+    public void Utterance(string transcript, int? seq = null) => Run(() =>
+    {
+        if (seq is not null && seq == _provisional)
+        {
+            _provisional = null;
+            if (!string.IsNullOrWhiteSpace(transcript)) BargeIn();
+            Unduck();
+        }
+        _room.RecordUtterance(transcript, _clock.Now, seq);
+    });
 
     /// <summary>
     /// The capture side decided an agent may have the floor after every mic utterance up to <paramref name="through"/>
@@ -420,6 +457,12 @@ public sealed class RoomService
     {
         _room.ExpireIdle(_clock.Now, name => _openWaits.ContainsKey(name));
         _room.TryGrantFloor(_clock.Now);
+        // The room gave up on an onset the capture side never closed: do not leave playback ducked for good.
+        if (_provisional is not null && !_room.UserSpeaking)
+        {
+            _provisional = null;
+            Unduck();
+        }
         CheckEmpty();
     });
 
@@ -446,7 +489,8 @@ public sealed class RoomService
         switch (e)
         {
             case UserStartedSpeaking:
-                BargeIn();
+                if (_onsetPending is { } provisional) Duck(provisional);
+                else BargeIn();
                 break;
             case UserSpoke:
                 WithdrawStaleSpeech();
@@ -525,6 +569,27 @@ public sealed class RoomService
     }
 
     /// <summary>
+    /// You may have started speaking, but the sound is still too short to tell from noise: lower whatever is playing
+    /// (or about to) and wait for <see cref="SpeechConfirmed"/> or the onset being dropped. The speech keeps the floor
+    /// and keeps playing underneath, so nothing is interrupted that might have to be undone.
+    /// </summary>
+    private void Duck(int seq)
+    {
+        _provisional = seq;
+        if (_ducked || (_room.FloorHolder is null && _announcing is null)) return;
+        _ducked = true;
+        _effects.Add(() => _playback.Duck(true));
+    }
+
+    /// <summary>Brings ducked playback back to full level. Runs after any stop added before it.</summary>
+    private void Unduck()
+    {
+        if (!_ducked) return;
+        _ducked = false;
+        _effects.Add(() => _playback.Duck(false));
+    }
+
+    /// <summary>
     /// You started speaking: stop whoever holds the floor at once. A speech that had not started yet is
     /// withdrawn rather than put back, so the agent decides whether it still wants to say it.
     /// </summary>
@@ -569,7 +634,11 @@ public sealed class RoomService
         {
             _effects = [];
             try { result = command(); }
-            finally { Commit(); }
+            finally
+            {
+                try { Commit(); }
+                finally { _onsetPending = null; }
+            }
             effects = _effects;
         }
         foreach (var effect in effects) effect();

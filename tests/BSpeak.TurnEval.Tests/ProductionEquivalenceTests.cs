@@ -90,6 +90,7 @@ public sealed class ProductionEquivalenceTests(ITestOutputHelper output)
     {
         public void Play(PlaybackRequest request) { }
         public void Stop(string speechId) { }
+        public void Duck(bool on) { }
         public void PlayEarcon(Earcon earcon) { }
     }
 

@@ -799,7 +799,7 @@ speech meant for b-speak, 19 of them on Smart Turn and 5 at the cap.
 - **Barge-ins.** Of the 6 onsets while an agent was playing, 4 are the owner deliberately interrupting (after 8.7 to
   24 s of agent speech). **2 were sounds too short to be speech** (abandoned under `MinSpeechMs`), and each stopped the
   agent's playback anyway; after the first, the owner had to ask the agent to repeat itself. That is not a floor
-  problem, but it is the one live failure these sessions show (see the recommendations).
+  problem, but it is the one live failure these sessions show. Fixed by ducking (issue #14, "Barge-ins on a noise" below).
 
 ### Spot check by ear
 
@@ -897,6 +897,38 @@ at 750 or at 500 ms** on either view of the owner's speech, and it does not appl
 cut-offs either (the one committed utterance with no Whisper word was a noise the live transcriber also heard as
 nothing). On real speech the stretched word does not mis-score a turn, so the importer is left as it is.
 
+### Barge-ins on a noise (issue #14)
+
+The endpointer announces an onset after `OnsetMs` (160 ms) of voice but drops a turn shorter than `MinSpeechMs` (300
+ms) as noise, and only once the end-of-turn silence has followed it. Playback used to stop at the onset, so a cough
+stopped the agent for good. Two fixes were possible: duck playback at the onset and stop it only once the sound lasts
+`MinSpeechMs`, or stop at the onset and resume (or replay the interrupted sentence) when the onset is dropped. b-speak
+ducks (`audio.bargeInDuckDb`, -12 dB):
+
+- **A real barge-in still registers at the onset.** The agent drops audibly at the same moment it used to stop, and
+  goes silent 128 ms later. Resuming would keep the full stop at the onset, but a cough would then silence the agent for
+  about 0.75 s (the end-of-turn silence the endpointer waits for before dropping it) and bring it back mid-word, or
+  repeat a sentence.
+- **Nothing is lost on a noise.** The agent keeps talking underneath at a quarter of the level and comes back to full
+  level when the onset is dropped; with a resume, the owner would hear a gap.
+- **Nothing has to be undone.** Until the sound is speech, no speech is interrupted or withdrawn, so no
+  `speech-interrupted` reaches the agent's inbox and `probable talked-over` and the barge-in counts see only real
+  interruptions. A resume or replay would have to take back an interruption the agent may already have read.
+
+`run --session-checks` replays the production endpointer over each session and lists every onset inside agent speech:
+whether it committed (speech) or was dropped (noise), and for speech how long after its first voiced window the onset
+and the confirmation came. On the owner sessions it finds the same 6 barge-ins as the live host:
+
+| Barge-ins | Speech | Noise | Agent goes quiet (before: stops; after: ducks) | Agent stops (after) | Added before the stop | Noise: ducked for |
+|---|---|---|---|---|---|---|
+| 6 | 4 | 2 | 160 ms (every one) | 288 ms (every one) | 128 ms | 736 and 768 ms, then full level |
+
+Times are from the first voiced window to the end of the window where the endpointer decided, the same for before and
+after; the device's own output latency (one PortAudio buffer) and the 15 ms ramp come on top of both. With ducking,
+both noises would have left the agent talking, and none of the 4 deliberate interruptions changes except the 128 ms
+between the duck and the stop. Live, `turnTaking.noiseBargeIns` counts the barge-ins that turned out to be noise, and a
+recording now has a `confirmed` event for each onset that became speech.
+
 ### Result
 
 **Today's defaults are right for this speaker, and no default changes.** At today's settings no flag on speech meant
@@ -905,7 +937,7 @@ mid-sentence cut-offs on the owner's speech (ship 500 ms) or adds talk-overs on 
 the owner does not wait on today. Two things are worth doing outside these settings:
 
 - **A noise should not stop an agent.** Two of six live barge-ins were sounds too short to be speech that still cut
-  the agent off. Stopping playback only once an onset has lasted `MinSpeechMs` (or resuming it when the onset is
-  abandoned) would have kept both.
+  the agent off. Done: playback is now ducked at the onset and stopped only once the onset has lasted `MinSpeechMs`
+  (see "Barge-ins on a noise" above).
 - **Record more.** 2.4 minutes of speech meant for the room is enough to check AMI's direction, not to tune. Rerun
   this section when the owner has a few hours of their own speech.

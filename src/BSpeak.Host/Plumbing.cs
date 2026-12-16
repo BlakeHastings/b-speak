@@ -27,6 +27,7 @@ public sealed class PlaybackRouter : IPlayback
 
     public void Play(PlaybackRequest request) => Route(p => p.Play(request));
     public void Stop(string speechId) => Route(p => p.Stop(speechId));
+    public void Duck(bool on) => Route(p => p.Duck(on));
     public void PlayEarcon(Earcon earcon) => Route(p => p.PlayEarcon(earcon));
 
     private void Route(Action<IPlayback> call)
@@ -82,6 +83,8 @@ public sealed class SimulatedPlayback(ILogger logger) : IPlayback
     {
         lock (_active) if (_active.Remove(speechId, out var cts)) cts.Cancel();
     }
+
+    public void Duck(bool on) => logger.LogDebug("[playback] {State}", on ? "ducked" : "full level");
 
     public void PlayEarcon(Earcon earcon) => logger.LogInformation("[earcon] {Earcon}", earcon);
 }

@@ -97,4 +97,23 @@ public sealed class TurnMetricsTests
         Assert.Null(m.Committed(2.0));
         Assert.Equal(1, m.Snapshot().Commits);
     }
+
+    [Fact]
+    public void A_barge_in_dropped_as_noise_is_counted_apart()
+    {
+        var m = new TurnMetrics();
+        m.Committed(4.0);
+        m.AgentStarted(10.0);
+        m.Onset(12.0);          // a cough while the agent plays
+        m.Abandoned(12.8);      // ducked, and the agent carried on
+        m.Onset(20.0);          // the owner really interrupts
+        m.AgentStopped(20.2);
+        m.Committed(22.0);
+        m.Onset(30.0);          // noise with nothing playing is no barge-in
+        m.Abandoned(30.8);
+
+        var stats = m.Snapshot();
+        Assert.Equal(2, stats.BargeIns);
+        Assert.Equal(1, stats.NoiseBargeIns);
+    }
 }
