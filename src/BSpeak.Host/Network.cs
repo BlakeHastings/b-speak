@@ -17,6 +17,14 @@ public sealed class HostSettings
     /// and speak. Off by default; <c>bspeak serve --network</c> turns it on for one run.
     /// </summary>
     public bool Network { get; set; }
+
+    /// <summary>
+    /// The UDP port this host answers discovery queries on in network mode. Leave it at
+    /// <see cref="RoomNetwork.DiscoveryPort"/> unless that port is taken on this machine: clients broadcast to one
+    /// port, so a host on another port is found only by clients whose <c>client.discoveryPort</c> (or
+    /// <c>room list --discovery-port</c>) matches it.
+    /// </summary>
+    public int DiscoveryPort { get; set; } = RoomNetwork.DiscoveryPort;
 }
 
 /// <summary>Which room this machine's commands go to (the <c>client</c> section of config.json).</summary>
@@ -27,6 +35,12 @@ public sealed class ClientSettings
     /// <c>BSPEAK_ROOM</c> is set. Null or empty means this machine's own host.
     /// </summary>
     public string? Room { get; set; }
+
+    /// <summary>
+    /// The UDP port discovery queries go to, for <c>room list</c> and for finding a room by name. It must match the
+    /// host's <c>host.discoveryPort</c>; both default to <see cref="RoomNetwork.DiscoveryPort"/>.
+    /// </summary>
+    public int DiscoveryPort { get; set; } = RoomNetwork.DiscoveryPort;
 }
 
 /// <summary>Constants and helpers shared by the host's network mode and remote clients.</summary>
@@ -35,8 +49,11 @@ public static class RoomNetwork
     /// <summary>The TCP port a host in network mode listens on unless <c>port</c> or <c>--port</c> says otherwise.</summary>
     public const int DefaultPort = 47474;
 
-    /// <summary>The UDP port hosts in network mode answer discovery queries on.</summary>
+    /// <summary>The UDP port discovery uses unless <c>host.discoveryPort</c> and <c>client.discoveryPort</c> say otherwise.</summary>
     public const int DiscoveryPort = 47474;
+
+    /// <summary>True for a port a UDP socket can bind and send to.</summary>
+    public static bool IsPort(int port) => port is >= 1 and <= 65535;
 
     /// <summary>
     /// True when a request came from this machine over loopback. Requests to the machine's own LAN address count
@@ -180,16 +197,21 @@ public sealed class RoomUnreachableException(string message) : Exception(message
 public sealed class RoomResolver(
     Func<string, CancellationToken, Task<IPAddress[]>> lookup,
     Func<IPEndPoint, CancellationToken, Task<ProbeResult>> probe,
-    Func<TimeSpan, Func<DiscoveredRoom, bool>, CancellationToken, Task<IReadOnlyList<DiscoveredRoom>>> discover)
+    Func<TimeSpan, Func<DiscoveredRoom, bool>, CancellationToken, Task<IReadOnlyList<DiscoveredRoom>>> discover,
+    int discoveryPort = RoomNetwork.DiscoveryPort)
 {
     /// <summary>How long a name waits for a discovery answer before falling back to a machine name lookup.</summary>
     public static readonly TimeSpan DiscoveryWait = TimeSpan.FromMilliseconds(800);
 
     /// <summary>The resolver over the real network: DNS, an HTTP health check and UDP discovery.</summary>
-    public static RoomResolver Default { get; } = new(
+    public static RoomResolver Default { get; } = Over(RoomNetwork.DiscoveryPort);
+
+    /// <summary>The resolver over the real network, with discovery queries going to <paramref name="discoveryPort"/>.</summary>
+    public static RoomResolver Over(int discoveryPort) => new(
         (host, ct) => Dns.GetHostAddressesAsync(host, ct),
         ProbeAsync,
-        (timeout, enough, ct) => Discovery.QueryAsync(timeout, enough, ct));
+        (timeout, enough, ct) => Discovery.QueryAsync(timeout, enough, ct, discoveryPort),
+        discoveryPort);
 
     /// <exception cref="RoomUnreachableException">Nothing answered; the message lists what was tried.</exception>
     public async Task<RoomEndpoint> ResolveAsync(RoomTarget target, CancellationToken ct = default)
@@ -289,10 +311,10 @@ public sealed class RoomResolver(
         return null;
     }
 
-    private static RoomUnreachableException Unreachable(RoomTarget target, List<string> tried) => new(
+    private RoomUnreachableException Unreachable(RoomTarget target, List<string> tried) => new(
         $"No b-speak room answered for '{target}'. Tried: {string.Join("; ", tried)}. " +
         $"Check that the host runs with network mode on (bspeak serve --network) and that its firewall allows TCP {RoomNetwork.DefaultPort} " +
-        $"(and UDP {RoomNetwork.DiscoveryPort} for discovery).");
+        $"(and UDP {discoveryPort} for discovery).");
 
     /// <summary>Asks <c>/api/health</c> at an address whether a b-speak host is there.</summary>
     public static async Task<ProbeResult> ProbeAsync(IPEndPoint endpoint, CancellationToken ct)
@@ -339,7 +361,8 @@ public sealed record DiscoveredRoom(string Name, string Address, int Port, strin
 }
 
 /// <summary>
-/// LAN discovery: a client broadcasts a small UDP query to port <see cref="RoomNetwork.DiscoveryPort"/>, and every
+/// LAN discovery: a client broadcasts a small UDP query to one port (<see cref="RoomNetwork.DiscoveryPort"/> unless
+/// <c>host.discoveryPort</c> and <c>client.discoveryPort</c> both say otherwise), and every
 /// host in network mode answers the sender directly with its name, port, version and participant count. JSON in
 /// UTF-8, one datagram each way. IPv4 broadcast only; where broadcast is blocked, name the machine or address instead.
 /// </summary>
@@ -416,14 +439,14 @@ public static class Discovery
     /// Broadcasts a query and collects answers until <paramref name="timeout"/>, or until <paramref name="enough"/>
     /// accepts one. A host heard on several interfaces is listed once.
     /// </summary>
-    public static async Task<IReadOnlyList<DiscoveredRoom>> QueryAsync(TimeSpan timeout, Func<DiscoveredRoom, bool>? enough = null, CancellationToken ct = default)
+    public static async Task<IReadOnlyList<DiscoveredRoom>> QueryAsync(TimeSpan timeout, Func<DiscoveredRoom, bool>? enough = null, CancellationToken ct = default, int port = RoomNetwork.DiscoveryPort)
     {
         using var udp = new UdpClient(new IPEndPoint(IPAddress.Any, 0)) { EnableBroadcast = true };
         IgnoreConnectionResets(udp);
         var query = EncodeQuery();
         foreach (var target in RoomNetwork.BroadcastAddresses())
         {
-            try { await udp.SendAsync(query, new IPEndPoint(target, RoomNetwork.DiscoveryPort), ct); }
+            try { await udp.SendAsync(query, new IPEndPoint(target, port), ct); }
             catch (SocketException) { } // an interface that cannot broadcast: the others may
         }
 
@@ -458,14 +481,15 @@ public static class Discovery
     /// <summary>
     /// Answers discovery queries until cancelled. Runs only in network mode. If the UDP port is taken (another host
     /// in network mode on this machine) it logs that and returns: remote agents can still join by name or address.
+    /// It never takes the port from whoever holds it.
     /// </summary>
-    public static async Task AnswerAsync(Func<RoomAnnouncement> announce, ILogger logger, CancellationToken ct)
+    public static async Task AnswerAsync(Func<RoomAnnouncement> announce, ILogger logger, CancellationToken ct, int port = RoomNetwork.DiscoveryPort)
     {
         UdpClient udp;
-        try { udp = new UdpClient(new IPEndPoint(IPAddress.Any, RoomNetwork.DiscoveryPort)) { EnableBroadcast = true }; }
+        try { udp = new UdpClient(new IPEndPoint(IPAddress.Any, port)) { EnableBroadcast = true }; }
         catch (SocketException ex)
         {
-            logger.LogWarning("[network] discovery is off: UDP port {Port} is in use ({Error}). Agents can still join by machine name or address.", RoomNetwork.DiscoveryPort, ex.SocketErrorCode);
+            logger.LogWarning("[network] discovery is off: UDP port {Port} is in use ({Error}). Agents can still join by machine name or address, or set host.discoveryPort to a free port.", port, ex.SocketErrorCode);
             return;
         }
         using (udp)
