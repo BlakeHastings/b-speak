@@ -45,7 +45,7 @@ public static class Help
                 new("bspeak update --demo [--fail]", "Plays a scripted update with a fake release, touching nothing. --fail shows a failed one."),
             ],
             ["bspeak update check", "bspeak update --demo"],
-            ["The channel is updates.channel in config.json: stable (tagged releases, the default) or edge (a build of every change to main). Set updates.auto to false to be asked before updating. Going from edge back to stable never installs an older version.",
+            ["The channel is updates.channel in config.json: stable (tagged releases, the default) or edge (a nightly build of main). Set updates.auto to false to be asked before updating. Going from edge back to stable never installs an older version.",
              "At a terminal both show what changed and each step. Piped, or with --json, they print JSON for agents and scripts."]),
         new("config", Audience.You, "Where config.json is, and what it says.",
             [new("bspeak config get")],

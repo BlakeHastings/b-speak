@@ -5,7 +5,7 @@
 <text x="165.2" y="27.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">0.2.1-alpha.0.16</text>
 <text x="308" y="27.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">→</text>
 <text x="324.8" y="27.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">0.2.1-alpha.0.17</text>
-<text x="14" y="45.5" textLength="554.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">edge channel: a preview build, made from the latest change to main</text>
+<text x="14" y="45.5" textLength="445.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">edge channel: a preview build, made nightly from main</text>
 <text x="14" y="81.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#1f2328" font-weight="700">What changed</text>
 <text x="30.8" y="99.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Features</text>
 <text x="47.6" y="117.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">•</text>

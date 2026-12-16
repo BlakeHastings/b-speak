@@ -31,7 +31,7 @@ Settings, in `~/.bspeak/config.json`:
 { "updates": { "channel": "stable", "auto": true } }
 ```
 
-- `channel`: `stable` (tagged releases, the default) or `edge` (a build of every change to main, as soon as its tests pass).
+- `channel`: `stable` (tagged releases, the default) or `edge` (a nightly build of main, published only on nights when main has changed and its tests pass).
 - `auto`: `false` to be asked instead. The agent's first command (`bspeak brief get`) then tells it to ask you, and it runs `bspeak update` if you agree.
 
 Going from `edge` back to `stable` never installs an older version: you stay on the edge build until a newer stable release ships. Copies built from source never update themselves; use git.
@@ -95,7 +95,7 @@ dotnet test                      # domain, application and infrastructure tests
 scripts/smoke.sh                 # host and CLI end to end, audio off
 ```
 
-Releases: every merge to main publishes an edge build. Stable releases come from release-please: merge its Release PR to tag `vX.Y.Z`, update [CHANGELOG.md](CHANGELOG.md) and publish. PR titles follow Conventional Commits because they become the changelog; see [CONTRIBUTING.md](CONTRIBUTING.md).
+Releases: a nightly build of main goes out on the edge channel when main has changed. Stable releases come from release-please: merge its Release PR to tag `vX.Y.Z`, update [CHANGELOG.md](CHANGELOG.md) and publish. PR titles follow Conventional Commits because they become the changelog; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

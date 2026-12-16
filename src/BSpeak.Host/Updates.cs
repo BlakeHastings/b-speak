@@ -18,7 +18,7 @@ public sealed class UpdateOptions
 
     /// <summary>
     /// <c>stable</c> (the default) follows tagged releases. <c>edge</c> also takes the rolling prerelease built from
-    /// every push to main, whichever of the two is newer.
+    /// main every night, whichever of the two is newer.
     /// </summary>
     public string Channel { get; set; } = UpdateChannel.Stable;
 
