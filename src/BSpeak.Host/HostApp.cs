@@ -48,9 +48,13 @@ public static class HostApp
 
     private static UpdateStatus? _update;
     private static Task _updateCheck = Task.CompletedTask;
+    /// <summary>What the last automatic update did (read once at start), or a download that failed during this run.</summary>
+    private static AutoUpdateRecord? _autoUpdate;
+    private static StopReason _stopReason = StopReason.Other;
 
     public static async Task<int> RunAsync(bool forceNoAudio, int? port, bool quiet, bool forceNetwork = false, CancellationToken ct = default)
     {
+        await Updates.WaitForUpdateAsync(TimeSpan.FromSeconds(60)); // never start from a folder an update is swapping
         var config = Profile.LoadConfig();
         if (forceNoAudio) config.Audio.Enabled = false;
         var network = forceNetwork || config.Host.Network;
@@ -121,6 +125,9 @@ public static class HostApp
             discoveryTask = Discovery.AnswerAsync(() => new RoomAnnouncement(runId, roomName, actualPort, Updates.CurrentVersion, room.Status().Participants.Count), logger, stopping.Token);
         }
 
+        _stopReason = StopReason.Other;
+        if ((_autoUpdate = Updates.TakeRecord()) is { } record)
+            logger.LogInformation("[update] last automatic update: {Result} {From} to {To}{Error}", record.Installed ? "installed" : "failed,", record.From, record.To, record.Error is null ? "" : $" ({record.Error})");
         var audioTask = audio.RunAsync(stopping.Token);
         var tickTask = TickAsync(room, app.Lifetime, logger, stopping.Token);
         if (config.Updates.Check) StartUpdateCheck(config, logger, stopping.Token);
@@ -129,6 +136,7 @@ public static class HostApp
         {
             stopping.Cancel();
             await Task.WhenAll(audioTask, tickTask, discoveryTask).WaitAsync(TimeSpan.FromSeconds(5)).ContinueWith(_ => { });
+            ApplyStagedUpdate(config.Updates, logger);
             Profile.ClearHostInfo(Environment.ProcessId);
         }
         return 0;
@@ -138,8 +146,59 @@ public static class HostApp
         _updateCheck = Task.Run(async () =>
         {
             _update = await Updates.CheckAsync(config.Updates, ct: ct);
-            if (_update.Available) logger.LogInformation("[host] b-speak {Latest} is available (this is {Current})", _update.Latest, _update.Current);
+            if (_update.Available) logger.LogInformation("[host] b-speak {Latest} is available on the {Channel} channel (this is {Current})", _update.Latest, _update.Channel, _update.Current);
+            if (_update.Note is { } note) logger.LogInformation("[update] {Note}", note);
+            if (Updates.ShouldStage(_update)) _ = StageInBackground(config.Updates, _update, logger, ct);
         });
+
+    /// <summary>
+    /// Downloads and verifies an update while the host runs, so nobody ever waits on it. It is swapped in later,
+    /// when the host stops at a quiet moment (<see cref="ApplyStagedUpdate"/>).
+    /// </summary>
+    private static Task StageInBackground(UpdateOptions options, UpdateStatus status, ILogger logger, CancellationToken ct) => Task.Run(async () =>
+    {
+        try
+        {
+            var release = await Updates.FindAsync(options, ct);
+            var staged = await Updates.StageAsync(release, options, logger, ct);
+            logger.LogInformation("[update] b-speak {Version} is downloaded and verified; it installs when the host next stops with the room empty", staged.Version);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            logger.LogWarning("[update] could not download b-speak {Latest}: {Error}. Staying on {Current}.", status.Latest, ex.Message.TrimEnd('.'), status.Current);
+            _autoUpdate ??= new AutoUpdateRecord(false, status.Current, status.Latest ?? "a newer version", status.ReleaseUrl ?? "", $"the download failed ({ex.Message.TrimEnd('.')}).", DateTimeOffset.UtcNow);
+        }
+    });
+
+    /// <summary>
+    /// The automatic update's one moment: the host is stopping, the room is empty or someone asked it to stop, and
+    /// a verified build is waiting. The swap takes the update lock, so a command that would start a new host waits
+    /// for it (a second or two) rather than starting from a half-swapped folder. A failure leaves the old build
+    /// in place and is recorded for the next brief.
+    /// </summary>
+    private static void ApplyStagedUpdate(UpdateOptions options, ILogger logger)
+    {
+        var staged = Updates.ReadStaged();
+        if (staged is null) return;
+        var installed = Updates.InstalledVersion(AppContext.BaseDirectory);
+        var decision = Updates.DecideAutoApply(options, Updates.InstallMethod, staged, installed, _stopReason);
+        logger.LogInformation("[update] {Action} b-speak {Version}: {Reason}", decision.Apply ? "installing" : "not installing", staged.Version, decision.Reason);
+        if (!decision.Apply) return;
+        try
+        {
+            if (Updates.Install(staged, AppContext.BaseDirectory, logger))
+            {
+                logger.LogInformation("[update] b-speak updated from {From} to {To}. What changed: {Notes}", installed, staged.Version, staged.Notes);
+                Updates.WriteRecord(new AutoUpdateRecord(true, installed ?? Updates.CurrentVersion, staged.Version, staged.Notes, null, DateTimeOffset.UtcNow));
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogError("[update] could not install b-speak {Version}: {Error}. Still on {Installed}.", staged.Version, ex.Message.TrimEnd('.'), installed);
+            Updates.WriteRecord(new AutoUpdateRecord(false, installed ?? Updates.CurrentVersion, staged.Version, staged.Notes, $"installing it failed ({ex.Message.TrimEnd('.')}).", DateTimeOffset.UtcNow));
+        }
+    }
 
     internal static async Task TickAsync(RoomService room, IHostApplicationLifetime life, ILogger logger, CancellationToken ct)
     {
@@ -151,6 +210,7 @@ public static class HostApp
                 room.Tick();
                 if (!room.ShouldShutDown) continue;
                 logger.LogInformation("[host] room is empty; stopping");
+                _stopReason = StopReason.RoomEmpty;
                 Stop(life);
                 return;
             }
@@ -178,16 +238,19 @@ public static class HostApp
             if (!RoomNetwork.IsLocalCaller(ctx.Connection.RemoteIpAddress))
                 throw new DomainViolation("host-stop-local-only", "Only the machine running the host can stop it. Leave the room instead: bspeak participant delete <name>.");
             app.Logger.LogInformation("[host] stop requested; stopping");
+            _stopReason = StopReason.Requested;
             Stop(life);
             return Results.Ok(new { stopping = true });
         });
 
-        api.MapGet("/brief", async (string? @as) =>
+        api.MapGet("/brief", async (string? @as, string? client) =>
         {
             if (config.Updates.Check && _updateCheck.IsCompleted && (_update?.CheckedAt is not { } at || DateTimeOffset.UtcNow - at > TimeSpan.FromDays(1)))
                 StartUpdateCheck(config, app.Logger, CancellationToken.None); // long-running hosts recheck daily
             await Task.WhenAny(_updateCheck, Task.Delay(3000)); // the first brief after a start waits briefly for the check
-            return Results.Text(Brief.Render(room.Status(), @as, _update is { } u ? Updates.Notice(u) : null, Preferences.Load().Volume), "text/markdown; charset=utf-8");
+            var notices = new[] { Updates.Notice(_autoUpdate), _update is { } u ? Updates.Notice(u) : null }.Where(n => n is not null);
+            var notice = string.Join("\n\n", notices.Select(n => n!.Trim()));
+            return Results.Text(Brief.Render(room.Status(), @as, notice.Length == 0 ? null : notice, Preferences.Load().Volume, Versions(client)), "text/markdown; charset=utf-8");
         });
 
         api.MapPost("/participants", (JoinRequest? body) => room.Join(body?.Name, name => Preferences.Load().Voices.GetValueOrDefault(name)));
@@ -292,6 +355,15 @@ public static class HostApp
         api.MapGet("/devices", () => PortAudioSystem.List());
         api.MapGet("/models", () => new ModelStore(Profile.ModelsDir, config.Stt, config.Tts, app.Logger, config.Turn).List());
     }
+
+    /// <summary>
+    /// The host's version for the brief, and the caller's when it differs: a room host on another machine may run a
+    /// different build from its clients, which is allowed but worth seeing when something behaves unexpectedly.
+    /// </summary>
+    internal static string Versions(string? client) =>
+        client is { Length: > 0 } c && c != Updates.CurrentVersion
+            ? $"b-speak {Updates.CurrentVersion} on the host; your bspeak is {c}. Different versions mostly work together; if a command behaves unexpectedly, that may be why"
+            : $"b-speak {Updates.CurrentVersion}";
 
     private static object Listening(RoomService room)
     {

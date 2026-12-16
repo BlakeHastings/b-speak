@@ -1,8 +1,7 @@
 name: ci
 
+# Pull requests. Pushes to main run the same tests in release.yml before anything is published.
 on:
-  push:
-    branches: [main]
   pull_request:
 
 jobs:

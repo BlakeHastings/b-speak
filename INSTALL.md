@@ -49,4 +49,4 @@ Let them know:
 
 ## Updates
 
-When `bspeak brief get` starts with **Update available**, ask the user whether to update. If they agree, run `bspeak update`, then join the room again and carry on.
+b-speak updates itself when nobody is using it. When `bspeak brief get` starts with **b-speak updated itself** or **Automatic update failed**, tell the user in one short sentence and carry on. When it starts with **Update available** (automatic updates are off, or this copy was built from source), ask the user whether to update. If they agree, run `bspeak update`, then join the room again and carry on.

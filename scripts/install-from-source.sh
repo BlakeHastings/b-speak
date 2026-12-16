@@ -23,6 +23,31 @@ stop_host() {
   done
 }
 
+# A release install leaves a self-contained runtime (hostfxr.dll, coreclr.dll and the rest) that this
+# framework-dependent build would try to start on, and fail. Remove the release's files first: the ones its
+# manifest (bspeak.files) lists, or, for an install too old to have one, only the known .NET runtime files.
+# Nothing else in the folder is touched, and the skill folder stays.
+if [ -f "$bin/bspeak.release" ]; then
+  echo "Removing the release install's files from $bin first ..."
+  stop_host
+  if [ -f "$bin/bspeak.files" ]; then
+    while IFS= read -r f || [ -n "$f" ]; do
+      f="${f%$'\r'}"
+      case "$f" in "" | skill/* | /* | *..*) continue ;; esac
+      rm -f "$bin/$f" || { echo "Could not remove $bin/$f; something keeps bspeak running." >&2; exit 1; }
+    done < "$bin/bspeak.files"
+    rm -f "$bin/bspeak.files"
+  else
+    for f in "$bin"/*; do
+      case "$(basename "$f")" in
+        *hostfxr.dll | *hostfxr.so | *hostfxr.dylib | *hostpolicy.* | *coreclr.* | *clrjit.* | *clrgc*.* | *mscordbi.* | *mscordaccore*.* | *mscorrc.* | \
+        *System.*Native*.dll | *System.*Native*.so | *System.*Native*.dylib | System.Private.CoreLib.dll | createdump | createdump.exe)
+          rm -f "$f" || { echo "Could not remove $f; something keeps bspeak running." >&2; exit 1; } ;;
+      esac
+    done
+  fi
+fi
+
 echo "Publishing to $bin ..."
 # Retry: an agent's wait loop can restart the host between stopping it and copying files.
 for attempt in 1 2 3; do

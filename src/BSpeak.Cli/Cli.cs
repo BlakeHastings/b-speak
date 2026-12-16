@@ -126,7 +126,7 @@ public static class Cli
           model list | model pull                          Local model files; pull downloads what is missing
           config get                                       Where config.json is, and what it says
           version                                          This build: version, platform, install method
-          update check | update                            Is a newer release out? / Install it in place (stops the host)
+          update check | update                            Is a newer release out on updates.channel (stable or edge)? / Install it now (stops the host)
           skill install --claude | --dir <skills folder>   Copy the b-speak skill where your harness loads skills
           setup                                            First run: download the models and check the engines
           selftest [--play] [--provider phonon|kokoro|openai] Speak a sentence and transcribe it back through the real engines
@@ -188,7 +188,7 @@ public static class Cli
         var client = await HostClient.ConnectAsync();
         return (resource, verb) switch
         {
-            ("brief", "get") => await client.TextAsync($"/api/brief{Query(("as", args.Get("as") ?? Environment.GetEnvironmentVariable("BSPEAK_AS")))}"),
+            ("brief", "get") => await client.TextAsync($"/api/brief{Query(("as", args.Get("as") ?? Environment.GetEnvironmentVariable("BSPEAK_AS")), ("client", Updates.CurrentVersion))}"),
             ("participant", "post") => await client.SendAsync(HttpMethod.Post, "/api/participants", new { name = args.Get("name") ?? (args.Positional.Count > 2 ? args.Positional[2] : null) }),
             ("participant", "patch") => await client.SendAsync(HttpMethod.Patch, $"/api/participants/{Uri.EscapeDataString(args.Require(2, "participant name"))}", new { voice = args.Get("voice") ?? throw new UsageException("Pass --voice <voice>. List them with: bspeak voice list") }),
             ("voice", "list") => await client.SendAsync(HttpMethod.Get, "/api/voices"),
@@ -403,7 +403,7 @@ public static class Cli
         if (verb != "") throw new UsageException("Use 'update' or 'update check'.");
         if (!status.Available)
         {
-            Console.WriteLine(Json.Of(new { updated = false, current = status.Current, latest = status.Latest, reason = status.Latest is null ? "could not reach GitHub" : "already up to date" }));
+            Console.WriteLine(Json.Of(new { updated = false, current = status.Current, latest = status.Latest, channel = status.Channel, reason = status.Latest is null ? "could not reach GitHub" : status.Note ?? "already up to date" }));
             return ExitCodes.Ok;
         }
         if (status.Method == "source")
@@ -424,7 +424,8 @@ public static class Cli
             updated = true,
             from = status.Current,
             to = release.Version,
-            notes = release.Url,
+            channel = status.Channel,
+            notes = release.NotesUrl(config.Updates.Repo),
             next = "The host stopped for the update. Join the room again (bspeak participant post) and carry on.",
         }));
         return ExitCodes.Ok;
@@ -502,6 +503,7 @@ public sealed class HostClient
     {
         if (Target is { } target) return await ConnectRemoteAsync(target);
         if (Profile.ReadHostInfo() is { } info && await HostApp.IsAliveAsync(info.Port)) return new HostClient(info.Port);
+        await Updates.WaitForUpdateAsync(TimeSpan.FromSeconds(60)); // a stopping host may be swapping in an update
         StartHost();
         for (var i = 0; i < 300; i++)
         {
