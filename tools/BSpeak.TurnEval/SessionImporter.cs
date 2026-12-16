@@ -204,10 +204,10 @@ public static class SessionImporter
                     mute = prop.Value.GetBoolean();
             }
         var closing = events.LastOrDefault(e => e.Type == "end");
-        var live = new LiveSession(closing?.Int("commits"), closing?.Int("bargeIns"), closing?.Int("probableCutOffs"), closing?.Int("probableTalkedOver"), endpointer, mute)
-        {
-            Unworded = UnwordedSpans(events, trimmed, endpointer),
-        };
+        var live = (closing is null
+            ? CountsFromEvents(events, endpointer, mute)
+            : new LiveSession(closing.Int("commits"), closing.Int("bargeIns"), closing.Int("probableCutOffs"), closing.Int("probableTalkedOver"), endpointer, mute))
+            with { Unworded = UnwordedSpans(events, trimmed, endpointer) };
 
         var others = AgentSpans(events, samples.Length / (double)Replay.SampleRate);
         var recording = new EvalRecording(id, $"b-speak session recording {id}", "the owner's own recording: private, never commit or share", audioFile, trimmed, others)
@@ -218,6 +218,28 @@ public static class SessionImporter
 
         var timing = TimingChecks(words, trimmed, events, endpointer);
         return new SessionImport(recording, chunks, dropped, moved, zeroed, timing);
+    }
+
+    /// <summary>
+    /// The live counts when the recording has no <c>end</c> event (the host died, or the session was still being
+    /// recorded when it was copied): commits, <c>probable-cut-off</c> and <c>probable-talked-over</c> events as
+    /// written, and barge-ins as onsets while an agent's playback was open. Flagged as counted from the events.
+    /// </summary>
+    public static LiveSession CountsFromEvents(IReadOnlyList<SessionEvent> events, IReadOnlyDictionary<string, double> endpointer, bool mute)
+    {
+        var playing = new HashSet<string>();
+        int commits = 0, bargeIns = 0, cutOffs = 0, talkedOver = 0;
+        foreach (var e in events)
+            switch (e.Type)
+            {
+                case "playback-started": playing.Add(e.String("speechId") ?? ""); break;
+                case "playback-finished" or "playback-interrupted": playing.Remove(e.String("speechId") ?? ""); break;
+                case "onset" when playing.Count > 0: bargeIns++; break;
+                case "committed": commits++; break;
+                case "probable-cut-off": cutOffs++; break;
+                case "probable-talked-over": talkedOver++; break;
+            }
+        return new LiveSession(commits, bargeIns, cutOffs, talkedOver, endpointer, mute) { CountedFromEvents = true };
     }
 
     /// <summary>A word over silence that ends this close before voice is moved onto the voice onset rather than dropped.</summary>
@@ -424,7 +446,7 @@ public static class SessionImporter
                 r.Id, r.Words.Count, import.Chunks.Count, import.Chunks.Sum(c => c.Seconds), import.WordsDroppedOverSilence, r.Others.Count,
                 import.ZeroedWindows, r.Live?.MuteMicWhilePlaying == true ? " (muteMicWhilePlaying was on)" : "", import.WordsMovedToVoice),
             r.Live is { } live
-                ? $"Live counts from the end event: commits {Show(live.Commits)}, barge-ins {Show(live.BargeIns)}, probable cut-offs {Show(live.ProbableCutOffs)}, probable talked-over {Show(live.ProbableTalkedOver)}."
+                ? $"Live counts from {(live.CountedFromEvents ? "the events (no end event: the host died or the recording was still open)" : "the end event")}:commits {Show(live.Commits)}, barge-ins {Show(live.BargeIns)}, probable cut-offs {Show(live.ProbableCutOffs)}, probable talked-over {Show(live.ProbableTalkedOver)}."
                 : "No end event: the host stopped without closing the recording.",
             r.Live is { } l
                 ? $"Live utterances with no Whisper word (candidate fillers): {l.Unworded.Count(u => u.Committed)} committed{Spans(l.Unworded.Where(u => u.Committed))}, " +

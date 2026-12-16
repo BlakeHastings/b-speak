@@ -37,6 +37,8 @@ switch (command)
     }
     case "run":
         return await Runner.RunAsync(opts, corpusDir);
+    case "clip":
+        return await Runner.ClipAsync(opts, corpusDir);
     default:
         Console.WriteLine("""
             bspeak-turneval: measure how often endpointing cuts people off and ships fragments.
@@ -53,6 +55,10 @@ switch (command)
                                                                --filler FILLER.wav adds a fourth turn: a sentence, then only
                                                                the filler after the commit
               run [options]                                    replay the corpus and score the commits
+              clip --at ID@SECONDS [--at ...] --out DIR        cut the audio around each moment (--before 4, --after 4
+                                                               seconds) into DIR and print what Whisper hears in it, with
+                                                               '<<' marking the moment: for listening to a flagged
+                                                               cut-off or talk-over (owner audio: DIR must be scratch space)
 
             run options:
               --strategy silence             endpointing strategy: silence, silence-sim, smart-turn, two-stage, two-stage-smart
@@ -68,7 +74,13 @@ switch (command)
               --pauses                       print the within-turn pause and floor transfer distributions
               --per-recording                print one row per recording for the first configuration
               --per-meeting                  print one row per meeting for every configuration
+              --clip-stretched               sessions only: end each word at its first inner silence of 0.3 s or more (the
+                                             candidate fix for issue #9), to measure what stretched words change
+              --session-checks               per recording: agent speech the mic picked up, words stretched over a commit
+                                             (issue #9), and how soon the wearer resumed after each commit
               --only id1,id2                 only these recordings
+              --exclude ID@FROM-TO           leave seconds FROM to TO of a recording out (audio fed as silence, its words
+                                             dropped), e.g. where the wearer was talking to someone else (repeatable)
               --model PATH                   Silero model (default ~/.bspeak/models/silero_vad.onnx, downloaded if missing)
               --smart-turn-model PATH        Smart Turn model (default ~/.bspeak/models/smart-turn-v3.2-cpu.onnx)
               --jobs N                       recordings processed in parallel (default 4)
@@ -129,6 +141,8 @@ namespace BSpeak.TurnEval
                 var ids = only.Split(',', StringSplitOptions.TrimEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 recordings = recordings.Where(r => ids.Contains(r.Id)).ToList();
             }
+            var excluded = Exclusions(opts);
+            recordings = [.. recordings.Select(r => excluded.TryGetValue(r.Id, out var spans) ? Exclude(r, spans) : r)];
             if (recordings.Count == 0) { Console.Error.WriteLine($"No recordings in {corpusDir}. Run import-ami (or import-session) first."); return 1; }
 
             var jobs = int.Parse(opts.One("jobs") ?? "4", CultureInfo.InvariantCulture);
@@ -148,6 +162,7 @@ namespace BSpeak.TurnEval
             };
             var scoredWords = new ConcurrentDictionary<string, IReadOnlyList<EvalWord>>();
             var fillerCutOffs = new ConcurrentDictionary<string, IReadOnlyList<CutOffEvent>>();
+            var checks = new ConcurrentDictionary<string, SessionChecks>();
 
             Parallel.ForEach(recordings, new ParallelOptions { MaxDegreeOfParallelism = jobs }, recording =>
             {
@@ -157,10 +172,19 @@ namespace BSpeak.TurnEval
                 Interlocked.Add(ref totalWindows, windows.Length);
                 var vadClock = Stopwatch.StartNew();
                 var probabilities = VadCache.Probabilities(recording, windows, model, Path.Combine(corpusDir, ".vad"));
+                if (excluded.TryGetValue(recording.Id, out var cut))
+                    foreach (var (from, to) in cut)
+                        for (var i = Math.Max(0, (int)(from / Replay.WindowSeconds)); i < windows.Length && i * Replay.WindowSeconds < to; i++)
+                        {
+                            windows[i] = new float[Endpointer.WindowSamples];
+                            probabilities[i] = 0f;
+                        }
                 lock (crosstalk) vadSeconds += vadClock.Elapsed.TotalSeconds;
                 var mask = Replay.OthersOnlyMask(windows.Length, recording.Words, recording.Others);
                 var masked = probabilities.Select((p, i) => mask[i] ? 0f : p).ToArray();
                 var words = trim ? Alignment.TrimToVoice(recording.Words, masked) : recording.Words;
+                if (opts.Has("clip-stretched") && recording.Live is not null)
+                    words = [.. words.Select(w => SessionChecks.ClipAtFirstGap(w, masked))];
                 scoredWords[recording.Id] = words;
                 var turns = Turns.Build(words, recording.Others, recording.Turns ?? rules);
                 turnsById[recording.Id] = turns;
@@ -176,7 +200,7 @@ namespace BSpeak.TurnEval
                     if (smartTurn is null) return null;
                     if (!scorers.TryGetValue(masked, out var s))
                         scorers[masked] = s = new SmartTurnCache(smartTurn, Replay.Fed(windows, masked ? mask : null),
-                            SmartTurnCache.PathFor(Path.Combine(corpusDir, ".smartturn"), recording, masked, smartTurnModel));
+                            SmartTurnCache.PathFor(Path.Combine(corpusDir, ".smartturn"), CacheIdentity(recording, excluded), masked, smartTurnModel));
                     return s;
                 }
 
@@ -194,6 +218,9 @@ namespace BSpeak.TurnEval
                     score.AudioSeconds = windows.Length * Replay.WindowSeconds;
                     scores[(c, recording.Id)] = score;
                 }
+                if (opts.Has("session-checks"))
+                    checks[recording.Id] = SessionChecks.Compute(words, recording.Others, probabilities, replays[(0, recording.Id)].Commits,
+                        configs[0].Options.OnsetThreshold, configs[0].Options.EndOfTurnSilenceMs / 1000.0);
                 // Sessions only: commits that would be cut-offs if the voice Whisper wrote no word for were a filler.
                 if (recording.Live is { } session)
                     fillerCutOffs[recording.Id] = SessionImporter.FillerCutOffs(recording.Id, words, recording.Others, recording.Turns ?? rules,
@@ -273,7 +300,7 @@ namespace BSpeak.TurnEval
                     var live = r.Live!;
                     var s = scores[(0, r.Id)];
                     var liveRule = SessionImporter.LiveRuleCutOffs(replays[(0, r.Id)].Commits, scoredWords[r.Id], r.Others);
-                    Console.WriteLine($"| {r.Id} | {Show(live.Commits)} | {s.Commits} | {Show(live.ProbableCutOffs)} | {liveRule} | {s.CutOffs} | {fillerCutOffs[r.Id].Count} | " +
+                    Console.WriteLine($"| {r.Id}{(live.CountedFromEvents ? " (live counts from the events: no end event)" : "")} | {Show(live.Commits)} | {s.Commits} | {Show(live.ProbableCutOffs)} | {liveRule} | {s.CutOffs} | {fillerCutOffs[r.Id].Count} | " +
                                       $"{Show(live.ProbableTalkedOver)} | {s.TalkOvers} | {Differences(live, configs[0].Options)} |");
                 }
                 Console.WriteLine();
@@ -286,6 +313,19 @@ namespace BSpeak.TurnEval
                         Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  {r.Id}: commit at {c.Time:F2} s{voice}"));
                     }
                 static string Show(int? v) => v?.ToString(CultureInfo.InvariantCulture) ?? "n/a";
+            }
+
+            if (opts.Has("session-checks"))
+            {
+                var all = new SessionChecks();
+                Console.WriteLine();
+                Console.WriteLine($"Session checks, first configuration ({configs[0].Label}):");
+                foreach (var id in ordered)
+                {
+                    Console.WriteLine(checks[id].Describe(id));
+                    all.Add(checks[id]);
+                }
+                Console.WriteLine(all.Describe("All"));
             }
 
             if (int.TryParse(opts.One("spotcheck"), out var n) && n > 0)
@@ -301,6 +341,47 @@ namespace BSpeak.TurnEval
                                     $"{inferences} new Smart Turn inferences, across threads)");
             return 0;
         }
+
+        /// <summary>
+        /// <c>--exclude ID@FROM-TO</c> (seconds, repeatable): stretches of a recording left out of the score, such as a
+        /// session where the wearer was talking to someone other than the room. The audio there is fed as silence, and
+        /// the words, agent spans and candidate fillers in it are dropped.
+        /// </summary>
+        private static Dictionary<string, List<(double From, double To)>> Exclusions(Args opts)
+        {
+            var result = new Dictionary<string, List<(double From, double To)>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var spec in opts.All("exclude"))
+            {
+                var at = spec.LastIndexOf('@');
+                var dash = spec.IndexOf('-', at + 1);
+                if (at <= 0 || dash < 0) throw new ArgumentException($"--exclude takes ID@FROM-TO in seconds, not '{spec}'.");
+                var from = double.Parse(spec[(at + 1)..dash], CultureInfo.InvariantCulture);
+                var to = double.Parse(spec[(dash + 1)..], CultureInfo.InvariantCulture);
+                if (!result.TryGetValue(spec[..at], out var list)) result[spec[..at]] = list = [];
+                list.Add((from, to));
+            }
+            return result;
+        }
+
+        private static EvalRecording Exclude(EvalRecording r, List<(double From, double To)> spans)
+        {
+            bool In(double t) => spans.Any(s => t >= s.From && t < s.To);
+            return r with
+            {
+                Words = [.. r.Words.Where(w => !In(w.Mid))],
+                Others = [.. r.Others.Where(o => !In(o.Start))],
+                Live = r.Live is { } live ? live with { Unworded = [.. live.Unworded.Where(u => !In(u.Start))] } : null,
+            };
+        }
+
+        /// <summary>The recording as the Smart Turn cache knows it: a recording with stretches excluded hears different audio, so it gets its own cache.</summary>
+        private static EvalRecording CacheIdentity(EvalRecording r, Dictionary<string, List<(double From, double To)>> excluded) =>
+            excluded.TryGetValue(r.Id, out var spans)
+                ? r with { Id = r.Id + ".excluding-" + string.Join("_", spans.Select(s => string.Create(CultureInfo.InvariantCulture, $"{s.From:F0}-{s.To:F0}"))) }
+                : r;
+
+        /// <summary>The k-th of <paramref name="n"/> picks spread evenly through <paramref name="count"/> items; every item in order when n covers them all.</summary>
+        private static int Spread(int k, int count, int n) => n >= count ? k : (int)((k + 0.5) * count / n);
 
         private static string Meeting(string id) => id.Contains('.') ? id[..id.LastIndexOf('.')] : id;
 
@@ -370,6 +451,55 @@ namespace BSpeak.TurnEval
             Console.WriteLine(SessionImporter.Describe(import));
             Console.WriteLine();
             Console.WriteLine($"Wrote {Path.Combine(outDir, id)}.json and .wav. Score with: run --corpus {(outDir == Path.Combine(root, "sessions") ? "sessions" : outDir)} --per-recording");
+            return 0;
+        }
+
+        /// <summary>
+        /// clip: for each <c>--at ID@SECONDS</c>, writes the audio from <c>--before</c> seconds before the moment to
+        /// <c>--after</c> seconds after it into <c>--out</c>, and prints what Whisper hears in that stretch, with "&lt;&lt;"
+        /// where the moment falls and the agent speech that overlaps it. For spot-checking flags by ear.
+        /// </summary>
+        public static async Task<int> ClipAsync(Args opts, string corpusDir)
+        {
+            var outDir = opts.One("out") ?? throw new ArgumentException("clip needs --out DIR.");
+            var before = double.Parse(opts.One("before") ?? "4", CultureInfo.InvariantCulture);
+            var after = double.Parse(opts.One("after") ?? "4", CultureInfo.InvariantCulture);
+            var recordings = Corpus.LoadAll(corpusDir).ToDictionary(r => r.Id, StringComparer.OrdinalIgnoreCase);
+            Directory.CreateDirectory(outDir);
+            await using var whisper = new WhisperWordTranscriber(opts.One("whisper-model") ?? WhisperWordTranscriber.DefaultModelPath);
+            var audio = new Dictionary<string, float[]>();
+            foreach (var at in opts.All("at"))
+            {
+                var sep = at.LastIndexOf('@');
+                if (sep <= 0) throw new ArgumentException($"--at takes ID@SECONDS, not '{at}'.");
+                var r = recordings[at[..sep]];
+                var t = double.Parse(at[(sep + 1)..], CultureInfo.InvariantCulture);
+                if (!audio.TryGetValue(r.Id, out var samples))
+                {
+                    var (s, rate) = WavAudio.Decode(File.ReadAllBytes(r.AudioPath));
+                    audio[r.Id] = samples = rate == Replay.SampleRate ? s : Resampling.Resample(s, rate, Replay.SampleRate);
+                }
+                var from = Math.Max(0, (int)((t - before) * Replay.SampleRate));
+                var to = Math.Min(samples.Length, (int)((t + after) * Replay.SampleRate));
+                var clip = samples[from..to];
+                var path = Path.Combine(outDir, string.Create(CultureInfo.InvariantCulture, $"{r.Id}-{t:F2}.wav"));
+                using (var writer = new SessionWavWriter(path, Replay.SampleRate)) writer.Write(clip);
+                var offset = from / (double)Replay.SampleRate;
+                var words = await whisper.TranscribeAsync(clip);
+                var text = new List<string>();
+                var marked = false;
+                foreach (var w in words)
+                {
+                    if (!marked && offset + w.Start >= t) { text.Add("<<"); marked = true; }
+                    text.Add(w.Text.Trim());
+                }
+                if (!marked) text.Add("<<");
+                var agents = r.Others.Where(o => o.End > offset && o.Start < offset + clip.Length / (double)Replay.SampleRate)
+                    .Select(o => string.Create(CultureInfo.InvariantCulture, $"{o.Speaker} {o.Start - t:+0.0;-0.0;0.0} to {o.End - t:+0.0;-0.0;0.0} s"));
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{r.Id} @ {t:F2} s: {string.Join(' ', text)}"));
+                var agentList = string.Join(", ", agents);
+                if (agentList.Length > 0) Console.WriteLine($"    agent speech: {agentList}");
+            }
             return 0;
         }
 
@@ -508,7 +638,7 @@ namespace BSpeak.TurnEval
             Console.WriteLine($"Spot check: {Math.Min(n, events.Count)} of {events.Count} cut-offs (first configuration).");
             for (var k = 0; k < Math.Min(n, events.Count); k++)
             {
-                var e = events[(int)((k + 0.5) * events.Count / n)];
+                var e = events[Spread(k, events.Count, n)];
                 var r = recordings[e.RecordingId];
                 Console.WriteLine();
                 Console.WriteLine($"{e.RecordingId}: commit decided at {e.Time:F2} s, inside a turn {e.Turn.Start:F2}-{e.Turn.End:F2} s " +
@@ -559,7 +689,7 @@ namespace BSpeak.TurnEval
             Console.WriteLine();
             Console.WriteLine($"Talked over by A, not by B: {avoided.Count} turns (A talked over {a.Count}, B {b.Count}). {Math.Min(n, avoided.Count)} spread through them:");
             for (var k = 0; k < Math.Min(n, avoided.Count); k++)
-                Timeline(avoided[(int)((k + 0.5) * avoided.Count / n)], "A talks over");
+                Timeline(avoided[Spread(k, avoided.Count, n)], "A talks over");
 
             int Left(CutOffEvent e) => scored[e.RecordingId].Skip(e.Turn.First).Take(e.Turn.WordCount).Count(w => w.Start >= e.Time);
             var fresh = b.Where(e => !aTurns.Contains((e.RecordingId, e.Turn.First))).OrderByDescending(Left).ToList();

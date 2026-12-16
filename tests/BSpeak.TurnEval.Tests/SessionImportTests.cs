@@ -317,6 +317,58 @@ public sealed class SessionImportTests
     }
 
     [Fact]
+    public void With_no_end_event_the_live_counts_come_from_the_events()
+    {
+        var jsonl = Jsonl(withEnd: false)
+            + $$"""{"type":"onset","sample":{{S(12.1)}},"at":"x"}""" + "\n"
+            + $$"""{"type":"committed","sample":{{S(13.0)}},"at":"x","utterance":2,"startSample":{{S(11.8)}}}""" + "\n"
+            + $$"""{"type":"probable-cut-off","sample":{{S(13.0)}},"at":"x","utterance":2,"resumedAfterSeconds":0.5}""" + "\n";
+        var live = SessionImporter.CountsFromEvents(SessionEvent.Parse(jsonl), new Dictionary<string, double>(), mute: false);
+
+        // Two commits; the onset at 12.1 s came while Nova was playing (11.0 to 12.2 s), the one at 1.16 s while nobody was.
+        Assert.Equal((2, 1, 1, 0), (live.Commits, live.BargeIns, live.ProbableCutOffs, live.ProbableTalkedOver));
+        Assert.True(live.CountedFromEvents);
+    }
+
+    [Fact]
+    public void A_word_stretched_over_a_silence_is_clipped_where_the_silence_begins_and_a_whole_word_is_left_alone()
+    {
+        var w = Replay.WindowSeconds;
+        var p = new float[100];
+        for (var i = 10; i < 20; i++) p[i] = 0.9f;  // the word
+        for (var i = 40; i < 45; i++) p[i] = 0.9f;  // a filler Whisper dropped, after 0.64 s of silence
+        var stretched = new EvalWord(10 * w, 45 * w, "Thursday.");
+
+        Assert.Equal(20 * w, SessionChecks.ClipAtFirstGap(stretched, p).End, 6);
+        Assert.Equal(20 * w, SessionChecks.LongestInnerSilence(stretched, p), 6);
+        var whole = new EvalWord(10 * w, 20 * w, "Thursday.");
+        Assert.Equal(whole, SessionChecks.ClipAtFirstGap(whole, p));
+        Assert.Equal(0, SessionChecks.LongestInnerSilence(whole, p));
+    }
+
+    [Fact]
+    public void Session_checks_find_agent_speech_in_the_mic_and_how_soon_the_wearer_resumed()
+    {
+        var w = Replay.WindowSeconds;
+        var p = new float[(int)(20 / w)];
+        void Voice(double from, double to) { for (var i = (int)(from / w); i < (int)(to / w); i++) p[i] = 0.9f; }
+        Voice(1.0, 2.0);   // "one two."
+        Voice(3.5, 4.0);   // "three." resumed 0.7 s after the first commit
+        Voice(10.0, 10.5); // the agent's voice reaching the mic, with no wearer word near it
+        EvalWord[] words = [new(1.0, 1.5, "one"), new(1.5, 2.0, "two."), new(3.5, 4.0, "three.")];
+        EvalSpurt[] agents = [new(8.0, 12.0, "Atlas")];
+        Commit[] commits = [new(2.8, 0.75), new(4.8, 3.25)];
+
+        var c = SessionChecks.Compute(words, agents, p, commits, onsetThreshold: 0.5f, shipSilenceSeconds: 0.75);
+
+        Assert.Equal(125, c.AgentWindows);  // 8.0 to 12.0 s
+        Assert.Equal(16, c.LeakWindows);    // windows 312 to 327
+        Assert.Equal([0.7], c.ResumedAfter.Select(x => Math.Round(x, 3)));
+        Assert.Equal(1, c.AgentFirst);
+        Assert.Equal(0, c.WordsOverCommit);
+    }
+
+    [Fact]
     public void Chunks_split_at_long_silences_pad_their_edges_and_cut_long_speech_without_gaps()
     {
         var w = Replay.WindowSeconds;
