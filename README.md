@@ -82,7 +82,7 @@ Settings live in `~/.bspeak/config.json`, written on first run. Edit it, then re
 | `tts.providers` | `["phonon-server", "phonon", "kokoro"]` | Tried in order; the first that runs here speaks |
 | `audio.inputDevice`, `audio.outputDevice` | `default` | A name fragment or index from `bspeak device list` |
 | `audio.endOfTurnSilenceMs` | `750` | How long a pause ends your turn |
-| `updates.channel`, `updates.auto` | `stable`, `true` | `edge` for a build of every change; `false` to be asked first |
+| `updates.channel`, `updates.auto` | `stable`, `true` | `edge` for a nightly build of main; `false` to be asked first |
 
 Every setting, and how to diagnose the host, is in [docs/configuration.md](docs/configuration.md).
 

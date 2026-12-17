@@ -34,7 +34,7 @@
 { "updates": { "channel": "stable", "auto": true } }
 ```
 
-- `channel`: `stable` (tagged releases, the default) or `edge` (a build of every change to main, as soon as its tests pass).
+- `channel`: `stable` (tagged releases, the default) or `edge` (a nightly build of main, published only on nights when main has changed and its tests pass).
 - `auto`: `false` to be asked instead. The agent's first command (`bspeak brief get`) then tells it to ask you, and it runs `bspeak update` if you agree.
 
 The host checks for a new release once a day and downloads it in the background. It installs it only when nobody is using b-speak: when the host stops because the room is empty, or when you run `bspeak host delete`. Never in the middle of a conversation. The next time an agent joins, its brief says what changed. If anything goes wrong, b-speak stays on the version it had and says so. You can also run `bspeak update` yourself, or rerun the install line.

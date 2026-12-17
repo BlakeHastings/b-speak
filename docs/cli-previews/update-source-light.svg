@@ -17,6 +17,6 @@
 <text x="30.8" y="207.5" textLength="285.6" lengthAdjust="spacingAndGlyphs" fill="#059488">&quot;updates&quot;: { &quot;channel&quot;: &quot;stable&quot; }</text>
 <text x="333.2" y="207.5" textLength="235.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">tagged releases, the default</text>
 <text x="30.8" y="225.5" textLength="268.8" lengthAdjust="spacingAndGlyphs" fill="#059488">&quot;updates&quot;: { &quot;channel&quot;: &quot;edge&quot; }</text>
-<text x="333.2" y="225.5" textLength="260.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">a build of every change to main</text>
+<text x="333.2" y="225.5" textLength="193.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">a nightly build of main</text>
 </g>
 </svg>

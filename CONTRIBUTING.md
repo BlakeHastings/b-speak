@@ -78,7 +78,7 @@ Write the two marker words (`BEGIN_COMMIT_OVERRIDE` and `END_COMMIT_OVERRIDE`) o
 ## Merging and releasing
 
 - **Merge method: squash merge, with the PR title as the commit title.** The repository allows squash merging only, uses the PR title as the default squash commit message, and deletes the branch after merge. The `main` ruleset requires a pull request, an approving review from a code owner ([.github/CODEOWNERS](.github/CODEOWNERS)), and passing `test` and `title` checks; it blocks force pushes and deleting the branch. Repository admins can bypass the review and checks on a pull request (needed for release-please's Release PR, whose checks GitHub does not run), but cannot push to `main` directly.
-- Every push to main runs `.github/workflows/release.yml`: tests, then release-please, then the builds.
+- Every push to main runs `.github/workflows/release.yml`: tests, then release-please. A push publishes nothing else unless it merged the Release PR.
   - release-please keeps a Release PR (`chore(main): release X.Y.Z`) open, with the version and changelog it would publish. Merge it when you want a stable release. That tags `vX.Y.Z`, commits CHANGELOG.md, and the same run publishes the stable release with archives for every platform and `SHA256SUMS`.
-  - Any other push replaces the rolling `edge` prerelease with a build of that commit. Installs with `updates.channel` set to `edge` pick it up.
+  - Every night at 08:00 UTC the same workflow replaces the rolling `edge` prerelease with a build of main, after the tests pass. When the edge release already points at main's HEAD it does nothing. Installs with `updates.channel` set to `edge` pick it up. To publish edge sooner, run the workflow by hand (workflow_dispatch) on main.
 - Don't push `v*` tags or create releases by hand. release-please owns them.

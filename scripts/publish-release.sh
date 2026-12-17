@@ -10,7 +10,8 @@
 #     people with push access can see, so no install can find it while assets are still uploading. Then the old
 #     release and its tag are deleted and the draft is published under <tag> in one call, as a prerelease that is
 #     never "latest". Between the delete and the publish (well under a second) the tag answers 404, which an
-#     install treats like being offline: it keeps what it has and asks again later.
+#     install treats like being offline: it keeps what it has and asks again later. The release's
+#     target_commitish is <sha>; the nightly run compares it with main's HEAD to skip when nothing changed.
 set -euo pipefail
 
 mode="$1"; tag="$2"; sha="$3"; dist="$4"; version="${5:-}"
@@ -55,7 +56,7 @@ case "$mode" in
     for old in $(gh api "repos/$repo/releases" --paginate --jq ".[] | select(.draft and (.tag_name | startswith(\"$tag-staging-\"))) | .id"); do
       gh api -X DELETE "repos/$repo/releases/$old"
     done
-    notes="Rolling prerelease built from $sha on main, version $version. It is replaced by every push to main. Installs follow it when \`updates.channel\` is \`edge\`. What changed: https://github.com/$repo/commits/$sha"
+    notes="Rolling prerelease built from $sha on main, version $version. It is rebuilt nightly when main has changed. Installs follow it when \`updates.channel\` is \`edge\`. What changed: https://github.com/$repo/commits/$sha"
     id=$(gh api -X POST "repos/$repo/releases" -f tag_name="$staging" -f target_commitish="$sha" \
       -f name="b-speak $tag $version" -f body="$notes" -F draft=true -F prerelease=true --jq .id)
     upload "$id"
