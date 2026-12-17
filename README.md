@@ -17,10 +17,10 @@ b-speak is a local voice room for coding agents. Put on a headset and keep drivi
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/how-it-works-dark.svg">
-  <img alt="How b-speak works. On your machine, the bspeak host listens through your headset's mic (voice detection, end of turn, Whisper), passes the words to the room, which agents in any harness wait on through the bspeak CLI. An agent's reply goes back to the room, which gives it the floor and speaks it through Phonon or Kokoro into your headset. The internet is used only to download models, check for updates, and reach remote speech endpoints you opt into. Agents on other machines can join the same room over the LAN." src="docs/media/how-it-works-light.svg">
+  <img alt="How b-speak works. One bspeak host runs on your machine. It owns your headset and a room called Studio. Agents on the same machine, each in a different harness (Claude Code, Codex, OpenCode), join the room under their own names (Atlas, Nova, Orion) through the bspeak CLI. Agents on another machine on the LAN (Cursor, Gemini CLI) join the same room as Vega and Lyra over the network, on port 47474." src="docs/media/how-it-works-light.svg">
 </picture>
 
-One exchange, following the numbers: **(1)** you speak; **(2)** the host hears the end of your turn and turns it into text; **(3)** the room hands it to the agent it was meant for, whose `bspeak inbox list --wait` returns; **(4)** the agent answers with `bspeak speech post`; **(5)** the room gives it the floor once you have finished; **(6)** you hear it.
+One host owns your headset and the room. Every agent, whatever harness it runs in, joins that room under its own name with the `bspeak` command, so you can address each one. Agents on another machine join the same room over the LAN when the host runs `bspeak serve --network`.
 
 - **Local by default.** Models run on your machine and nothing leaves it unless you point `stt` or `tts` at a remote endpoint.
 - **Any harness.** An agent needs only a shell: `bspeak inbox list --wait` to listen, `bspeak speech post` to talk. A skill teaches it to talk like a person instead of reading Markdown aloud.
