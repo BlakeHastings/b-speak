@@ -78,7 +78,9 @@ jobs:
 
   release-please:
     needs: test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # The explicit status check matters: an if: without one gets an implicit success(), which is false whenever any
+    # job upstream was skipped, and edge-changed is skipped on every push. Every job below a skippable one needs it.
+    if: ${{ !cancelled() && needs.test.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     outputs:
       release_created: ${{ steps.rp.outputs.release_created }}
