@@ -74,15 +74,7 @@ The skill and `bspeak brief get` explain this to agents.
 
 ## Rooms on other machines
 
-One machine can host the room while agents on others join it:
-
-```sh
-bspeak serve --network            # on the machine with the headset: shares the room on the LAN
-bspeak room list                  # on another machine: finds rooms
-BSPEAK_ROOM=Studio bspeak brief get   # or: bspeak --room Studio brief get
-```
-
-Network mode has **no authentication**: anyone on the network can join the room and speak. Use it only on a network you trust. Only the host's own machine can stop it.
+Agents in a VM, a dev container or on a second PC can join the room on the machine with your headset, over the local network. The host shares it with `bspeak serve --network`, and the other machine's agents set `BSPEAK_ROOM` to the room's name. [remote-agents.md](remote-agents.md) walks through it, including what to ask the agent and every command it runs.
 
 ## Driving it from a script
 

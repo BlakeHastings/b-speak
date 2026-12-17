@@ -72,6 +72,16 @@ b-speak updates itself when nobody is using it, never mid-conversation. See [Upd
 
 Run `bspeak room tui` in a spare terminal to watch the room live. [docs/usage.md](docs/usage.md) covers all of it: hands up, the room view's keys, the voice-agent-plus-worker setup, rooms shared across machines, and driving b-speak from your own scripts.
 
+## Agents on another machine
+
+Running agents in a VM, a dev container or on a second PC? They can join the same room over your local network. Share the room from the machine with the headset, install `bspeak` on the other machine (no model download needed), and ask its agent:
+
+```
+Find the b-speak room on my network and join it, so we can talk by voice.
+```
+
+It runs `bspeak room list` to find the room, then joins with `BSPEAK_ROOM=Studio bspeak participant post`. [docs/remote-agents.md](docs/remote-agents.md) has the setup, the exact commands the agent runs, and troubleshooting.
+
 ## Configure
 
 Settings live in `~/.bspeak/config.json`, written on first run. Edit it, then restart the host with `bspeak host delete` (the next command starts it again). The ones people change most:
@@ -90,7 +100,8 @@ Every setting, and how to diagnose the host, is in [docs/configuration.md](docs/
 
 | | |
 |---|---|
-| [Usage](docs/usage.md) | Talking to agents, hands up, the room view, network rooms, scripting |
+| [Usage](docs/usage.md) | Talking to agents, hands up, the room view, scripting |
+| [Agents on another machine](docs/remote-agents.md) | Agents in a VM or on another PC joining your room over the LAN |
 | [Configuration](docs/configuration.md) | Every setting, updates, the host log and status |
 | [INSTALL.md](INSTALL.md) | Install steps written for an agent to follow |
 | [Development](docs/development.md) | Build, test, run from a clone; project layout |
