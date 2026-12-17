@@ -101,7 +101,7 @@ Every setting, and how to diagnose the host, is in [docs/configuration.md](docs/
 
 ## Contributing
 
-Contributions are welcome. Start with [docs/development.md](docs/development.md) to build and test, then [CONTRIBUTING.md](CONTRIBUTING.md) for how a pull request gets merged (Conventional Commit titles, squash merges, a maintainer's review). Please follow the [code of conduct](CODE_OF_CONDUCT.md), and report security issues privately as [SECURITY.md](SECURITY.md) describes.
+Contributions are welcome. Start with [docs/development.md](docs/development.md) to build and test, then [CONTRIBUTING.md](CONTRIBUTING.md) for how a pull request gets merged (Conventional Commit titles, squash merges, a maintainer's review). Please report security issues privately as [SECURITY.md](SECURITY.md) describes.
 
 ## License
 

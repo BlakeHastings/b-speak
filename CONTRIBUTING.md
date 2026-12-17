@@ -1,6 +1,6 @@
 # Contributing to b-speak
 
-Thanks for helping. Build, test and run from a clone as [docs/development.md](docs/development.md) describes (`dotnet test`, `scripts/smoke.sh`, `scripts/install-from-source.sh`). This page is about how a change gets merged and becomes a release. Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
+Thanks for helping. Build, test and run from a clone as [docs/development.md](docs/development.md) describes (`dotnet test`, `scripts/smoke.sh`, `scripts/install-from-source.sh`). This page is about how a change gets merged and becomes a release.
 
 ## How to contribute
 
