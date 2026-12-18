@@ -2,11 +2,6 @@
 
 Your headset is on one machine, but your agents don't have to be. If you run agents in a VM, a dev container, or on a second PC, they can join the same voice room over your local network and you talk to them exactly like local ones.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="media/how-it-works-dark.svg">
-  <img alt="One bspeak host on your machine, with local agents and agents on another machine in the same room" src="media/how-it-works-light.svg">
-</picture>
-
 - [How it works](#how-it-works)
 - [1. Share the room from the machine with the headset](#1-share-the-room-from-the-machine-with-the-headset)
 - [2. Install bspeak on the other machine](#2-install-bspeak-on-the-other-machine)

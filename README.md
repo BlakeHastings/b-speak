@@ -15,11 +15,6 @@ b-speak is a local voice room for coding agents. Put on a headset and keep drivi
 
 ## How it works
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/how-it-works-dark.svg">
-  <img alt="How b-speak works. One bspeak host runs on your machine. It owns your headset and a room called Studio. Agents on the same machine, each in a different harness (Claude Code, Codex, OpenCode), join the room under their own names (Atlas, Nova, Orion) through the bspeak CLI. Agents on another machine on the LAN (Cursor, Gemini CLI) join the same room as Vega and Lyra over the network, on port 47474." src="docs/media/how-it-works-light.svg">
-</picture>
-
 One host owns your headset and the room. Every agent, whatever harness it runs in, joins that room under its own name with the `bspeak` command, so you can address each one. Agents on another machine join the same room over the LAN when the host runs `bspeak serve --network`.
 
 - **Local by default.** Models run on your machine and nothing leaves it unless you point `stt` or `tts` at a remote endpoint.
