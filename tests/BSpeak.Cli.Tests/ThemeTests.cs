@@ -184,7 +184,7 @@ public sealed class HelpTests
         var agents = text.IndexOf("Commands your agents run");
         Assert.True(yours >= 0 && agents > yours);
         var yourSection = text[yours..agents];
-        foreach (var human in new[] { "setup", "room tui", "room list", "serve", "update", "config get", "device list", "selftest", "volume", "listening", "turns" })
+        foreach (var human in new[] { "setup", "room tui", "room list", "host post", "update", "config get", "device list", "selftest", "volume", "listening", "turns" })
             Assert.Contains(yourSection, l => l.TrimStart().StartsWith(human + " "));
         foreach (var agentCommand in new[] { "brief", "participant", "utterance", "inbox", "handoff", "speech", "event" })
         {
@@ -192,6 +192,19 @@ public sealed class HelpTests
             Assert.Contains(agentCommand, text[agents + 1]);
         }
         Assert.Contains(text, l => l.Contains("bspeak brief get"));
+    }
+
+    [Fact]
+    public void Serve_keeps_its_page_but_leaves_the_root_help_to_host_post()
+    {
+        var root = Help.Root(Piped, "1.2.3").Select(l => l.Plain).ToList();
+        Assert.DoesNotContain(root, l => l.Contains("serve"));
+        Assert.Contains(root, l => l.TrimStart().StartsWith("host post "));
+        var host = string.Join("\n", Help.Page(Help.Find("host")!, Piped).Select(l => l.Plain));
+        Assert.Contains("bspeak host post", host);
+        Assert.Contains("bspeak host patch --network on|off", host);
+        Assert.Contains("bspeak serve is the old name for host post --foreground", host);
+        Assert.Contains("host post --foreground", string.Join("\n", Help.Page(Help.Find("serve")!, Piped).Select(l => l.Plain)));
     }
 
     [Fact]

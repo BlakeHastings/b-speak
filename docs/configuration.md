@@ -27,6 +27,9 @@
 | `audio.recordSessionsDir` | `null` (off) | Opt-in: records your voice. Each host run writes a WAV of the mic exactly as the turn detector heard it, and a JSONL of turn events, into this folder (relative paths are under `~/.bspeak`). Nothing is written anywhere else and nothing is uploaded. For tuning turn-taking; see [session-recording.md](session-recording.md) |
 | `audio.enabled` | `true` | `false` runs without devices |
 | `room.shutdownWhenEmptySeconds` | `10` | Once the last agent has left and nothing is left to play, the host stops after this many seconds unless someone joins. A host nobody has joined yet keeps running. `null` or `0` keeps it running until `bspeak host delete` |
+| `host.network` | `false` | `true` shares every host the CLI starts on the local network, with no authentication. Without it, a room is local until you share it: `bspeak host post --network`, or `bspeak host patch --network on` while it runs ([remote-agents.md](remote-agents.md)) |
+| `port` | `0` | The TCP port a shared room listens on (`0` means 47474). A host started local listens on it for this machine's own commands instead (`0` picks a free port), so sharing that host later needs another port: `bspeak host patch --network on --port <n>`. `--port` on `host post` or `host patch` overrides it |
+| `room.name` | the machine name | What agents on other machines join the room by |
 
 ## Updates
 

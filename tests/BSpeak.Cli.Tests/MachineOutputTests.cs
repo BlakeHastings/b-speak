@@ -20,6 +20,10 @@ public sealed class MachineOutputTests
 {
     private static readonly string[][] Script =
     [
+        // Added with host post and host patch: start the host, find it running, and stop sharing a room that is not shared.
+        ["host", "post"],
+        ["host", "post"],
+        ["host", "patch", "--network", "off"],
         ["participant", "post", "--name", "Atlas"],
         ["participant", "post"],
         ["participant", "post", "--name", "Nora"],
@@ -73,7 +77,7 @@ public sealed class MachineOutputTests
         Directory.CreateDirectory(home);
         using var releases = new FakeReleases();
         await File.WriteAllTextAsync(Path.Combine(home, "config.json"),
-            $$"""{ "audio": { "enabled": false }, "updates": { "check": false, "api": "{{releases.Api}}" }, "room": { "userGapMs": 300, "shutdownWhenEmptySeconds": 0 } }""");
+            $$"""{ "audio": { "enabled": false }, "updates": { "check": false, "api": "{{releases.Api}}" }, "room": { "name": "Compat", "userGapMs": 300, "shutdownWhenEmptySeconds": 0 } }""");
         var transcript = new StringBuilder();
         try
         {

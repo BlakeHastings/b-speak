@@ -14,7 +14,14 @@ check() { local want="$1" got="$2" what="$3"; if [ "$want" = "$got" ]; then echo
 # Waits up to 20 s for a line in a host log: a single grep can run before the host has written it. Fails if it never appears.
 log_has() { local log="$1" text="$2"; for _ in $(seq 1 100); do grep -q "$text" "$log" 2>/dev/null && return 0; sleep 0.2; done; return 1; }
 
+hostpid() { grep -o '"pid": [0-9]*' "$BSPEAK_HOME/host.json" 2>/dev/null | grep -o '[0-9]*$'; }
+
 "$B" participant post --name Atlas > /dev/null; check 0 $? "join Atlas (auto-starts the host)"
+# host post on a running host reports it and starts nothing.
+posted=$(hostpid)
+"$B" host post > "$BSPEAK_HOME/post.json"; check 0 $? "host post on a running host is exit 0"
+[ -n "$posted" ] && [ "$(hostpid)" = "$posted" ] && grep -q "\"pid\": $posted" "$BSPEAK_HOME/post.json"; check 0 $? "host post on a running host starts nothing and prints its status"
+"$B" host post --port 1 > /dev/null; check 1 $? "host post with a port the running host cannot honor is refused"
 "$B" participant post > "$BSPEAK_HOME/nova.json"; check 0 $? "join with a pooled name"
 grep -q '"Nova"' "$BSPEAK_HOME/nova.json"; check 0 $? "pooled name is Nova"
 "$B" participant post --name Nora > /dev/null; check 1 $? "a name that sounds like Nova is refused"
@@ -84,7 +91,6 @@ grep -q "naming" "$BSPEAK_HOME/called.json"; check 0 $? "it plays the latest tex
 "$B" turns put open | grep -q '"mode": "open"'; check 0 $? "back to an open floor"
 
 # The host stops itself once the room has been empty for the grace period (2 s in this config).
-hostpid() { grep -o '"pid": [0-9]*' "$BSPEAK_HOME/host.json" 2>/dev/null | grep -o '[0-9]*$'; }
 pid=$(hostpid)
 "$B" participant delete Nova > /dev/null; check 0 $? "Nova leaves"
 "$B" participant delete Atlas > /dev/null; check 0 $? "the last agent leaves"
@@ -109,6 +115,7 @@ cat > "$NET/config.json" <<JSON
 { "audio": { "enabled": false }, "updates": { "check": false }, "host": { "discoveryPort": $DP }, "room": { "name": "SmokeRoom", "shutdownWhenEmptySeconds": 0 } }
 JSON
 echo "{ \"audio\": { \"enabled\": false }, \"updates\": { \"check\": false }, \"client\": { \"discoveryPort\": $DP } }" > "$CLIENT/config.json"
+# serve is the old name for host post --foreground, and still works.
 (BSPEAK_HOME="$NET" "$B" serve --no-audio --network --port "$NP" > "$NET/serve.out" 2>&1 &)
 for _ in $(seq 1 100); do [ -f "$NET/host.json" ] && break; sleep 0.2; done
 log_has "$NET/host.log" "NO AUTHENTICATION"; check 0 $? "network mode warns that there is no authentication"
@@ -133,6 +140,38 @@ fi
 BSPEAK_HOME="$NET" "$B" host delete > /dev/null; check 0 $? "the host's own machine stops it"
 for _ in $(seq 1 50); do [ -f "$NET/host.json" ] || break; sleep 0.2; done
 [ ! -f "$NET/host.json" ]; check 0 $? "the network host stopped"
+
+# The same host, started local and shared while it runs, then local again.
+BSPEAK_HOME="$NET" "$B" host post | grep -q "\"enabled\": false"; check 0 $? "host post starts a background host, local until shared, and returns"
+netpid=$(BSPEAK_HOME="$NET" hostpid)
+warned=$(grep -c "NO AUTHENTICATION" "$NET/host.log")
+echo "     host get network, before sharing: $(BSPEAK_HOME="$NET" "$B" host get | tr -d '\r\n' | grep -o '"network": {[^}]*}' | tr -s ' ')"
+remote "127.0.0.1:$NP" participant list > /dev/null; check 5 $? "a local room cannot be reached on the network port"
+BSPEAK_HOME="$NET" "$B" host post --network --port "$NP" | grep -q '"enabled": true'; check 0 $? "host post --network shares a running local host"
+[ "$(BSPEAK_HOME="$NET" hostpid)" = "$netpid" ]; check 0 $? "sharing it kept the same host"
+echo "     host get network, while shared:   $(BSPEAK_HOME="$NET" "$B" host get | tr -d '\r\n' | grep -o '"network": {[^}]*}' | tr -s ' ')"
+for _ in $(seq 1 50); do [ "$(grep -c "NO AUTHENTICATION" "$NET/host.log")" -gt "$warned" ] && break; sleep 0.2; done
+[ "$(grep -c "NO AUTHENTICATION" "$NET/host.log")" -gt "$warned" ]; check 0 $? "sharing at runtime warns that there is no authentication"
+remote "127.0.0.1:$NP" participant post --name Atlas > /dev/null; check 0 $? "a remote client joins the room shared at runtime"
+BSPEAK_HOME="$NET" "$B" room tui --once | grep -q "shared as SmokeRoom"; check 0 $? "room view shows the room is shared"
+remote "127.0.0.1:$NP" utterance list --as Atlas --after 0 --wait --timeout 40 > /dev/null & netwaiter=$!
+sleep 1
+BSPEAK_HOME="$NET" "$B" host patch --network off | grep -q '"enabled": false'; check 0 $? "host patch --network off stops sharing"
+wait $netwaiter; check 5 $? "a remote wait in progress ends with exit 5 when sharing stops"
+remote "127.0.0.1:$NP" participant list > /dev/null; check 5 $? "after sharing stops, the remote client gets exit 5"
+! BSPEAK_HOME="$NET" "$B" room tui --once | grep -q "shared as"; check 0 $? "room view shows the room is local again"
+BSPEAK_HOME="$NET" "$B" participant list | grep -q '"Atlas"'; check 0 $? "the remote agent stays in the room until it leaves or times out"
+BSPEAK_HOME="$NET" "$B" host patch --network on --port "$NP" | grep -q '"enabled": true'; check 0 $? "host patch --network on shares it again"
+remote "127.0.0.1:$NP" participant post --name Vega > /dev/null; check 0 $? "a remote client joins after host patch --network on"
+if [ -n "$lan" ]; then
+  remote "$lan:$NP" host patch --network off > /dev/null; check 1 $? "host patch from a non-loopback address ($lan) is refused"
+  remote "$lan:$NP" host get | grep -q '"enabled": true'; check 0 $? "the refused request left the room shared"
+else
+  echo "skip host patch over the LAN: this machine has no LAN address"
+fi
+BSPEAK_HOME="$NET" "$B" host delete > /dev/null; check 0 $? "the host's own machine stops the shared host"
+for _ in $(seq 1 50); do [ -f "$NET/host.json" ] || break; sleep 0.2; done
+[ ! -f "$NET/host.json" ]; check 0 $? "the host shared at runtime stopped"
 rm -rf "$NET" "$CLIENT"
 rm -rf "$BSPEAK_HOME"
 exit $fail

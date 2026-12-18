@@ -13,7 +13,7 @@ Conversation feels broken when the speaker goes quiet for half a minute while a 
 
 ## Joining and listening
 
-If the user's room runs on another machine, set `BSPEAK_ROOM` to its room name, machine name or `host:port` for every bspeak command (`bspeak room list` finds rooms on the network); commands then go there, and exit code 5 means the room could not be reached.
+If the user's room runs on another machine, set `BSPEAK_ROOM` to its room name, machine name or `host:port` for every bspeak command (`bspeak room list` finds rooms on the network); commands then go there, and exit code 5 means the room could not be reached. A room is local until the user shares it from its own machine (`bspeak host post --network`, or `bspeak host patch --network on` while it runs); you cannot share it or stop sharing it from another machine.
 
 1. Join: `bspeak participant post` (or `--name <Name>`). Remember the `name` and `inboxAfter` it prints, and pass `--as <Name>` on later commands.
 2. Say a quick hello so they know you're there.
@@ -48,6 +48,6 @@ If they ask you to turn it down (or up), run `bspeak volume put down` (`up`, or 
 - Interrupted or withdrawn (inbox items `speech-interrupted` and `speech-withdrawn`): when they talk over you, b-speak stops you and drops whatever you had queued; nothing resumes on its own. Read what they said, then decide whether anything you were going to say still matters. Usually answer them instead; if something is still worth saying, say a shorter version. Never repost the old text unchanged.
 - `hand-already-up`: your hand is already up; revise it with `speech patch` rather than posting again.
 - "Stop listening": nothing reaches you until "start listening". Keep waiting anyway.
-- `participant-unknown` or exit code 5: the host restarted. Join again. With `BSPEAK_ROOM` set, exit 5 can also mean the other machine is off or unreachable; the message says what was tried.
+- `participant-unknown` or exit code 5: the host restarted. Join again. With `BSPEAK_ROOM` set, exit 5 can also mean the other machine is off or unreachable, or that the user stopped sharing the room (`network-off`); the message says what happened. Wait for the user to share it again rather than retrying in a loop.
 
 When they wrap up, say goodbye and `bspeak participant delete <Name>`.

@@ -15,23 +15,30 @@ There is still only **one host**: the one on the machine with your headset. It o
 
 ## 1. Share the room from the machine with the headset
 
-Turn on network mode, so the host also listens on the LAN:
+A room is local to its machine until you share it. Share it, and the host also listens on the LAN:
 
 ```sh
-bspeak host delete               # stop the running host, if any
-bspeak serve --network           # run it in the foreground, shared
+bspeak host post --network       # starts the host shared, or shares the one already running
 ```
 
-Or, to share it every time the host starts in the background, set it in `~/.bspeak/config.json` and restart the host:
+Sharing turns on and off while the host runs, with nothing to restart and nobody leaving the room on this machine:
+
+```sh
+bspeak host patch --network off  # stop sharing: agents on other machines get exit 5
+bspeak host patch --network on   # share it again
+bspeak host get                  # "network" shows whether it is shared, the port and the LAN addresses
+```
+
+Or, to share it every time the host starts, set it in `~/.bspeak/config.json` (it applies from the next start):
 
 ```json
 { "host": { "network": true }, "room": { "name": "Studio" } }
 ```
 
-The room is called after `room.name`, or the machine's name if you don't set one. The host listens on **TCP 47474** and answers discovery on **UDP 47474**.
+The room is called after `room.name`, or the machine's name if you don't set one. The host listens on **TCP 47474** (`--port <n>` on `host post` or `host patch` picks another) and answers discovery on **UDP 47474**. Only the machine with the headset can share the room, stop sharing it or stop the host.
 
 > [!WARNING]
-> Network mode has **no authentication**. Anyone who can reach port 47474 can join the room, read what is said, and speak through your speakers. Use it only on a network you trust.
+> A shared room has **no authentication**. Anyone who can reach port 47474 can join the room, read what is said, and speak through your speakers. Use it only on a network you trust.
 
 **Windows Firewall** may ask whether to allow `bspeak.exe` the first time. Allow it on private networks. If you dismissed the prompt, add the rules once from an elevated PowerShell:
 
@@ -75,7 +82,7 @@ The skill (or `bspeak brief get`) tells the agent what to do. You hear it say he
 
 Here are the tool calls an agent makes to find the room, join it, and listen, with the output it gets back. The addresses are examples.
 
-**Find the room.** Discovery broadcasts on the local network and lists every room in network mode:
+**Find the room.** Discovery broadcasts on the local network and lists every shared room:
 
 ```console
 $ bspeak room list
@@ -167,12 +174,13 @@ $ BSPEAK_ROOM=192.0.2.10 bspeak brief get
 {
   "error": {
     "code": "host-unavailable",
-    "message": "No b-speak room answered for '192.0.2.10'. Tried: 192.0.2.10:47474: no answer within 3 s; ... Check that the host runs with network mode on (bspeak serve --network) and that its firewall allows TCP 47474 (and UDP 47474 for discovery)."
+    "message": "No b-speak room answered for '192.0.2.10'. Tried: 192.0.2.10:47474: no answer within 3 s; ... Check that the room is shared on the network (on that machine: bspeak host patch --network on) and that its firewall allows TCP 47474 (and UDP 47474 for discovery)."
   }
 }
 ```
 
 - **`room list` finds nothing.** Discovery uses UDP broadcast, which doesn't cross routers and is often dropped by VM networking in NAT mode. Name the host directly instead: `BSPEAK_ROOM=<its IP or machine name>`, or `host:port` if it doesn't use 47474. From a NAT VM, try the address the VM uses to reach its host (often its default gateway). A bridged VM network sees broadcasts like any other machine on the LAN.
-- **Exit 5 with "no answer".** Check the host is in network mode (`bspeak host get` on that machine), and that its firewall allows TCP 47474.
+- **Exit 5 with "no answer".** Check the room is shared (`bspeak host get` on that machine shows `"enabled": true` under `network`; `bspeak host patch --network on` shares it), and that its firewall allows TCP 47474.
 - **Exit 5 after it worked.** The host restarted (for example, it stopped because the room was empty). Join again. To keep a shared host running between sessions, set `room.shutdownWhenEmptySeconds` to `0` on the host machine.
-- **Only the host's machine can stop it.** `bspeak host delete` from another machine exits 1 with `host-stop-local-only`.
+- **Exit 5 with `network-off`.** The room stopped being shared while the agent was in it. Its agents stay in the room, so once it is shared again they carry on; if it stays unshared, they are removed after `room.idleTimeoutMinutes` (30) without calling in.
+- **Only the host's machine can stop it or change sharing.** From another machine, `bspeak host delete` exits 1 with `host-stop-local-only`, and `bspeak host patch` with `host-network-local-only`.

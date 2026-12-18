@@ -8,7 +8,9 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -26,19 +28,22 @@ public sealed record TurnsRequest(TurnMode Mode, string? As);
 public sealed record CallOnRequest(string? Name, string? By);
 public sealed record ParticipantPatch(string? Voice);
 public sealed record VolumeRequest(int? Volume, string? Step);
+/// <summary>A change to the running host: share the room on the network (on <c>Port</c>, or the usual port) or stop sharing it.</summary>
+public sealed record HostPatch(bool? Network, int? Port);
 public sealed record ErrorBody(string Code, string Message);
 public sealed record EventView(long Seq, DateTimeOffset At, string Type, string Stream, JsonElement Data);
 /// <param name="TurnTaking">Live counts from the capture side: commits, barge-ins, and the probable cut-off heuristics.</param>
 public sealed record HostStatus(string Version, int Pid, DateTimeOffset StartedAt, string Profile, UpdateStatus? Update, AudioStatus Audio, RoomStatus Room, TurnStats TurnTaking, NetworkStatus Network);
 
-/// <summary>Whether the host takes agents from other machines, and how they reach it.</summary>
+/// <summary>Whether the room is shared on the network right now, so agents on other machines can join, and how they reach it.</summary>
 /// <param name="Name">The room's name, which remote agents can join by.</param>
-/// <param name="Addresses">This machine's LAN addresses (network mode only).</param>
+/// <param name="Port">The port it is shared on; 0 while it is not.</param>
+/// <param name="Addresses">This machine's LAN addresses (while shared only).</param>
 public sealed record NetworkStatus(bool Enabled, string Name, int Port, IReadOnlyList<string> Addresses);
 
 /// <summary>
 /// The resident host: one per machine. Owns the room, the audio runtime and an HTTP API that the CLI (and
-/// later an MCP server) talks to: on localhost, or on every interface in network mode. Mirrors the CLI's resources: <c>bspeak speech post</c>
+/// later an MCP server) talks to: always on localhost, and on every interface too while the room is shared (<see cref="NetworkSharing"/>). Mirrors the CLI's resources: <c>bspeak speech post</c>
 /// is <c>POST /api/speech</c>.
 /// </summary>
 public static class HostApp
@@ -71,13 +76,96 @@ public static class HostApp
             return 1;
         }
 
+        using var loggers = LoggerFactory.Create(b =>
+        {
+            if (!quiet) b.AddSimpleConsole(o => { o.SingleLine = true; o.TimestampFormat = "HH:mm:ss "; });
+            b.AddProvider(new FileLoggerProvider(Profile.LogPath));
+            b.AddFilter("Microsoft", LogLevel.Warning);
+        });
+        var logger = loggers.CreateLogger("bspeak");
+        var router = new PlaybackRouter();
+        var fallback = new SimulatedPlayback(logger);
+        var log = new InMemoryEventLog();
+        var room = new RoomService(config.ToRoomSettings(), config.ToSpeechRules(), new SystemClock(), log, router, config.ShutdownWhenEmpty());
+        fallback.Attach(room);
+        var audio = new AudioRuntime(config, room, router, fallback, logger);
+        var startedAt = DateTimeOffset.Now;
+        var runId = Guid.NewGuid().ToString("N");
+
+        // Both servers stop the host through the localhost server's lifetime, the one this method waits on.
+        IHostApplicationLifetime? life = null;
+        NetworkSharing? sharing = null;
+        void Map(RouteGroupBuilder group, bool viaNetwork) => MapApi(group, room, log, audio, config, startedAt, sharing!, () => life!, logger, viaNetwork);
+        sharing = new NetworkSharing(config, port,
+            (url, closing) => Build(url, loggers, closing, group => Map(group, viaNetwork: true)),
+            actual => new RoomAnnouncement(runId, roomName, actual, Updates.CurrentVersion, room.Status().Participants.Count),
+            logger);
+
+        // This machine's own commands always use the localhost server. A host started shared gives the port it was
+        // asked for to the network server, so the localhost one takes a free port.
+        var localPort = network ? 0 : config.ListenPort(port, network: false);
+        var app = Build($"http://127.0.0.1:{localPort}", loggers, CancellationToken.None, group => Map(group, viaNetwork: false), ownLifetime: true);
+        life = app.Lifetime;
+
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(ct, app.Lifetime.ApplicationStopping);
+        try { await app.StartAsync(ct); }
+        catch (IOException ex)
+        {
+            logger.LogError("[host] could not listen on port {Port}: {Error}", localPort, ex.Message);
+            Console.Error.WriteLine($"b-speak could not listen on port {localPort}: {ex.Message}");
+            return 1;
+        }
+        var actualPort = new Uri(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First()).Port;
+        sharing.LocalPort = actualPort;
+        logger.LogInformation("[host] b-speak listening on http://127.0.0.1:{Port} (pid {Pid}); log at {Log}", actualPort, Environment.ProcessId, Profile.LogPath);
+        if (network)
+        {
+            try { await sharing.StartAsync(port); }
+            catch (DomainViolation v)
+            {
+                logger.LogError("[host] {Error}", v.Message);
+                Console.Error.WriteLine(v.Message);
+                await app.StopAsync(CancellationToken.None);
+                return 1;
+            }
+        }
+        // Sharing ends as soon as the host starts stopping, so waits from other machines end with it.
+        app.Lifetime.ApplicationStopping.Register(() => _ = sharing.StopAsync());
+
+        _stopReason = StopReason.Other;
+        if ((_autoUpdate = Updates.TakeRecord()) is { } record)
+            logger.LogInformation("[update] last automatic update: {Result} {From} to {To}{Error}", record.Installed ? "installed" : "failed,", record.From, record.To, record.Error is null ? "" : $" ({record.Error})");
+        var audioTask = audio.RunAsync(stopping.Token);
+        var tickTask = TickAsync(room, app.Lifetime, logger, stopping.Token);
+        if (config.Updates.Check) StartUpdateCheck(config, logger, stopping.Token);
+        // Announced last, once audio has its first state, so the first status a client reads is settled.
+        Profile.WriteHostInfo(new HostInfo(actualPort, Environment.ProcessId, startedAt));
+        try { await app.WaitForShutdownAsync(ct); }
+        finally
+        {
+            stopping.Cancel();
+            await sharing.StopAsync();
+            await Task.WhenAll(audioTask, tickTask).WaitAsync(TimeSpan.FromSeconds(5)).ContinueWith(_ => { });
+            ApplyStagedUpdate(config.Updates, logger);
+            Profile.ClearHostInfo(Environment.ProcessId);
+        }
+        return 0;
+    }
+
+    /// <summary>
+    /// One HTTP server for the API: the localhost server, or the network server while the room is shared. Both log
+    /// through the host's loggers and map the same API onto the same room. <paramref name="closing"/> ends the
+    /// server's requests early, long polls included, when it is about to stop: they answer <c>network-off</c>, which
+    /// the CLI turns into exit 5. Only the localhost server keeps the default lifetime, so Ctrl+C stops the host
+    /// through it and never stops the network server behind the host's back.
+    /// </summary>
+    internal static WebApplication Build(string url, ILoggerFactory loggers, CancellationToken closing, Action<RouteGroupBuilder> map, bool ownLifetime = false)
+    {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
-        if (!quiet) builder.Logging.AddSimpleConsole(o => { o.SingleLine = true; o.TimestampFormat = "HH:mm:ss "; });
-        builder.Logging.AddProvider(new FileLoggerProvider(Profile.LogPath));
-        builder.Logging.AddFilter("Microsoft", LogLevel.Warning);
-        // "*" binds IPv6 any in dual mode (IPv4 clients arrive as mapped addresses), or IPv4 any where IPv6 is off.
-        builder.WebHost.UseUrls(network ? $"http://*:{config.ListenPort(port, network)}" : $"http://127.0.0.1:{config.ListenPort(port, network)}");
+        builder.Services.Replace(ServiceDescriptor.Singleton(loggers));
+        if (!ownLifetime) builder.Services.Replace(ServiceDescriptor.Singleton<IHostLifetime, BorrowedLifetime>());
+        builder.WebHost.UseUrls(url);
         builder.Services.ConfigureHttpJsonOptions(o =>
         {
             o.SerializerOptions.PropertyNamingPolicy = Profile.Json.PropertyNamingPolicy;
@@ -86,66 +174,35 @@ public static class HostApp
         });
 
         var app = builder.Build();
-        var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("bspeak");
-        var router = new PlaybackRouter();
-        var fallback = new SimulatedPlayback(logger);
-        var log = new InMemoryEventLog();
-        var room = new RoomService(config.ToRoomSettings(), config.ToSpeechRules(), new SystemClock(), log, router, config.ShutdownWhenEmpty());
-        fallback.Attach(room);
-        var audio = new AudioRuntime(config, room, router, fallback, logger);
-        var startedAt = DateTimeOffset.Now;
-
         app.Use(async (ctx, next) =>
         {
-            try { await next(ctx); }
+            var aborted = ctx.RequestAborted;
+            using var linked = closing.CanBeCanceled ? CancellationTokenSource.CreateLinkedTokenSource(aborted, closing) : null;
+            if (linked is not null) ctx.RequestAborted = linked.Token;
+            try
+            {
+                closing.ThrowIfCancellationRequested();
+                await next(ctx);
+            }
             catch (DomainViolation v) { await Error(ctx, 422, v.Code, v.Message); }
             catch (NotFoundException n) { await Error(ctx, 404, n.Code, n.Message); }
             catch (BadHttpRequestException b) { await Error(ctx, 400, "bad-request", b.Message); }
             catch (JsonException j) { await Error(ctx, 400, "bad-request", j.Message); }
-            catch (OperationCanceledException) when (ctx.RequestAborted.IsCancellationRequested) { }
+            catch (OperationCanceledException) when (aborted.IsCancellationRequested) { }
+            catch (OperationCanceledException) when (closing.IsCancellationRequested && !ctx.Response.HasStarted)
+            {
+                await Error(ctx, 503, "network-off", "This room stopped sharing on the network, so it cannot be reached from other machines until it is shared again.");
+            }
         });
+        map(app.MapGroup("/api"));
+        return app;
+    }
 
-        var networkStatus = new NetworkStatus(network, roomName, 0, []);
-        MapApi(app, room, log, audio, config, startedAt, () => networkStatus);
-
-        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(ct, app.Lifetime.ApplicationStopping);
-        try { await app.StartAsync(ct); }
-        catch (IOException ex)
-        {
-            logger.LogError("[host] could not listen on port {Port}: {Error}", config.ListenPort(port, network), ex.Message);
-            Console.Error.WriteLine($"b-speak could not listen on port {config.ListenPort(port, network)}: {ex.Message}");
-            return 1;
-        }
-        var actualPort = new Uri(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First().Replace("*", "localhost")).Port;
-        Profile.WriteHostInfo(new HostInfo(actualPort, Environment.ProcessId, startedAt));
-        logger.LogInformation("[host] b-speak listening on {Where} (pid {Pid}); log at {Log}", network ? $"port {actualPort} on every interface" : $"http://127.0.0.1:{actualPort}", Environment.ProcessId, Profile.LogPath);
-        var discoveryTask = Task.CompletedTask;
-        if (network)
-        {
-            var lan = RoomNetwork.LanAddresses().Select(a => a.ToString()).ToList();
-            networkStatus = networkStatus with { Port = actualPort, Addresses = lan };
-            logger.LogWarning("[network] NETWORK MODE IS ON, WITH NO AUTHENTICATION. Anyone who can reach this machine on TCP port {Port} can join the room, read everything that is said, and speak through its speakers. Use it only on a network you trust.", actualPort);
-            logger.LogInformation("[network] room '{Name}' on port {Port}, addresses {Addresses}. On another machine: BSPEAK_ROOM={Name} (or a machine name, or address:port), and bspeak room list finds it{Discovery}.", roomName, actualPort, lan.Count == 0 ? "none found" : string.Join(", ", lan), roomName,
-                config.Host.DiscoveryPort == RoomNetwork.DiscoveryPort ? "" : $" with --discovery-port {config.Host.DiscoveryPort}");
-            var runId = Guid.NewGuid().ToString("N");
-            discoveryTask = Discovery.AnswerAsync(() => new RoomAnnouncement(runId, roomName, actualPort, Updates.CurrentVersion, room.Status().Participants.Count), logger, stopping.Token, config.Host.DiscoveryPort);
-        }
-
-        _stopReason = StopReason.Other;
-        if ((_autoUpdate = Updates.TakeRecord()) is { } record)
-            logger.LogInformation("[update] last automatic update: {Result} {From} to {To}{Error}", record.Installed ? "installed" : "failed,", record.From, record.To, record.Error is null ? "" : $" ({record.Error})");
-        var audioTask = audio.RunAsync(stopping.Token);
-        var tickTask = TickAsync(room, app.Lifetime, logger, stopping.Token);
-        if (config.Updates.Check) StartUpdateCheck(config, logger, stopping.Token);
-        try { await app.WaitForShutdownAsync(ct); }
-        finally
-        {
-            stopping.Cancel();
-            await Task.WhenAll(audioTask, tickTask, discoveryTask).WaitAsync(TimeSpan.FromSeconds(5)).ContinueWith(_ => { });
-            ApplyStagedUpdate(config.Updates, logger);
-            Profile.ClearHostInfo(Environment.ProcessId);
-        }
-        return 0;
+    /// <summary>The network server's lifetime: it starts and stops only when <see cref="NetworkSharing"/> says so.</summary>
+    private sealed class BorrowedLifetime : IHostLifetime
+    {
+        public Task WaitForStartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private static void StartUpdateCheck(BSpeakConfig config, ILogger logger, CancellationToken ct) =>
@@ -231,28 +288,46 @@ public static class HostApp
     private static void Stop(IHostApplicationLifetime life) =>
         _ = Task.Run(async () => { await Task.Delay(200); life.StopApplication(); });
 
-    private static void MapApi(WebApplication app, RoomService room, IEventLog log, AudioRuntime audio, BSpeakConfig config, DateTimeOffset startedAt, Func<NetworkStatus> network)
+    /// <param name="viaNetwork">True for the network server: a request there that stops sharing must not wait for that server to stop.</param>
+    private static void MapApi(RouteGroupBuilder api, RoomService room, IEventLog log, AudioRuntime audio, BSpeakConfig config, DateTimeOffset startedAt,
+        NetworkSharing sharing, Func<IHostApplicationLifetime> life, ILogger logger, bool viaNetwork)
     {
-        var api = app.MapGroup("/api");
+        api.MapGet("/health", () => Results.Ok(new { ok = true, pid = Environment.ProcessId, name = sharing.Status.Name }));
 
-        api.MapGet("/health", () => Results.Ok(new { ok = true, pid = Environment.ProcessId, name = network().Name }));
-
-        api.MapGet("/host", () => new HostStatus(Updates.CurrentVersion, Environment.ProcessId, startedAt, Profile.Home, _update, audio.Status, room.Status(), audio.Turns.Snapshot(), network()));
-        api.MapDelete("/host", (IHostApplicationLifetime life, HttpContext ctx) =>
+        HostStatus Status() => new(Updates.CurrentVersion, Environment.ProcessId, startedAt, Profile.Home, _update, audio.Status, room.Status(), audio.Turns.Snapshot(), sharing.Status);
+        api.MapGet("/host", Status);
+        api.MapDelete("/host", (HttpContext ctx) =>
         {
             // No authentication yet, so only this machine may stop the host. Everything else works remotely.
             if (!RoomNetwork.IsLocalCaller(ctx.Connection.RemoteIpAddress))
                 throw new DomainViolation("host-stop-local-only", "Only the machine running the host can stop it. Leave the room instead: bspeak participant delete <name>.");
-            app.Logger.LogInformation("[host] stop requested; stopping");
+            logger.LogInformation("[host] stop requested; stopping");
             _stopReason = StopReason.Requested;
-            Stop(life);
+            Stop(life());
             return Results.Ok(new { stopping = true });
+        });
+        api.MapPatch("/host", async (HostPatch body, HttpContext ctx) =>
+        {
+            // Sharing decides who can reach the room, so like stopping it, only this machine may change it.
+            if (!RoomNetwork.IsLocalCaller(ctx.Connection.RemoteIpAddress))
+                throw new DomainViolation("host-network-local-only", "Only the machine running the host can share the room on the network or stop sharing it.");
+            if (body.Network is not { } on) throw new BadHttpRequestException("Nothing to change: pass network (true or false).");
+            if (on) await sharing.StartAsync(body.Port);
+            else
+            {
+                if (body.Port is not null) throw new BadHttpRequestException("port goes with network: true.");
+                var stopped = sharing.StopAsync();
+                // Stopping the network server waits for its requests, this one included, so there it finishes after the reply.
+                if (!viaNetwork) await stopped;
+                return Status() with { Network = new NetworkStatus(false, sharing.Status.Name, 0, []) };
+            }
+            return Status();
         });
 
         api.MapGet("/brief", async (string? @as, string? client) =>
         {
             if (config.Updates.Check && _updateCheck.IsCompleted && (_update?.CheckedAt is not { } at || DateTimeOffset.UtcNow - at > TimeSpan.FromDays(1)))
-                StartUpdateCheck(config, app.Logger, CancellationToken.None); // long-running hosts recheck daily
+                StartUpdateCheck(config, logger, CancellationToken.None); // long-running hosts recheck daily
             await Task.WhenAny(_updateCheck, Task.Delay(3000)); // the first brief after a start waits briefly for the check
             var notices = new[] { Updates.Notice(_autoUpdate), _update is { } u ? Updates.Notice(u) : null }.Where(n => n is not null);
             var notice = string.Join("\n\n", notices.Select(n => n!.Trim()));
@@ -359,7 +434,7 @@ public static class HostApp
         });
 
         api.MapGet("/devices", () => PortAudioSystem.List());
-        api.MapGet("/models", () => new ModelStore(Profile.ModelsDir, config.Stt, config.Tts, app.Logger, config.Turn).List());
+        api.MapGet("/models", () => new ModelStore(Profile.ModelsDir, config.Stt, config.Tts, logger, config.Turn).List());
     }
 
     /// <summary>

@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="BSpeak.Infrastructure.Tests" />
+    <InternalsVisibleTo Include="BSpeak.Cli.Tests" />
   </ItemGroup>
 
   <ItemGroup>

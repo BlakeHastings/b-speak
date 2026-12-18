@@ -35,7 +35,7 @@ public static class Json
 /// <summary>Parsed command line: <c>bspeak &lt;resource&gt; &lt;verb&gt; [positional...] [--option value] [--flag]</c>.</summary>
 public sealed class Args
 {
-    private static readonly HashSet<string> Flags = ["wait", "for-you", "no-audio", "background", "help", "play", "claude", "version", "once", "network", "demo", "json", "yes", "fail"];
+    private static readonly HashSet<string> Flags = ["wait", "for-you", "no-audio", "background", "help", "play", "claude", "version", "once", "network", "demo", "json", "yes", "fail", "foreground"];
 
     public List<string> Positional { get; } = [];
     public Dictionary<string, string> Options { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -88,8 +88,10 @@ public static class Cli
         var verb = args.Positional.Count > 1 ? args.Positional[1] : "";
         switch (resource)
         {
-            case "serve":
-                return await HostApp.RunAsync(args.Has("no-audio"), args.Int("port"), quiet: args.Has("background"), forceNetwork: args.Has("network"));
+            case "serve": // the old name for host post --foreground, kept so habits and scripts keep working
+                return await HostPostAsync(args, foreground: true);
+            case "host" when verb == "post":
+                return await HostPostAsync(args, foreground: args.Has("foreground"));
             case "model":
                 return await ModelAsync(verb);
             case "version":
@@ -162,6 +164,7 @@ public static class Cli
             ("handoff", "patch") => await client.SendAsync(HttpMethod.Patch, $"/api/handoffs/{Uri.EscapeDataString(args.Require(2, "handoff id"))}",
                 new { status = args.Get("status") ?? throw new UsageException("--status working|done|failed is required."), note = args.Get("note"), by = args.Get("by") }),
             ("host", "get") => await client.SendAsync(HttpMethod.Get, "/api/host"),
+            ("host", "patch") => await client.SendAsync(HttpMethod.Patch, "/api/host", HostPatchBody(args)),
             _ => throw new UsageException($"Unknown command '{resource} {verb}'."),
         };
     }
@@ -236,6 +239,75 @@ public static class Cli
         "off" or "false" or "stop" => false,
         _ => throw new UsageException("Use 'on' or 'off'."),
     };
+
+    /// <summary>
+    /// <c>host post</c>: starts this machine's host, in the background unless <c>--foreground</c>, and prints its status
+    /// as <c>host get</c> does. A host that is already running is left running: <c>--network</c> shares it, and an
+    /// option it can no longer honor is refused rather than ignored. <c>serve</c> is the same with <c>--foreground</c>.
+    /// </summary>
+    private static async Task<int> HostPostAsync(Args args, bool foreground)
+    {
+        var network = args.Get("network") is { } n && OnOff(n);
+        var noAudio = args.Has("no-audio");
+        var port = PortOf(args);
+        if (Profile.ReadHostInfo() is { } info && await HostApp.IsAliveAsync(info.Port))
+            return await HostAlreadyRunningAsync(HostClient.Local(info.Port), info.Port, network, noAudio, port);
+        if (foreground) return await HostApp.RunAsync(noAudio, port, quiet: args.Has("background"), forceNetwork: network);
+
+        var client = await HostClient.StartAsync(noAudio, port, network);
+        var (status, body) = await client.RawAsync(HttpMethod.Get, "/api/host");
+        // Two starts at once: the other one may have won, without --network.
+        if (status == HttpStatusCode.OK && network && JsonNode.Parse(body)?["network"]?["enabled"]?.GetValue<bool>() != true)
+            return await client.SendAsync(HttpMethod.Patch, "/api/host", new { network = true, port });
+        return client.Print(status, body);
+    }
+
+    private static async Task<int> HostAlreadyRunningAsync(HostClient client, int localPort, bool network, bool noAudio, int? port)
+    {
+        var (status, body) = await client.RawAsync(HttpMethod.Get, "/api/host");
+        if (status != HttpStatusCode.OK) return client.Print(status, body);
+        var host = JsonNode.Parse(body)!;
+        var shared = host["network"]?["enabled"]?.GetValue<bool>() == true;
+        var sharedPort = host["network"]?["port"]?.GetValue<int>() ?? 0;
+        var audioOff = host["audio"]?["state"]?.GetValue<string>() == "off";
+        if (RunningHostConflict(audioOff, shared, sharedPort, localPort, network, noAudio, port) is { } conflict)
+        {
+            Console.WriteLine(Json.Error("host-already-running", conflict));
+            return ExitCodes.Rule;
+        }
+        if (network && !shared) return await client.SendAsync(HttpMethod.Patch, "/api/host", new { network = true, port });
+        return client.Print(status, body);
+    }
+
+    /// <summary>
+    /// Why <c>host post</c> cannot give a running host what it asked for, or null when it can. <c>--no-audio</c> and
+    /// <c>--port</c> apply only when a host starts; <c>--network</c> can be honored at any time.
+    /// </summary>
+    internal static string? RunningHostConflict(bool audioOff, bool shared, int sharedPort, int localPort, bool network, bool noAudio, int? port)
+    {
+        if (noAudio && !audioOff)
+            return "The host is already running with audio on, and --no-audio applies only when a host starts. To restart it without audio: bspeak host delete, then bspeak host post --no-audio.";
+        if (port is not { } p || p == 0) return null;
+        if (shared && p != sharedPort && p != localPort)
+            return $"The host is already running, shared on port {sharedPort}. To share it on port {p} instead: bspeak host patch --network off, then bspeak host patch --network on --port {p}.";
+        if (!shared && !network && p != localPort)
+            return $"The host is already running on port {localPort}, and --port applies only when a host starts. To share it on port {p}: bspeak host patch --network on --port {p}. To restart it on port {p}: bspeak host delete, then bspeak host post --port {p}.";
+        return null;
+    }
+
+    /// <summary><c>host patch --network on|off [--port &lt;n&gt;]</c>. A bare <c>--network</c> means on, as for host post.</summary>
+    internal static object HostPatchBody(Args args)
+    {
+        if (!args.Has("network")) throw new UsageException("Say what to change: --network on or --network off.");
+        var on = OnOff(args.Positional.Count > 2 ? args.Positional[2] : args.Get("network")!);
+        var port = PortOf(args);
+        if (!on && port is not null) throw new UsageException("--port goes with --network on.");
+        return new { network = on, port };
+    }
+
+    private static int? PortOf(Args args) => args.Int("port") is { } p
+        ? p is >= 0 and <= 65535 ? p : throw new UsageException("--port must be a TCP port from 1 to 65535 (0 picks a free one).")
+        : null;
 
     private static string Query(params (string Key, object? Value)[] pairs)
     {
@@ -463,26 +535,70 @@ public sealed class HostClient
 
     private HostClient(int port) : this(new Uri($"http://127.0.0.1:{port}"), "the b-speak host", remote: false) { }
 
+    /// <summary>This machine's own host, at the port in host.json.</summary>
+    internal static HostClient Local(int port) => new(port);
+
     public static async Task<HostClient> ConnectAsync()
     {
         if (Target is { } target) return await ConnectRemoteAsync(target);
         if (Profile.ReadHostInfo() is { } info && await HostApp.IsAliveAsync(info.Port)) return new HostClient(info.Port);
+        return await StartAsync();
+    }
+
+    /// <summary>
+    /// Starts this machine's host in the background and waits until it answers. Gives up early, with the host's own
+    /// error from host.log, when the host process ends without starting (for example when its port is taken).
+    /// </summary>
+    internal static async Task<HostClient> StartAsync(bool noAudio = false, int? port = null, bool network = false)
+    {
         await Updates.WaitForUpdateAsync(TimeSpan.FromSeconds(60)); // a stopping host may be swapping in an update
-        StartHost();
+        var options = $"{(noAudio ? " --no-audio" : "")}{(port is { } p ? $" --port {p}" : "")}{(network ? " --network" : "")}";
+        var pid = StartHost(options);
         using (Ui.Progress.Begin())
         {
             Ui.Progress.Step("Starting the b-speak host");
             for (var i = 0; i < 300; i++)
             {
                 await Task.Delay(100);
+                var ended = pid is { } id && HasEnded(id);
                 if (Profile.ReadHostInfo() is { } started && await HostApp.IsAliveAsync(started.Port))
                 {
                     Ui.Progress.Done("Started the b-speak host", $"pid {started.Pid}");
                     return new HostClient(started.Port);
                 }
+                if (ended) break;
             }
         }
-        throw new HostUnavailableException($"The b-speak host did not start. See {Profile.LogPath}.");
+        throw new HostUnavailableException(LastStartError() is { } error
+            ? $"The b-speak host did not start: {error} See {Profile.LogPath}."
+            : $"The b-speak host did not start. See {Profile.LogPath}.");
+    }
+
+    private static bool HasEnded(int pid)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(pid);
+            return process.HasExited;
+        }
+        catch (ArgumentException) { return true; }
+        catch (InvalidOperationException) { return true; }
+    }
+
+    /// <summary>The last error the most recent host start wrote to host.log, if any.</summary>
+    private static string? LastStartError()
+    {
+        try
+        {
+            var lines = File.ReadLines(Profile.LogPath).TakeLast(200).ToList();
+            var start = lines.FindLastIndex(l => l.Contains("host starting ====="));
+            var error = lines.Skip(Math.Max(0, start)).LastOrDefault(l => l.Contains(" ERRO "));
+            if (error is null) return null;
+            var message = error[(error.IndexOf(" ERRO ", StringComparison.Ordinal) + 6)..].Trim();
+            if (message.StartsWith('[') && message.IndexOf("] ", StringComparison.Ordinal) is var close and > 0) message = message[(close + 2)..];
+            return message.EndsWith('.') ? message : message + ".";
+        }
+        catch (IOException) { return null; }
     }
 
     /// <summary>Connects to a host that is already running, without starting one.</summary>
@@ -507,22 +623,28 @@ public sealed class HostClient
         catch (RoomUnreachableException ex) { throw new HostUnavailableException(ex.Message); }
     }
 
-    private static void StartHost()
+    /// <summary>Starts <c>serve --background</c> with <paramref name="options"/>, detached. Returns its process id when it is known.</summary>
+    private static int? StartHost(string options)
     {
         var exe = Environment.ProcessPath ?? throw new HostUnavailableException("Cannot find the bspeak executable to start the host.");
         var viaDotnet = Path.GetFileNameWithoutExtension(exe).Equals("dotnet", StringComparison.OrdinalIgnoreCase);
-        var arguments = viaDotnet ? $"\"{Assembly.GetEntryAssembly()!.Location}\" serve --background" : "serve --background";
+        var arguments = (viaDotnet ? $"\"{Assembly.GetEntryAssembly()!.Location}\" serve --background" : "serve --background") + options;
         Directory.CreateDirectory(Profile.Home);
         if (OperatingSystem.IsWindows())
         {
-            Process.Start(new ProcessStartInfo(exe, arguments) { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden, WorkingDirectory = Profile.Home });
-            return;
+            using var started = Process.Start(new ProcessStartInfo(exe, arguments) { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden, WorkingDirectory = Profile.Home });
+            return started?.Id;
         }
         // Detach fully so the host never holds the caller's output pipe open (an agent capturing output would hang).
-        var psi = new ProcessStartInfo("/bin/sh") { UseShellExecute = false, WorkingDirectory = Profile.Home };
+        // The host's own output goes to /dev/null; only the shell's echo of its process id comes back here.
+        var psi = new ProcessStartInfo("/bin/sh") { UseShellExecute = false, WorkingDirectory = Profile.Home, RedirectStandardOutput = true };
         psi.ArgumentList.Add("-c");
-        psi.ArgumentList.Add($"nohup \"{exe}\" {arguments} > /dev/null 2>&1 < /dev/null &");
-        Process.Start(psi)?.WaitForExit();
+        psi.ArgumentList.Add($"nohup \"{exe}\" {arguments} > /dev/null 2>&1 < /dev/null & echo $!");
+        using var sh = Process.Start(psi);
+        if (sh is null) return null;
+        var pid = sh.StandardOutput.ReadToEnd();
+        sh.WaitForExit();
+        return int.TryParse(pid.Trim(), out var id) ? id : null;
     }
 
     public async Task<(HttpStatusCode Status, string Body)> RawAsync(HttpMethod method, string path, object? body = null)

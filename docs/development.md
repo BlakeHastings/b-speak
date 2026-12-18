@@ -40,7 +40,7 @@ Without installing, run the CLI from the build output:
 
 ```sh
 dotnet run --project src/BSpeak.Cli -- room tui --demo   # no host, no audio
-dotnet run --project src/BSpeak.Cli -- serve --no-audio  # a host that prints speech instead of playing it
+dotnet run --project src/BSpeak.Cli -- host post --no-audio --foreground  # a host that prints speech instead of playing it
 ```
 
 To use your build for real, install it over your current `bspeak`:
