@@ -1,3 +1,165 @@
+$ bspeak host post
+exit 0
+{
+  "version": "<version>",
+  "pid": <n>,
+  "startedAt": "<time>",
+  "profile": "<home>",
+  "update": null,
+  "audio": {
+    "state": "off",
+    "error": null,
+    "input": null,
+    "output": null,
+    "stt": "whisper small.en",
+    "tts": "not started (will try phonon-server, then phonon, then kokoro)",
+    "ttsSkipped": [],
+    "recording": null,
+    "floor": "typed only: the floor opens 300 ms after each typed utterance"
+  },
+  "room": {
+    "participants": [],
+    "listening": true,
+    "mode": "always",
+    "wakeWord": null,
+    "focus": null,
+    "userSpeaking": false,
+    "floor": null,
+    "queue": [],
+    "utterances": 0,
+    "turns": "open",
+    "hands": []
+  },
+  "turnTaking": {
+    "commits": 0,
+    "bargeIns": 0,
+    "probableCutOffs": 0,
+    "probableTalkedOver": 0,
+    "cutOffWindowSeconds": <n>,
+    "talkedOverWindowSeconds": <n>,
+    "floorReleases": {
+      "smartTurn": 0,
+      "cap": 0,
+      "fallback": 0
+    },
+    "noiseBargeIns": 0
+  },
+  "network": {
+    "enabled": false,
+    "name": "Compat",
+    "port": <n>,
+    "addresses": []
+  }
+}
+
+$ bspeak host post
+exit 0
+{
+  "version": "<version>",
+  "pid": <n>,
+  "startedAt": "<time>",
+  "profile": "<home>",
+  "update": null,
+  "audio": {
+    "state": "off",
+    "error": null,
+    "input": null,
+    "output": null,
+    "stt": "whisper small.en",
+    "tts": "not started (will try phonon-server, then phonon, then kokoro)",
+    "ttsSkipped": [],
+    "recording": null,
+    "floor": "typed only: the floor opens 300 ms after each typed utterance"
+  },
+  "room": {
+    "participants": [],
+    "listening": true,
+    "mode": "always",
+    "wakeWord": null,
+    "focus": null,
+    "userSpeaking": false,
+    "floor": null,
+    "queue": [],
+    "utterances": 0,
+    "turns": "open",
+    "hands": []
+  },
+  "turnTaking": {
+    "commits": 0,
+    "bargeIns": 0,
+    "probableCutOffs": 0,
+    "probableTalkedOver": 0,
+    "cutOffWindowSeconds": <n>,
+    "talkedOverWindowSeconds": <n>,
+    "floorReleases": {
+      "smartTurn": 0,
+      "cap": 0,
+      "fallback": 0
+    },
+    "noiseBargeIns": 0
+  },
+  "network": {
+    "enabled": false,
+    "name": "Compat",
+    "port": <n>,
+    "addresses": []
+  }
+}
+
+$ bspeak host patch --network off
+exit 0
+{
+  "version": "<version>",
+  "pid": <n>,
+  "startedAt": "<time>",
+  "profile": "<home>",
+  "update": null,
+  "audio": {
+    "state": "off",
+    "error": null,
+    "input": null,
+    "output": null,
+    "stt": "whisper small.en",
+    "tts": "not started (will try phonon-server, then phonon, then kokoro)",
+    "ttsSkipped": [],
+    "recording": null,
+    "floor": "typed only: the floor opens 300 ms after each typed utterance"
+  },
+  "room": {
+    "participants": [],
+    "listening": true,
+    "mode": "always",
+    "wakeWord": null,
+    "focus": null,
+    "userSpeaking": false,
+    "floor": null,
+    "queue": [],
+    "utterances": 0,
+    "turns": "open",
+    "hands": []
+  },
+  "turnTaking": {
+    "commits": 0,
+    "bargeIns": 0,
+    "probableCutOffs": 0,
+    "probableTalkedOver": 0,
+    "cutOffWindowSeconds": <n>,
+    "talkedOverWindowSeconds": <n>,
+    "floorReleases": {
+      "smartTurn": 0,
+      "cap": 0,
+      "fallback": 0
+    },
+    "noiseBargeIns": 0
+  },
+  "network": {
+    "enabled": false,
+    "name": "Compat",
+    "port": <n>,
+    "addresses": []
+  }
+}
+
 $ bspeak participant post --name Atlas
 exit 0
 {

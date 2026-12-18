@@ -14,7 +14,7 @@ public sealed class HostSettings
     /// <summary>
     /// Listen on every interface instead of localhost only, and answer discovery queries, so agents on other
     /// machines can join. There is no authentication: anyone who can reach the port can join, read what is said
-    /// and speak. Off by default; <c>bspeak serve --network</c> turns it on for one run.
+    /// and speak. Off by default; <c>bspeak host post --network</c> shares one run, and <c>bspeak host patch --network on</c> shares a host that is already running.
     /// </summary>
     public bool Network { get; set; }
 
@@ -313,7 +313,7 @@ public sealed class RoomResolver(
 
     private RoomUnreachableException Unreachable(RoomTarget target, List<string> tried) => new(
         $"No b-speak room answered for '{target}'. Tried: {string.Join("; ", tried)}. " +
-        $"Check that the host runs with network mode on (bspeak serve --network) and that its firewall allows TCP {RoomNetwork.DefaultPort} " +
+        $"Check that the room is shared on the network (on that machine: bspeak host patch --network on) and that its firewall allows TCP {RoomNetwork.DefaultPort} " +
         $"(and UDP {discoveryPort} for discovery).");
 
     /// <summary>Asks <c>/api/health</c> at an address whether a b-speak host is there.</summary>

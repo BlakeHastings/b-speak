@@ -10,7 +10,8 @@ public enum Audience { You, Agents }
 public sealed record Usage(string Text, string? What = null);
 
 /// <param name="Name">The resource, the first word after <c>bspeak</c>.</param>
-public sealed record CommandDoc(string Name, Audience Who, string Summary, Usage[] Usages, string[] Examples, string[]? Notes = null);
+/// <param name="Hidden">An old name that still works and has its own page, but is left out of the root help.</param>
+public sealed record CommandDoc(string Name, Audience Who, string Summary, Usage[] Usages, string[] Examples, string[]? Notes = null, bool Hidden = false);
 
 /// <summary>
 /// The help: grouped by who runs each command, readable at 80 columns, styled from <see cref="Theme"/> on a
@@ -34,10 +35,11 @@ public static class Help
             ],
             ["bspeak room tui", "bspeak room tui --demo", "bspeak --room Studio room tui"],
             ["Keys in the live view: q quits, space pauses or resumes listening, + and - change the volume, h switches between open floor and hands up, 1 to 9 call on a raised hand, n calls the next."]),
-        new("serve", Audience.You, "Run the host in the foreground instead of in the background.",
-            [new("bspeak serve [--no-audio] [--port <n>] [--network]", $"--network lets agents on other machines join, with NO authentication, on port {RoomNetwork.DefaultPort} unless --port says otherwise.")],
+        new("serve", Audience.You, "The old name for bspeak host post --foreground: run the host live in this terminal.",
+            [new("bspeak serve [--no-audio] [--port <n>] [--network]", "Takes the same options as host post, and still works.")],
             ["bspeak serve --network"],
-            ["Any other command starts the host in the background when it is not running, so you rarely need this."]),
+            ["See bspeak help host for starting the host and sharing the room."],
+            Hidden: true),
         new("update", Audience.You, "Check for a newer release on your update channel, or install it now.",
             [
                 new("bspeak update [--yes] [--json]", "Download, verify and install the latest release on the channel. Stops the host; with agents in the room it asks first, unless --yes."),
@@ -80,9 +82,18 @@ public static class Help
         new("version", Audience.You, "This build: version, platform, install method.",
             [new("bspeak version")],
             ["bspeak version"]),
-        new("host", Audience.You, "The host: the background process that owns the microphone, speakers and room.",
-            [new("bspeak host get", "Status: audio, devices, models, the room."), new("bspeak host delete", "Stop it (only from the machine it runs on).")],
-            ["bspeak host get"]),
+        new("host", Audience.You, "The host owns the microphone, speakers and room, which stays on this machine until you share it.",
+            [
+                new("bspeak host post [--network] [--no-audio] [--port <n>] [--foreground]", "Start the host in the background and print its status, or run it live in this terminal with --foreground."),
+                new("bspeak host patch --network on|off [--port <n>]", "Share the running room on the network, or stop sharing it."),
+                new("bspeak host get", "Status: audio, devices, models, the room, and whether it is shared."),
+                new("bspeak host delete", "Stop it."),
+            ],
+            ["bspeak host post --network", "bspeak host patch --network off"],
+            [$"--network lets agents on other machines join, with NO authentication, on port {RoomNetwork.DefaultPort} unless --port says otherwise. When you stop sharing, their commands fail with exit 5.",
+             "If the host is already running, host post prints its status and --network shares it. A --no-audio or --port the running host cannot honor is refused with exit 1.",
+             "Only the machine running the host can share it, stop sharing it or stop it. Any command starts the host in the background when it is not running, so you rarely need host post.",
+             "bspeak serve is the old name for host post --foreground, and still works."]),
         new("voice", Audience.You, "Voices the speaking engine has, and who uses which.",
             [new("bspeak voice list")],
             ["bspeak voice list"],
@@ -139,7 +150,7 @@ public static class Help
         ("setup", "First run: download the models and check they work"),
         ("room tui", "Watch the room live (try --demo)"),
         ("room list", "Find rooms on the local network"),
-        ("serve", "Run the host in the foreground; --network shares it"),
+        ("host post", "Start the host; --network shares the room on the network"),
         ("update", "Install a newer release (stable or edge channel)"),
         ("config get", "Where config.json is, and what it says"),
         ("device list", "Audio devices to choose from"),
@@ -177,7 +188,7 @@ public static class Help
         var labelWidth = ForYou.Max(f => f.Label.Length) + 2;
         foreach (var (label, summary) in ForYou)
             rows.AddRange(Hanging(new Line(new Seg("  "), new Seg(label.PadRight(labelWidth), Theme.Command)), summary, width));
-        var more = Commands.Where(c => c.Who == Audience.You && !ForYou.Any(f => f.Label.Split(' ')[0] == c.Name)).Select(c => c.Name);
+        var more = Commands.Where(c => c.Who == Audience.You && !c.Hidden && !ForYou.Any(f => f.Label.Split(' ')[0] == c.Name)).Select(c => c.Name);
         rows.AddRange(Joined(new Line(new Seg("  also  ", Theme.Muted)), more, Theme.Command, width));
         rows.Add(new Line());
 
@@ -197,7 +208,7 @@ public static class Help
         rows.Add(new Line(new Seg("  ")).Add(ExitCode(0, "ok")).Add(ExitCode(1, "refused by a rule")).Add(ExitCode(2, "usage")).Add(ExitCode(3, "wait timed out")));
         rows.Add(new Line(new Seg("  ")).Add(ExitCode(4, "not found")).Add(ExitCode(5, "host unavailable")));
         rows.Add(new Line());
-        foreach (var line in Wrap.Lines("Commands print JSON. Any command starts the host in the background when it is not running.", width))
+        foreach (var line in Wrap.Lines("Commands print JSON. Any command starts the host in the background when it is not running. A room stays on this machine until you share it with bspeak host post --network.", width))
             rows.Add(new Line(new Seg(line, Theme.Muted)));
         rows.Add(new Line(new Seg("More on one command: ", Theme.Muted), new Seg("bspeak help ", Theme.Command), new Seg("<command>", Theme.Placeholder)));
         return rows;

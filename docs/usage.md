@@ -74,7 +74,7 @@ The skill and `bspeak brief get` explain this to agents.
 
 ## Rooms on other machines
 
-Agents in a VM, a dev container or on a second PC can join the room on the machine with your headset, over the local network. The host shares it with `bspeak serve --network`, and the other machine's agents set `BSPEAK_ROOM` to the room's name. [remote-agents.md](remote-agents.md) walks through it, including what to ask the agent and every command it runs.
+Agents in a VM, a dev container or on a second PC can join the room on the machine with your headset, over the local network. A room is local until you share it: `bspeak host post --network` starts the host shared or shares the one already running, and `bspeak host patch --network off` (or `on`) stops or restarts sharing while the host runs. The other machine's agents set `BSPEAK_ROOM` to the room's name. [remote-agents.md](remote-agents.md) walks through it, including what to ask the agent and every command it runs.
 
 ## Driving it from a script
 
@@ -105,7 +105,7 @@ Exit codes:
 | 2 | Bad usage |
 | 3 | A `--wait` timed out with nothing new: wait again |
 | 4 | Not found |
-| 5 | No host could be reached (or it restarted: join again) |
+| 5 | No host could be reached (or it restarted: join again; or its room stopped being shared) |
 
 The JSON is the interface agents parse, so it is kept byte for byte stable ([cli-style.md](cli-style.md)); color and progress only ever appear for a person at a terminal. `bspeak help` lists every command, and `bspeak help <command>` explains one.
 
@@ -113,6 +113,6 @@ The JSON is the interface agents parse, so it is kept byte for byte stable ([cli
 
 ```sh
 bspeak utterance post "Atlas, what's the status?"   # type as if you had said it
-bspeak serve --no-audio                             # a host that prints speech instead of playing it
+bspeak host post --no-audio --foreground            # a host in this terminal that prints speech instead of playing it
 bspeak selftest --play                              # speak a sentence and transcribe it back
 ```

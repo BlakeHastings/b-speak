@@ -128,6 +128,7 @@ public static class Welcome
             ("bspeak setup", "download the models, check they work"),
             ("bspeak skill install --claude", "give Claude Code the b-speak skill"),
             ("bspeak room tui", "watch the room live"),
+            ("bspeak host post --network", "share the room with other machines"),
             ("bspeak help", "every command"),
         ];
         var pad = start.Max(s => s.Command.Length) + 3;

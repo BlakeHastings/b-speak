@@ -15,7 +15,7 @@ b-speak is a local voice room for coding agents. Put on a headset and keep drivi
 
 ## How it works
 
-One host owns your headset and the room. Every agent, whatever harness it runs in, joins that room under its own name with the `bspeak` command, so you can address each one. Agents on another machine join the same room over the LAN when the host runs `bspeak serve --network`.
+One host owns your headset and the room. Every agent, whatever harness it runs in, joins that room under its own name with the `bspeak` command, so you can address each one. A room is local until you share it: agents on another machine join the same room over the LAN once you run `bspeak host post --network`.
 
 - **Local by default.** Models run on your machine and nothing leaves it unless you point `stt` or `tts` at a remote endpoint.
 - **Any harness.** An agent needs only a shell: `bspeak inbox list --wait` to listen, `bspeak speech post` to talk. A skill teaches it to talk like a person instead of reading Markdown aloud.
@@ -69,7 +69,7 @@ Run `bspeak room tui` in a spare terminal to watch the room live. [docs/usage.md
 
 ## Agents on another machine
 
-Running agents in a VM, a dev container or on a second PC? They can join the same room over your local network. Share the room from the machine with the headset, install `bspeak` on the other machine (no model download needed), and ask its agent:
+Running agents in a VM, a dev container or on a second PC? They can join the same room over your local network. Share the room from the machine with the headset (`bspeak host post --network`; `bspeak host patch --network off` stops sharing), install `bspeak` on the other machine (no model download needed), and ask its agent:
 
 ```
 Find the b-speak room on my network and join it, so we can talk by voice.
