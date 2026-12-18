@@ -21,6 +21,8 @@ On Linux, if the installer reports missing system libraries, install them with t
 
 ## 2. Download the voice models and check them
 
+**If the user's headset and room are on another machine** (this is a VM, a container or a second PC that will join their room over the network), skip this step: the models stay on that machine. Install the skill in step 3, then follow https://github.com/BlakeHastings/b-speak/blob/main/docs/remote-agents.md to find and join the room.
+
 ```
 bspeak setup
 ```

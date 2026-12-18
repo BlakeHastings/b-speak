@@ -1,6 +1,15 @@
 # Contributing to b-speak
 
-Build, test and run from a clone as the [README](README.md#layout) describes (`dotnet test`, `scripts/smoke.sh`, `scripts/install-from-source.sh`). This page is about how changes become releases.
+Thanks for helping. Build, test and run from a clone as [docs/development.md](docs/development.md) describes (`dotnet test`, `scripts/smoke.sh`, `scripts/install-from-source.sh`). This page is about how a change gets merged and becomes a release.
+
+## How to contribute
+
+1. **For anything bigger than a small fix, open an issue first** so we can agree on the approach before you spend time on it. Security problems go through [SECURITY.md](SECURITY.md), never a public issue.
+2. **Fork, branch, change.** Keep one change per pull request. Add or update tests, and update the docs and the skill (`skills/b-speak`) if behavior changes.
+3. **Check locally:** `dotnet test`, and `scripts/smoke.sh` for host or CLI changes. Anything a person sees in the terminal follows [docs/cli-style.md](docs/cli-style.md), and JSON output must not change.
+4. **Open a pull request** with a Conventional Commit title (below). The PR template has a short checklist.
+
+`main` is protected: nobody pushes to it directly. A pull request merges only when CI and the `pr-title` check pass and a maintainer has approved it, and only by squash merge. Workflows on a first-time contributor's pull request wait for a maintainer to approve the run.
 
 ## Pull request titles: Conventional Commits
 
@@ -68,7 +77,7 @@ Write the two marker words (`BEGIN_COMMIT_OVERRIDE` and `END_COMMIT_OVERRIDE`) o
 
 ## Merging and releasing
 
-- **Merge method: squash merge, with the PR title as the commit title.** The repository settings should allow squash merging only and set the default squash commit message to the PR title (Settings, General, Pull Requests). The owner sets these; this file only records them.
+- **Merge method: squash merge, with the PR title as the commit title.** The repository allows squash merging only, uses the PR title as the default squash commit message, and deletes the branch after merge. The `main` ruleset requires a pull request, an approving review from a code owner ([.github/CODEOWNERS](.github/CODEOWNERS)), and passing `test` and `title` checks; it blocks force pushes and deleting the branch. Repository admins can bypass the review and checks on a pull request (needed for release-please's Release PR, whose checks GitHub does not run), but cannot push to `main` directly.
 - Every push to main runs `.github/workflows/release.yml`: tests, then release-please. A push publishes nothing else unless it merged the Release PR.
   - release-please keeps a Release PR (`chore(main): release X.Y.Z`) open, with the version and changelog it would publish. Merge it when you want a stable release. That tags `vX.Y.Z`, commits CHANGELOG.md, and the same run publishes the stable release with archives for every platform and `SHA256SUMS`.
   - Every night at 08:00 UTC the same workflow replaces the rolling `edge` prerelease with a build of main, after the tests pass. When the edge release already points at main's HEAD it does nothing. Installs with `updates.channel` set to `edge` pick it up. To publish edge sooner, run the workflow by hand (workflow_dispatch) on main.
