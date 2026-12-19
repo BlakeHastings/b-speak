@@ -99,24 +99,36 @@ public static class SelfTest
         return -1;
     }
 
+    /// <summary>The self-test for agents and scripts: progress on the terminal, then the result as JSON. Its output never changes.</summary>
     public static async Task<int> RunAsync(bool play, string? provider = null)
+    {
+        using var factory = Ui.Progress.Loggers();
+        var result = await MeasureAsync(play, provider, factory.CreateLogger("bspeak"));
+        Console.WriteLine(Json.Of(result.ToJson()));
+        return result.Ok ? ExitCodes.Ok : ExitCodes.Rule;
+    }
+
+    /// <summary>
+    /// Speaks the sentence, hears it back and times each part, reporting the steps as <see cref="Progress"/> lines.
+    /// Downloads the core models first if they are missing, reporting through <paramref name="logger"/>.
+    /// </summary>
+    public static async Task<SelfTestResult> MeasureAsync(bool play, string? provider, ILogger logger)
     {
         var config = Profile.LoadConfig();
         if (provider is not null) config.Tts.Providers = [provider];
-        using var factory = Ui.Progress.Loggers();
-        var logger = factory.CreateLogger("bspeak");
         var store = new ModelStore(Profile.ModelsDir, config.Stt, config.Tts, logger);
         await store.EnsureCoreAsync();
 
         var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
-        Progress.Step("Loading the speech engines");
+        Progress.Step(SetupScreen.Loading);
         var clock = Stopwatch.StartNew();
         var tts = await SpeechEngines.StartTtsAsync(config.Tts, store, http, logger);
         var stt = SpeechEngines.CreateStt(config.Stt, store, http);
         var vad = new SileroVad(store.SileroPath);
         var loadMs = clock.ElapsedMilliseconds;
 
-        Progress.Step("Speaking a test sentence");
+        Progress.Done(SetupScreen.Loaded);
+        Progress.Step(SetupScreen.Speaking);
         clock.Restart();
         var voice = config.Tts.RoomVoices[0];
         var speech = await tts.SynthesizeAsync(Sentence, voice);
@@ -131,7 +143,8 @@ public static class SelfTest
         long firstAudioMs = -1;
         await foreach (var _ in tts.StreamAsync(Sentence, voice)) if (firstAudioMs < 0) firstAudioMs = clock.ElapsedMilliseconds; // time until playback could start
 
-        Progress.Step("Hearing it back");
+        Progress.Done(SetupScreen.Spoke);
+        Progress.Step(SetupScreen.Hearing);
         var audio16k = Resampling.Resample(speech, tts.SampleRate, 16_000);
         var padded = new float[16_000].Concat(audio16k).Concat(new float[32_000]).ToArray();
         var endpointer = new Endpointer(config.Audio);
@@ -152,10 +165,13 @@ public static class SelfTest
         if (committed is not null) transcript = await stt.TranscribeAsync(committed); // warm: what a real turn costs
         var sttMs = clock.ElapsedMilliseconds;
         var match = Words.Normalize(transcript) == Words.Normalize(Sentence);
+        if (onset && committed is not null && match) Progress.Done(SetupScreen.Heard);
+        else if (transcript.Trim().Length == 0) Progress.Failed(SetupScreen.HeardNothing);
+        else Progress.Failed(SetupScreen.HeardWrong, $"heard \"{transcript.Trim()}\"");
 
         if (play)
         {
-            Progress.Step("Playing it");
+            Progress.Step(SetupScreen.Playing);
             PortAudioSystem.EnsureInitialized();
             using var render = new RenderDevice(config.Audio);
             render.Start();
@@ -166,25 +182,45 @@ public static class SelfTest
             render.MarkAt(render.WritePosition, () => done.TrySetResult());
             render.EndOfData();
             await done.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            Progress.Done(SetupScreen.Played);
         }
 
-        if (onset && committed is not null && match) Progress.Done();
-        else Progress.Failed(note: $"heard \"{transcript.Trim()}\"");
-        Console.WriteLine(Json.Of(new
-        {
-            ok = onset && committed is not null && match,
-            said = Sentence,
-            heard = transcript,
-            voice,
-            speechSeconds = Math.Round(speech.Length / (double)tts.SampleRate, 2),
-            voiceDetected = onset,
-            turnDetected = committed is not null,
-            loadMs, firstTtsMs, ttsMs, shortTtsMs, firstAudioMs, firstSttMs, sttMs,
-            whisperRuntime = stt is WhisperSpeechToText ? WhisperSpeechToText.Runtime : null,
-            ttsProvider = tts.Active,
-            ttsSkipped = tts.Skipped,
-            played = play,
-        }));
-        return onset && committed is not null && match ? ExitCodes.Ok : ExitCodes.Rule;
+        return new SelfTestResult(
+            Ok: onset && committed is not null && match,
+            Said: Sentence,
+            Heard: transcript,
+            Voice: voice,
+            SpeechSeconds: Math.Round(speech.Length / (double)tts.SampleRate, 2),
+            VoiceDetected: onset,
+            TurnDetected: committed is not null,
+            LoadMs: loadMs, FirstTtsMs: firstTtsMs, TtsMs: ttsMs, ShortTtsMs: shortTtsMs, FirstAudioMs: firstAudioMs, FirstSttMs: firstSttMs, SttMs: sttMs,
+            WhisperRuntime: stt is WhisperSpeechToText ? WhisperSpeechToText.Runtime : null,
+            TtsProvider: tts.Active,
+            TtsSkipped: tts.Skipped,
+            Played: play);
     }
+}
+
+/// <summary>What the self-test found: what it said and heard, which engines ran, and how long each part took.</summary>
+public sealed record SelfTestResult(
+    bool Ok, string Said, string Heard, string Voice, double SpeechSeconds, bool VoiceDetected, bool TurnDetected,
+    long LoadMs, long FirstTtsMs, long TtsMs, long ShortTtsMs, long FirstAudioMs, long FirstSttMs, long SttMs,
+    string? WhisperRuntime, string TtsProvider, IReadOnlyList<string> TtsSkipped, bool Played)
+{
+    /// <summary>The JSON selftest and setup print: the same fields, in the same order, as they always have.</summary>
+    public object ToJson() => new
+    {
+        ok = Ok,
+        said = Said,
+        heard = Heard,
+        voice = Voice,
+        speechSeconds = SpeechSeconds,
+        voiceDetected = VoiceDetected,
+        turnDetected = TurnDetected,
+        loadMs = LoadMs, firstTtsMs = FirstTtsMs, ttsMs = TtsMs, shortTtsMs = ShortTtsMs, firstAudioMs = FirstAudioMs, firstSttMs = FirstSttMs, sttMs = SttMs,
+        whisperRuntime = WhisperRuntime,
+        ttsProvider = TtsProvider,
+        ttsSkipped = TtsSkipped,
+        played = Played,
+    };
 }
