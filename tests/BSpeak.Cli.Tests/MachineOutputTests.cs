@@ -20,6 +20,10 @@ public sealed class MachineOutputTests
 {
     private static readonly string[][] Script =
     [
+        // Added with the command table: an unknown command is refused before anything starts the host.
+        ["host", "frob"],
+        ["frob"],
+        ["romm", "tui"],
         // Added with host post and host patch: start the host, find it running, and stop sharing a room that is not shared.
         ["host", "post"],
         ["host", "post"],

@@ -75,6 +75,98 @@ public sealed class Args
         ?? throw new UsageException("Say who you are with --as <Name> (the name participant post gave you).");
 }
 
+/// <summary>
+/// Every command this build has: each resource and the verbs it takes. A command line is checked against it before
+/// anything runs, so a typo or a command from a newer release never starts the host.
+/// </summary>
+public static class Commands
+{
+    /// <summary>Resources whose first word is the whole command: whatever follows is not a verb.</summary>
+    private static readonly HashSet<string> NoVerb = ["serve", "setup", "selftest", "version"];
+
+    /// <summary>The verbs each resource takes, in the order the help lists them. An empty verb means none at all.</summary>
+    public static readonly IReadOnlyDictionary<string, string[]> Verbs = new Dictionary<string, string[]>
+    {
+        ["host"] = ["post", "patch", "get", "delete"],
+        ["room"] = ["tui", "list"],
+        ["update"] = ["", "check"],
+        ["config"] = ["get"],
+        ["device"] = ["list"],
+        ["volume"] = ["get", "put"],
+        ["listening"] = ["get", "put", "patch"],
+        ["turns"] = ["get", "put", "call"],
+        ["model"] = ["list", "pull"],
+        ["voice"] = ["list"],
+        ["skill"] = ["install"],
+        ["brief"] = ["get"],
+        ["participant"] = ["post", "list", "patch", "delete"],
+        ["utterance"] = ["list", "post"],
+        ["inbox"] = ["list"],
+        ["handoff"] = ["post", "list", "get", "patch"],
+        ["speech"] = ["post", "get", "list", "patch", "delete"],
+        ["event"] = ["list"],
+    };
+
+    public static bool Exists(string resource) => NoVerb.Contains(resource) || Verbs.ContainsKey(resource);
+
+    /// <summary>Throws a <see cref="UsageException"/> unless this build has the command.</summary>
+    public static void Check(string resource, string verb)
+    {
+        if (NoVerb.Contains(resource)) return;
+        const string newer = "If it is from a newer b-speak, bspeak update check says whether one is out.";
+        if (!Verbs.TryGetValue(resource, out var verbs))
+        {
+            if (Closest(resource, NoVerb.Concat(Verbs.Keys)) is not { } meant)
+                throw new UsageException($"Unknown command '{resource}'.\n{newer}");
+            var typed = verb == "" ? resource : $"{resource} {verb}";
+            throw new UsageException($"Unknown command '{typed}'. Did you mean 'bspeak {Suggest(meant, verb)}'?");
+        }
+        if (verbs.Contains(verb)) return;
+        var named = verbs.Where(v => v != "").ToArray();
+        var list = named.Length == 1 ? named[0] : $"{string.Join(", ", named[..^1])} or {named[^1]}";
+        var takes = verbs.Contains("") ? $"{resource} takes {list}, or nothing after it." : $"{resource} takes {list}.";
+        if (verb == "") throw new UsageException($"'{resource}' needs one more word. {takes}");
+        if (Closest(verb, named) is { } close)
+            throw new UsageException($"Unknown command '{resource} {verb}'. Did you mean 'bspeak {resource} {close}'?");
+        throw new UsageException($"Unknown command '{resource} {verb}'. {takes}\n{newer}");
+    }
+
+    /// <summary>The command to suggest for a resource that was mistyped: with the verb as typed, or its closest match.</summary>
+    private static string Suggest(string resource, string verb)
+    {
+        if (NoVerb.Contains(resource) || verb == "") return resource;
+        var verbs = Verbs[resource];
+        if (verbs.Contains(verb)) return $"{resource} {verb}";
+        return Closest(verb, verbs.Where(v => v != "")) is { } close ? $"{resource} {close}" : resource;
+    }
+
+    /// <summary>The one candidate within a typo of <paramref name="word"/>, or null when none is, or two are equally close.</summary>
+    internal static string? Closest(string word, IEnumerable<string> candidates)
+    {
+        var lower = word.ToLowerInvariant();
+        var allowed = lower.Length <= 4 ? 1 : 2;
+        var ranked = candidates.Select(c => (Name: c, Distance: Distance(lower, c))).Where(c => c.Distance <= allowed).OrderBy(c => c.Distance).ToList();
+        if (ranked.Count == 0 || (ranked.Count > 1 && ranked[1].Distance == ranked[0].Distance)) return null;
+        return ranked[0].Name;
+    }
+
+    /// <summary>Edits between two words: insertions, deletions, substitutions, and swapping two neighbors.</summary>
+    internal static int Distance(string a, string b)
+    {
+        var d = new int[a.Length + 1, b.Length + 1];
+        for (var i = 0; i <= a.Length; i++) d[i, 0] = i;
+        for (var j = 0; j <= b.Length; j++) d[0, j] = j;
+        for (var i = 1; i <= a.Length; i++)
+            for (var j = 1; j <= b.Length; j++)
+            {
+                var cost = a[i - 1] == b[j - 1] ? 0 : 1;
+                d[i, j] = Math.Min(Math.Min(d[i - 1, j] + 1, d[i, j - 1] + 1), d[i - 1, j - 1] + cost);
+                if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) d[i, j] = Math.Min(d[i, j], d[i - 2, j - 2] + 1);
+            }
+        return d[a.Length, b.Length];
+    }
+}
+
 public static class Cli
 {
     public static async Task<int> RunAsync(string[] argv)
@@ -86,6 +178,7 @@ public static class Cli
 
         var resource = args.Positional[0];
         var verb = args.Positional.Count > 1 ? args.Positional[1] : "";
+        Commands.Check(resource, verb); // before anything can start the host
         switch (resource)
         {
             case "serve": // the old name for host post --foreground, kept so habits and scripts keep working

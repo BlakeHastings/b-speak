@@ -1,3 +1,20 @@
+$ bspeak host frob
+exit 2
+stderr: Unknown command 'host frob'. host takes post, patch, get or delete.
+If it is from a newer b-speak, bspeak update check says whether one is out.
+Run 'bspeak help host' for its options and an example.
+
+$ bspeak frob
+exit 2
+stderr: Unknown command 'frob'.
+If it is from a newer b-speak, bspeak update check says whether one is out.
+Run 'bspeak help' for the list of commands.
+
+$ bspeak romm tui
+exit 2
+stderr: Unknown command 'romm tui'. Did you mean 'bspeak room tui'?
+Run 'bspeak help' for the list of commands.
+
 $ bspeak host post
 exit 0
 {
