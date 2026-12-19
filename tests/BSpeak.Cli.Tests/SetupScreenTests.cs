@@ -131,7 +131,7 @@ public sealed class SetupFlowTests
         var fake = new Fake { Result = SetupCommand.DemoResult with { Ok = false, Heard = " Alice, please run the test." } };
         var (code, text, _) = await RunAsync(fake, c => c.SelfTestAsync());
         Assert.Equal(ExitCodes.Rule, code);
-        Assert.Contains("Heard    Alice, please run the test.  x different words", text);
+        Assert.Contains("Heard    Alice, please run the test.  x different", text);
         Assert.Contains("heard different words than it said", text);
         Assert.Contains("bspeak selftest --play", text);
         Assert.DoesNotContain("b-speak is ready", text);

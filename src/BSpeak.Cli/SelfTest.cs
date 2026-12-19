@@ -167,7 +167,7 @@ public static class SelfTest
         var match = Words.Normalize(transcript) == Words.Normalize(Sentence);
         if (onset && committed is not null && match) Progress.Done(SetupScreen.Heard);
         else if (transcript.Trim().Length == 0) Progress.Failed(SetupScreen.HeardNothing);
-        else Progress.Failed(SetupScreen.HeardWrong, $"heard \"{transcript.Trim()}\"");
+        else Progress.Failed(SetupScreen.HeardWrong); // what it heard is in the result
 
         if (play)
         {

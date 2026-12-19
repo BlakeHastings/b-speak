@@ -129,7 +129,7 @@ public static class SetupScreen
         var heard = r.Heard.Trim();
         var verdict = r.Ok
             ? new Line(new Seg($"  {g.Ok} same words", Theme.Ok))
-            : new Line(new Seg($"  {g.Fail} {(heard.Length == 0 ? "nothing" : "different words")}", Theme.Fail));
+            : new Line(new Seg($"  {g.Fail} {(heard.Length == 0 ? "nothing" : "different")}", Theme.Fail));
         Row("Heard", heard.Length == 0 ? "(nothing)" : heard, heard.Length == 0 ? Theme.Muted : null, verdict);
         Row("Voice", $"{r.Voice}, on {EngineName(r.TtsProvider)}");
         foreach (var skipped in r.TtsSkipped) Row("", $"skipped {skipped}", Theme.Muted);

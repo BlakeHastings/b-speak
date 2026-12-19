@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="172" viewBox="0 0 700 172">
+<rect width="100%" height="100%" rx="8" fill="#fbfbf8"/>
+<g font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="14" xml:space="preserve">
+<text x="14" y="27.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#1f2328" font-weight="700">Setting up b-speak</text>
+<text x="14" y="45.5" textLength="613.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Downloads the speech models once, then checks b-speak can speak and hear.</text>
+<text x="14" y="81.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
+<text x="30.8" y="81.5" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Voice activity</text>
+<text x="358.4" y="81.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">2 MB  already here</text>
+<text x="14" y="99.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
+<text x="30.8" y="99.5" textLength="268.8" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Speech to text: Whisper small.en</text>
+<text x="341.6" y="99.5" textLength="168" lengthAdjust="spacingAndGlyphs" fill="#7a828c">465 MB  already here</text>
+<text x="14" y="117.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
+<text x="30.8" y="117.5" textLength="210" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Voice: Phonon 31M English</text>
+<text x="350" y="117.5" textLength="210" lengthAdjust="spacingAndGlyphs" fill="#7a828c">52 MB  downloaded in 3.8s</text>
+<text x="14" y="135.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
+<text x="30.8" y="135.5" textLength="268.8" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Voice runner: Gradium ptts 0.7.1</text>
+<text x="350" y="135.5" textLength="210" lengthAdjust="spacingAndGlyphs" fill="#7a828c">41 MB  downloaded in 2.9s</text>
+<rect x="14" y="146.75" width="8.45" height="11.3" fill="#059488"/>
+<rect x="22.4" y="144.5" width="8.45" height="13.55" fill="#059488"/>
+<rect x="30.8" y="149" width="8.45" height="9.05" fill="#059488"/>
+<rect x="39.2" y="151.25" width="8.45" height="6.8" fill="#059488"/>
+<text x="56" y="153.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Voice: Kokoro fp32</text>
+<rect x="224" y="151.25" width="8.45" height="6.8" fill="#059488"/>
+<rect x="232.4" y="144.5" width="8.45" height="13.55" fill="#059488"/>
+<rect x="240.8" y="140" width="8.45" height="18.05" fill="#059488"/>
+<rect x="249.2" y="142.25" width="8.45" height="15.8" fill="#059488"/>
+<rect x="257.6" y="149" width="8.45" height="9.05" fill="#059488"/>
+<rect x="266" y="155.75" width="8.45" height="2.3" fill="#7a828c"/>
+<rect x="274.4" y="155.75" width="8.45" height="2.3" fill="#7a828c"/>
+<rect x="282.8" y="155.75" width="8.45" height="2.3" fill="#7a828c"/>
+<rect x="291.2" y="155.75" width="8.45" height="2.3" fill="#7a828c"/>
+<rect x="299.6" y="155.75" width="8.45" height="2.3" fill="#7a828c"/>
+<rect x="308" y="155.75" width="8.45" height="2.3" fill="#7a828c"/>
+<rect x="316.4" y="155.75" width="8.45" height="2.3" fill="#7a828c"/>
+<text x="350" y="153.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#1f2328">42%</text>
+<text x="392" y="153.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">131 MB of 310 MB</text>
+<text x="543.2" y="153.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">14.6 MB/s</text>
+</g>
+</svg>

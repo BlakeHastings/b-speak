@@ -6,9 +6,9 @@ How b-speak looks in a terminal. Read this before changing anything a person see
 
 **Machine output never changes.** Every command that prints JSON prints exactly the same JSON, with no color, spinner, banner or extra line, whatever the terminal. `bspeak brief get` is plain text for agents and is just as fixed. The skill, `scripts/smoke.sh` and agents in the wild parse these. `MachineOutputTests` compares them byte for byte with a recording made before the theme.
 
-Styling is for five places only: the help, the welcome (bare `bspeak`), `room tui`, `update` and `update check`, and progress while a person waits. Progress goes to stderr, never stdout.
+Styling is for six places only: the help, the welcome (bare `bspeak`), `room tui`, `update` and `update check`, `setup` and `selftest`, and progress while a person waits. Progress goes to stderr, never stdout.
 
-`update` and `update check` show their screens only when a person is watching (both streams are terminals) and `--json` is not given. Otherwise they print the JSON they always did, byte for byte.
+`update`, `update check`, `setup` and `selftest` show their screens only when a person is watching (both streams are terminals) and `--json` is not given. Otherwise they print the JSON they always did, byte for byte.
 
 ## When there is color, and when there is not
 
@@ -95,6 +95,7 @@ The mark is the waveform of someone saying "b-speak", two rows tall: a short bur
 - Two-space indent under a heading. Headings are bold. Commands are teal and bold, options teal, placeholders gray.
 - One sentence per description. Plain words.
 - A command someone may copy stays on one line where it can.
+- A progress line that does not fit the terminal shortens its bar first, then drops the speed, then is cut with an ellipsis.
 - Help is grouped by who runs a command: "Commands you run" and "Commands your agents run". Agent commands are listed by name only; agents learn them from the skill and `bspeak brief get`. Every command has its own page (`bspeak help <command>` or `bspeak <command> --help`) with its options and an example.
 - `room tui` fits any size: header items drop when narrow, the text column goes before names do, the key labels shorten, transcript lines wrap under their text, and a wrapped entry is shown whole or not at all. It redraws in place inside a synchronized update, without clearing first, so it does not flicker.
 
@@ -110,10 +111,22 @@ The mark is the waveform of someone saying "b-speak", two rows tall: a short bur
 
 `bspeak update check` shows the header, what changed and how to install it, or "up to date" with the channel and the note when there is one. A source install gets an explanation of how to update it and how to switch to a release install, not an error. The welcome shows one line after b-speak changes version (`welcome.json` in the profile remembers the last one it showed). `bspeak update --demo` plays a scripted update of about twelve seconds against a fake release, touching nothing; `--demo --fail` fails its checksum.
 
+## The setup
+
+`bspeak setup` at a terminal, top to bottom:
+
+1. A header: `Setting up b-speak`, and one muted line on what it does (downloads the models once, then checks b-speak can speak and hear). With `--play`, a line saying the sentence will play through the speakers.
+2. One line per model, with a plain name ("Voice activity", "Speech to text: Whisper small.en", "Voice: Phonon 31M English"), names padded so the sizes line up: a tick and "already here", or, while it downloads, the waveform bar with sizes and speed, then a tick and "downloaded in 4.1s", or a cross and "did not download". A model made of several files is one line. Paths and sources are left to `--json` and `model list`. Then the total: "6 models, 878 MB, all here".
+3. The self-test, one tick per step: loaded the speech engines, spoke a test sentence, heard it back (played it, with `--play`).
+4. A short result: what it said, what it heard and whether they match, the voice and its engine, where Whisper ran ("Whisper on the GPU (Vulkan)"), and two timings: time to first sound and time to transcribe a sentence.
+5. The ending: "b-speak is ready." with the next steps (`bspeak host post`, `bspeak room tui`, and the skill for agents), or a failure in one sentence, the error in gray, and what to try next.
+
+`bspeak selftest` at a terminal shows a `Checking b-speak` header, then steps 3 to 5. Exit codes are the JSON commands' own: 0 when b-speak is ready, 1 otherwise. `bspeak setup --demo` plays a scripted setup of about ten seconds with fake downloads, touching nothing; `--demo --fail` fails a download.
+
 ## Writing
 
 Plain, short, concrete. No em dashes or spaced en dashes; restructure the sentence instead.
 
 ## Previews
 
-`dotnet run --project tools/BSpeak.Previews -- docs/cli-previews` redraws the SVG previews in `docs/cli-previews/` (help, welcome, room view frames, progress, the update screens; dark and light). `-- docs/cli-previews --capture <file> <name>` draws the final screen of a run captured with `BSPEAK_TERMINAL=1`. They are drawn from the same escape codes a terminal gets. Rerun it after a visual change and commit the result, so the change can be reviewed as pictures. `bspeak room tui --demo` shows the room view live with no host and no audio; `--demo --once --at <seconds>` prints one plain frame of it.
+`dotnet run --project tools/BSpeak.Previews -- docs/cli-previews` redraws the SVG previews in `docs/cli-previews/` (help, welcome, room view frames, progress, the update and setup screens; dark and light). `-- docs/cli-previews --capture <file> <name>` draws the final screen of a run captured with `BSPEAK_TERMINAL=1`. They are drawn from the same escape codes a terminal gets. Rerun it after a visual change and commit the result, so the change can be reviewed as pictures. `bspeak room tui --demo` shows the room view live with no host and no audio; `--demo --once --at <seconds>` prints one plain frame of it.

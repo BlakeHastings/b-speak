@@ -25,9 +25,12 @@ public static class Help
     public static readonly IReadOnlyList<CommandDoc> Commands =
     [
         new("setup", Audience.You, "First run: download the models, then check that b-speak can speak and hear.",
-            [new("bspeak setup")],
-            ["bspeak setup"],
-            ["Progress shows on the terminal; the result is JSON, as from model pull and selftest."]),
+            [
+                new("bspeak setup [--play] [--json]", "--play also plays the test sentence, so you hear the voice."),
+                new("bspeak setup --demo [--fail]", "Plays a scripted setup with fake downloads, touching nothing. --fail shows a failed download."),
+            ],
+            ["bspeak setup", "bspeak setup --demo"],
+            ["At a terminal it shows each model, the self-test and whether b-speak is ready. Piped, or with --json, it prints JSON for agents and scripts: the model list, then the self-test result."]),
         new("room", Audience.You, "Watch the room live, or find rooms on the local network.",
             [
                 new("bspeak room tui [--once] [--demo]", "A live view: who is here, who is talking, the floor, what was said. --once prints one plain-text frame. --demo plays a scripted room with no host and no audio."),
@@ -57,8 +60,9 @@ public static class Help
             [new("bspeak device list", "Set audio.inputDevice and audio.outputDevice in config.json to pick one.")],
             ["bspeak device list"]),
         new("selftest", Audience.You, "Speak a sentence and transcribe it back through the real engines, no microphone needed.",
-            [new("bspeak selftest [--play] [--provider phonon|kokoro|openai]", "--play also plays it, so you hear the voice. --provider tests one speaking engine only.")],
-            ["bspeak selftest --play"]),
+            [new("bspeak selftest [--play] [--json] [--provider phonon|kokoro|openai]", "--play also plays it, so you hear the voice. --provider tests one speaking engine only.")],
+            ["bspeak selftest --play"],
+            ["At a terminal it shows each step and a short result. Piped, or with --json, it prints the result as JSON."]),
         new("volume", Audience.You, "Playback volume.",
             [new("bspeak volume get"), new("bspeak volume put <0-100|up|down>")],
             ["bspeak volume put 60"]),

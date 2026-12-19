@@ -70,8 +70,52 @@ var upToDate = UpdateScreen.UpToDate(color, demo with { Available = false, Curre
 var source = UpdateScreen.SourceInstall(color, demo with { Current = "0.2.1-alpha.0.15", Latest = "0.2.0", Method = "source" }, "BlakeHastings/b-speak", @"C:\Users\you\.bspeak\config.json", windows: true);
 var updatedWelcome = Welcome.Render(color, "0.5.0", Seed, new RoomSummary(true, Agents: ["Atlas", "Nova"]), new UpdateNews("0.4.0", UpdateNews.LinkFor("0.5.0", "BlakeHastings/b-speak")));
 
+// The setup, at the moments bspeak setup --demo and the self-test reach.
+var setupModels = SetupCommand.DemoModels.Select(m => (Name: SetupScreen.PlainName(m.Name), m.Bytes)).ToList();
+List<Line> SetupTop(int downloaded)
+{
+    var top = SetupScreen.Header(color, play: false);
+    top.Add(new Line());
+    for (var i = 0; i < downloaded; i++)
+        top.Add(SetupCommand.DemoModels[i].Present
+            ? SetupScreen.Present(color, setupModels[i].Name, setupModels[i].Bytes)
+            : SetupScreen.Downloaded(color, setupModels[i].Name, setupModels[i].Bytes, TimeSpan.FromSeconds(new[] { 0, 0, 3.8, 2.9, 21.6, 0.7 }[i])));
+    return top;
+}
+List<Line> SelfTestSteps(bool heard) =>
+[
+    SetupScreen.SelfTestHeading(),
+    Progress.Finished(color, SetupScreen.Loaded, "3.1s", ok: true),
+    Progress.Finished(color, SetupScreen.Spoke, "5.8s", ok: true),
+    heard ? Progress.Finished(color, SetupScreen.Heard, "1.2s", ok: true) : Progress.Finished(color, SetupScreen.HeardWrong, "1.3s", ok: false),
+    new(),
+];
+var setupReady = SetupTop(6);
+setupReady.AddRange([SetupScreen.Total(6, 6, 878L << 20), new Line()]);
+setupReady.AddRange(SelfTestSteps(heard: true));
+setupReady.AddRange([.. SetupScreen.Result(color, SetupCommand.DemoResult), new Line(), .. SetupScreen.Ready(color)]);
+var setupDownloading = SetupTop(4);
+setupDownloading.Add(Progress.Frame(color, setupModels[4].Name, null, 131L << 20, setupModels[4].Bytes, frame: 6, perSecond: 14.6 * (1 << 20), barWidth: 12));
+var setupFailed = SetupTop(4);
+setupFailed.AddRange([SetupScreen.DownloadFailed(color, setupModels[4].Name), new Line()]);
+setupFailed.AddRange(SetupScreen.DownloadFailure(color, setupModels[4].Name, SetupCommand.DemoDownloadError));
+var heardWrong = SetupCommand.DemoResult with { Ok = false, Heard = " Alice, please run the test and tell me what breaks." };
+var selftestDone = SetupScreen.SelfTestHeader(color, play: true);
+selftestDone.Add(new Line());
+selftestDone.AddRange([.. SelfTestSteps(heard: true).Skip(1).SkipLast(1), Progress.Finished(color, SetupScreen.Played, "3.6s", ok: true), new Line()]);
+selftestDone.AddRange([.. SetupScreen.Result(color, SetupCommand.DemoResult with { Played = true }), new Line(), .. SetupScreen.Ready(color)]);
+var selftestFailed = SetupScreen.SelfTestHeader(color, play: false);
+selftestFailed.Add(new Line());
+selftestFailed.AddRange(SelfTestSteps(heard: false).Skip(1));
+selftestFailed.AddRange([.. SetupScreen.Result(color, heardWrong), new Line(), .. SetupScreen.HeardFailure(color, heardWrong)]);
+
 var surfaces = new (string Name, List<Line> Lines, int Columns)[]
 {
+    ("setup-ready", setupReady, 80),
+    ("setup-downloading", setupDownloading, 80),
+    ("setup-download-failed", setupFailed, 80),
+    ("selftest-done", selftestDone, 80),
+    ("selftest-failed", selftestFailed, 80),
     ("update-progress", updating, 80),
     ("update-done", done, 80),
     ("update-failed", failed, 80),
