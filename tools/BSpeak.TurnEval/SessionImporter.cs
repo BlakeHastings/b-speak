@@ -207,7 +207,7 @@ public static class SessionImporter
         var live = (closing is null
             ? CountsFromEvents(events, endpointer, mute)
             : new LiveSession(closing.Int("commits"), closing.Int("bargeIns"), closing.Int("probableCutOffs"), closing.Int("probableTalkedOver"), endpointer, mute))
-            with { Unworded = UnwordedSpans(events, trimmed, endpointer) };
+            with { Unworded = UnwordedSpans(events, trimmed, endpointer), EarlyEnds = EarlyEnds(events) };
 
         var others = AgentSpans(events, samples.Length / (double)Replay.SampleRate);
         var recording = new EvalRecording(id, $"b-speak session recording {id}", "the owner's own recording: private, never commit or share", audioFile, trimmed, others)
@@ -219,6 +219,14 @@ public static class SessionImporter
         var timing = TimingChecks(words, trimmed, events, endpointer);
         return new SessionImport(recording, chunks, dropped, moved, zeroed, timing);
     }
+
+    /// <summary>How many commits ended early, or null when the header has no <c>earlyEnd</c> rule (an older host, or the rule was off).</summary>
+    private static int? EarlyEnds(IReadOnlyList<SessionEvent> events) =>
+        events.Any(e => e.Type == "session" && e.Json.TryGetProperty("earlyEnd", out _)) ? events.Count(e => e.Int("earlyAfterMs") is not null) : null;
+
+    /// <summary>The silence a commit came after: its own when it ended early, otherwise the setting.</summary>
+    private static double SilenceBefore(SessionEvent committed, double settingSeconds) =>
+        committed.Int("earlyAfterMs") is { } ms ? ms / 1000.0 : settingSeconds;
 
     /// <summary>
     /// The live counts when the recording has no <c>end</c> event (the host died, or the session was still being
@@ -323,7 +331,7 @@ public static class SessionImporter
         }
 
         var onsets = events.Where(e => e.Type == "onset").Select(e => e.Seconds - onsetSeconds).ToList();
-        var commits = events.Where(e => e.Type == "committed").Select(e => (Estimate: e.Seconds - silenceSeconds, Commit: e.Seconds)).ToList();
+        var commits = events.Where(e => e.Type == "committed").Select(e => (Estimate: e.Seconds - SilenceBefore(e, silenceSeconds), Commit: e.Seconds)).ToList();
         var commitAt = commits.ToDictionary(c => c.Estimate, c => c.Commit);
 
         return
@@ -373,7 +381,7 @@ public static class SessionImporter
             if (e.Type is not ("committed" or "abandoned") || onset is null) continue;
             var start = Math.Max(0, onset.Seconds - onsetSeconds);
             var committed = e.Type == "committed";
-            var end = Math.Max(start, committed ? e.Seconds - silenceSeconds : e.Seconds);
+            var end = Math.Max(start, committed ? e.Seconds - SilenceBefore(e, silenceSeconds) : e.Seconds);
             if (!words.Any(w => w.Start >= start - UnwordedLeadSeconds && w.Start <= e.Seconds))
                 spans.Add(new UnwordedSpan(Math.Round(start, 3), Math.Round(end, 3), committed));
             onset = null;
@@ -446,7 +454,7 @@ public static class SessionImporter
                 r.Id, r.Words.Count, import.Chunks.Count, import.Chunks.Sum(c => c.Seconds), import.WordsDroppedOverSilence, r.Others.Count,
                 import.ZeroedWindows, r.Live?.MuteMicWhilePlaying == true ? " (muteMicWhilePlaying was on)" : "", import.WordsMovedToVoice),
             r.Live is { } live
-                ? $"Live counts from {(live.CountedFromEvents ? "the events (no end event: the host died or the recording was still open)" : "the end event")}:commits {Show(live.Commits)}, barge-ins {Show(live.BargeIns)}, probable cut-offs {Show(live.ProbableCutOffs)}, probable talked-over {Show(live.ProbableTalkedOver)}."
+                ? $"Live counts from {(live.CountedFromEvents ? "the events (no end event: the host died or the recording was still open)" : "the end event")}:commits {Show(live.Commits)}, barge-ins {Show(live.BargeIns)}, probable cut-offs {Show(live.ProbableCutOffs)}, probable talked-over {Show(live.ProbableTalkedOver)}{(live.EarlyEnds is { } early ? $", ended early {early}" : "")}."
                 : "No end event: the host stopped without closing the recording.",
             r.Live is { } l
                 ? $"Live utterances with no Whisper word (candidate fillers): {l.Unworded.Count(u => u.Committed)} committed{Spans(l.Unworded.Where(u => u.Committed))}, " +

@@ -19,7 +19,7 @@ public interface IEndpointingStrategy
 /// the window it is processing, or it is cheating. <see cref="Turn"/> holds the knobs of the strategies in
 /// <see cref="TurnStrategy"/>; <see cref="Scorer"/> is Smart Turn over the audio as fed (null when the model is absent).
 /// </summary>
-public sealed record StrategyContext(AudioOptions Options, EvalRecording Recording, TurnOptions? Turn = null, ITurnEndScorer? Scorer = null)
+public sealed record StrategyContext(AudioOptions Options, EvalRecording Recording, TurnOptions? Turn = null, ITurnEndScorer? Scorer = null, IEagerTranscripts? Texts = null)
 {
     public TurnOptions TurnOrDefault => Turn ?? new TurnOptions();
 }
@@ -42,11 +42,11 @@ public static class Strategies
             // The same rule through TurnStrategy, for what the production endpointer cannot do (CapPauseMs).
             ["silence-sim"] = ctx => new TurnStrategy(ctx.Options, ctx.TurnOrDefault, ShipRule.Silence, FloorRule.Gap, ctx.Scorer),
             // Ship when Smart Turn says done (or at ShipCapMs); the floor opens FloorGapMs after that.
-            ["smart-turn"] = ctx => new TurnStrategy(ctx.Options, ctx.TurnOrDefault, ShipRule.SmartTurn, FloorRule.Gap, ctx.Scorer),
+            ["smart-turn"] = ctx => new TurnStrategy(ctx.Options, ctx.TurnOrDefault, ShipRule.SmartTurn, FloorRule.Gap, ctx.Scorer, ctx.Texts),
             // Ship after EndOfTurnSilenceMs; open the floor when Smart Turn says done (or at FloorCapMs).
             ["two-stage"] = ctx => new TurnStrategy(ctx.Options, ctx.TurnOrDefault, ShipRule.Silence, FloorRule.SmartTurn, ctx.Scorer),
             // Ship on Smart Turn (ShipThreshold, ShipCapMs); open the floor on Smart Turn (FloorThreshold, FloorCapMs).
-            ["two-stage-smart"] = ctx => new TurnStrategy(ctx.Options, ctx.TurnOrDefault, ShipRule.SmartTurn, FloorRule.SmartTurn, ctx.Scorer),
+            ["two-stage-smart"] = ctx => new TurnStrategy(ctx.Options, ctx.TurnOrDefault, ShipRule.SmartTurn, FloorRule.SmartTurn, ctx.Scorer, ctx.Texts),
         };
 
     /// <summary>Strategies that need the Smart Turn model.</summary>

@@ -22,7 +22,8 @@ public sealed class TurnObserver : ICaptureObserver, IDisposable
     private int _utterances;
 
     /// <param name="floor">The floor rule in use, recorded in the session header.</param>
-    public TurnObserver(TurnMetrics metrics, ILogger logger, SessionRecorder? recorder = null, AudioOptions? options = null, UserFloor? floor = null)
+    /// <param name="earlyEnd">The early end rule in use, recorded there too; null when every turn ends by silence.</param>
+    public TurnObserver(TurnMetrics metrics, ILogger logger, SessionRecorder? recorder = null, AudioOptions? options = null, UserFloor? floor = null, EarlyEnd? earlyEnd = null)
     {
         _metrics = metrics;
         _logger = logger;
@@ -51,7 +52,8 @@ public sealed class TurnObserver : ICaptureObserver, IDisposable
                 floor.FallbackReason,
                 floor.Options.MinSilenceMs, floor.Options.Threshold, floor.Options.RecheckMs, floor.Options.CapMs,
                 "ship",
-                floor.Options.FallbackGapMs)));
+                floor.Options.FallbackGapMs),
+            earlyEnd is null ? null : new EarlyEndSettings(earlyEnd.Options.MinSilenceMs, earlyEnd.Options.Threshold, earlyEnd.Options.RecheckMs)));
     }
 
     public TurnMetrics Metrics => _metrics;
@@ -77,8 +79,8 @@ public sealed class TurnObserver : ICaptureObserver, IDisposable
             case EndpointKind.Committed:
                 var id = ++_utterances;
                 lock (_awaitingTranscript) _awaitingTranscript.Enqueue((id, end));
-                var verdict = _metrics.Committed(Seconds(end));
-                _recorder?.Event(new CommittedEvent("committed", end, DateTimeOffset.UtcNow, id, end - result.Audio!.Length));
+                var verdict = _metrics.Committed(Seconds(end), early: result.EarlyAfterMs is not null);
+                _recorder?.Event(new CommittedEvent("committed", end, DateTimeOffset.UtcNow, id, end - result.Audio!.Length, result.EarlyAfterMs));
                 if (verdict is not null) Report(verdict, end, id);
                 break;
             case EndpointKind.Abandoned:
@@ -180,7 +182,7 @@ public sealed class TurnObserver : ICaptureObserver, IDisposable
     {
         if (_recorder is null) return;
         var stats = _metrics.Snapshot();
-        _recorder.Event(new EndEvent("end", Samples, DateTimeOffset.UtcNow, stats.Commits, stats.BargeIns, stats.ProbableCutOffs, stats.ProbableTalkedOver, stats.NoiseBargeIns, stats.FloorReleases));
+        _recorder.Event(new EndEvent("end", Samples, DateTimeOffset.UtcNow, stats.Commits, stats.BargeIns, stats.ProbableCutOffs, stats.ProbableTalkedOver, stats.NoiseBargeIns, stats.EarlyEnds, stats.FloorReleases));
         _recorder.Dispose();
     }
 }

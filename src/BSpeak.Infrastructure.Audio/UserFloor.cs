@@ -117,6 +117,16 @@ public sealed class UserFloor
     /// <param name="segmentWindows">The endpointer's current segment length (<see cref="Endpointer.SegmentWindows"/>).</param>
     public FloorRelease? Observe(float[] window, float probability, EndpointResult result, bool speaking, int segmentWindows)
     {
+        Hear(window, segmentWindows);
+        return Observe(probability, result, speaking, segmentWindows);
+    }
+
+    /// <summary>
+    /// The first half of <see cref="Observe(float[], float, EndpointResult, bool, int)"/>: keeps the window's audio, so that
+    /// <see cref="TurnSoFar"/> ends with it. Follow it with the other half once the turn has had its chance to end.
+    /// </summary>
+    public void Hear(float[] window, int segmentWindows)
+    {
         _index++;
         _ring[_index % ModelWindows] = window;
         if (segmentWindows > 0 && !_inSegment)
@@ -124,6 +134,12 @@ public sealed class UserFloor
             _segmentStart = _index - segmentWindows + 1;
             if (_turnStart < 0) _turnStart = _segmentStart;
         }
+        _inSegment = segmentWindows > 0;
+    }
+
+    /// <summary>The second half: decides the floor for the window <see cref="Hear"/> was just given.</summary>
+    public FloorRelease? Observe(float probability, EndpointResult result, bool speaking, int segmentWindows)
+    {
         _inSegment = segmentWindows > 0;
 
         var voiced = speaking || probability >= _onset;
@@ -179,13 +195,20 @@ public sealed class UserFloor
     private FloorRelease? Gap() =>
         _index - _stoppedAt >= _gapFrames ? new FloorRelease(_index, _index, FloorReleaseReason.Fallback, null) : null;
 
-    /// <summary>Starts Smart Turn on the turn so far, ending with this window.</summary>
-    private void Ask()
+    /// <summary>What Smart Turn hears: the turn so far (see the class summary), ending with the last window, at most 8 s.</summary>
+    public float[] TurnSoFar()
     {
         var start = Math.Max(_turnStart >= 0 ? _turnStart : _segmentStart, _index + 1 - ModelWindows);
         var audio = new float[(int)(_index + 1 - start) * Endpointer.WindowSamples];
         for (var i = start; i <= _index; i++)
             _ring[i % ModelWindows]!.CopyTo(audio, (int)(i - start) * Endpointer.WindowSamples);
+        return audio;
+    }
+
+    /// <summary>Starts Smart Turn on the turn so far, ending with this window.</summary>
+    private void Ask()
+    {
+        var audio = TurnSoFar();
         ModelCalls++;
         _inflightWindow = _index;
         try { _inflight = _judge!(audio); }

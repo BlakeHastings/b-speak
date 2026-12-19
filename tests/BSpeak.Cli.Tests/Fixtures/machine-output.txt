@@ -69,7 +69,8 @@ exit 0
       "cap": 0,
       "fallback": 0
     },
-    "noiseBargeIns": 0
+    "noiseBargeIns": 0,
+    "earlyEnds": 0
   },
   "network": {
     "enabled": false,
@@ -123,7 +124,8 @@ exit 0
       "cap": 0,
       "fallback": 0
     },
-    "noiseBargeIns": 0
+    "noiseBargeIns": 0,
+    "earlyEnds": 0
   },
   "network": {
     "enabled": false,
@@ -177,7 +179,8 @@ exit 0
       "cap": 0,
       "fallback": 0
     },
-    "noiseBargeIns": 0
+    "noiseBargeIns": 0,
+    "earlyEnds": 0
   },
   "network": {
     "enabled": false,
@@ -231,7 +234,8 @@ exit 0
       "cap": 0,
       "fallback": 0
     },
-    "noiseBargeIns": 0
+    "noiseBargeIns": 0,
+    "earlyEnds": 0
   },
   "network": {
     "enabled": false,
@@ -292,6 +296,7 @@ exit 0
       "minSpeechMs": <n>,
       "bargeInDuckDb": -12,
       "endOfTurnSilenceMs": <n>,
+      "transcribeAfterSilenceMs": <n>,
       "preRollMs": <n>,
       "maxUtteranceSeconds": <n>,
       "keepAliveDb": -80,
@@ -347,7 +352,10 @@ exit 0
       "floorThreshold": 0.7,
       "floorRecheckMs": <n>,
       "floorCapMs": <n>,
-      "floorFallbackGapMs": <n>
+      "floorFallbackGapMs": <n>,
+      "earlyEnd": true,
+      "earlyEndMinSilenceMs": <n>,
+      "earlyEndThreshold": 0.7
     },
     "updates": {
       "check": false,

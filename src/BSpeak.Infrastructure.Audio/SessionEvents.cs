@@ -7,7 +7,7 @@ namespace BSpeak.Infrastructure.Audio;
 // with type, sample and at; the names are written in camelCase, and a null is left out.
 
 internal sealed record SessionHeader(string Type, long Sample, DateTimeOffset At, int Version, int SampleRate, int WindowSamples, string Wav, string Audio,
-    EndpointerSettings Endpointer, HeuristicSettings Heuristics, BargeInSettings BargeIn, FloorSettings? Floor);
+    EndpointerSettings Endpointer, HeuristicSettings Heuristics, BargeInSettings BargeIn, FloorSettings? Floor, EarlyEndSettings? EarlyEnd);
 
 internal sealed record EndpointerSettings(float OnsetThreshold, float OffsetThreshold, int OnsetMs, int MinSpeechMs, int EndOfTurnSilenceMs,
     int PreRollMs, int MaxUtteranceSeconds, bool MuteMicWhilePlaying, int DeviceSampleRate);
@@ -18,10 +18,12 @@ internal sealed record BargeInSettings(double? DuckDb);
 
 internal sealed record FloorSettings(string Rule, string? FallbackReason, int MinSilenceMs, float Threshold, int RecheckMs, int CapMs, string CapFrom, int FallbackGapMs);
 
+internal sealed record EarlyEndSettings(int MinSilenceMs, float Threshold, int RecheckMs);
+
 /// <summary>onset, confirmed and abandoned.</summary>
 internal sealed record SampleEvent(string Type, long Sample, DateTimeOffset At);
 
-internal sealed record CommittedEvent(string Type, long Sample, DateTimeOffset At, int Utterance, long StartSample);
+internal sealed record CommittedEvent(string Type, long Sample, DateTimeOffset At, int Utterance, long StartSample, int? EarlyAfterMs);
 
 internal sealed record CutOffEvent(string Type, long Sample, DateTimeOffset At, int Utterance, double ResumedAfterSeconds);
 
@@ -37,7 +39,7 @@ internal sealed record PlaybackEvent(string Type, long Sample, DateTimeOffset At
 internal sealed record PlaybackInterruptedEvent(string Type, long Sample, DateTimeOffset At, string SpeechId, string Participant, int HeardThrough);
 
 internal sealed record EndEvent(string Type, long Sample, DateTimeOffset At, int Commits, int BargeIns, int ProbableCutOffs, int ProbableTalkedOver,
-    int NoiseBargeIns, FloorReleaseCounts FloorReleases);
+    int NoiseBargeIns, int EarlyEnds, FloorReleaseCounts FloorReleases);
 
 /// <summary>Compile-time metadata for the recording's lines, so writing them needs no reflection.</summary>
 [JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata)]

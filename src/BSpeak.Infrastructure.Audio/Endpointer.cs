@@ -3,7 +3,8 @@ namespace BSpeak.Infrastructure.Audio;
 public enum EndpointKind { None, Onset, Committed, Abandoned, Confirmed }
 
 /// <param name="Audio">The utterance audio at 16 kHz, for <see cref="EndpointKind.Committed"/>.</param>
-public readonly record struct EndpointResult(EndpointKind Kind, float[]? Audio = null)
+/// <param name="EarlyAfterMs">For a commit that <see cref="EarlyEnd"/> decided: the silence it came after. Null when the silence (or the length cap) ended the turn.</param>
+public readonly record struct EndpointResult(EndpointKind Kind, float[]? Audio = null, int? EarlyAfterMs = null)
 {
     public static readonly EndpointResult None = new(EndpointKind.None);
 }
@@ -55,6 +56,19 @@ public sealed class Endpointer
     /// <summary>After the last <see cref="Process"/>: windows in the current segment, pre-roll included; 0 when idle.</summary>
     public int SegmentWindows => _state == State.Idle ? 0 : _segment.Count;
 
+    /// <summary>After the last <see cref="Process"/>: how many windows the pause you are in has lasted; 0 outside one.</summary>
+    public int SilenceWindows => _state == State.Trailing ? _silenceFrames : 0;
+
+    /// <summary>After the last <see cref="Process"/>: you are in a pause, and the turn would commit (not be dropped as noise) if it lasted.</summary>
+    public bool WouldCommit => _state == State.Trailing && _announced && _speechFrames >= _minSpeechFrames;
+
+    /// <summary>The utterance so far, followed by silence up to the length it would commit at if this pause lasted.</summary>
+    public float[] AudioPaddedToCommit()
+    {
+        var frames = Math.Max(_segment.Count, Math.Min(_maxFrames, _segment.Count + _endFrames - _silenceFrames));
+        return Join(_segment, frames);
+    }
+
     public EndpointResult Process(float[] window, float probability)
     {
         switch (_state)
@@ -96,6 +110,17 @@ public sealed class Endpointer
     }
 
     /// <summary>
+    /// Ends the turn now instead of waiting for the rest of the end-of-turn silence. Only while <see cref="WouldCommit"/>:
+    /// the result is always a commit.
+    /// </summary>
+    public EndpointResult EndNow()
+    {
+        if (!WouldCommit) throw new InvalidOperationException("There is no turn to end.");
+        var silence = (int)(_silenceFrames * WindowMs);
+        return Finish() with { EarlyAfterMs = silence };
+    }
+
+    /// <summary>
     /// Onset once the speech has lasted <c>OnsetMs</c>, then Confirmed once it has lasted <c>MinSpeechMs</c>: in the
     /// same window that gets there, or the next one when both thresholds fall in a single window.
     /// </summary>
@@ -125,9 +150,13 @@ public sealed class Endpointer
         _confirmed = false;
         if (!announced) return EndpointResult.None;
         if (!enough) return new EndpointResult(EndpointKind.Abandoned);
-        var audio = new float[segment.Sum(s => s.Length)];
-        var offset = 0;
-        foreach (var s in segment) { s.CopyTo(audio, offset); offset += s.Length; }
-        return new EndpointResult(EndpointKind.Committed, audio);
+        return new EndpointResult(EndpointKind.Committed, Join(segment, segment.Count));
+    }
+
+    private static float[] Join(List<float[]> windows, int frames)
+    {
+        var audio = new float[frames * WindowSamples];
+        for (var i = 0; i < windows.Count; i++) windows[i].CopyTo(audio, i * WindowSamples);
+        return audio;
     }
 }

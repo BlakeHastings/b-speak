@@ -91,8 +91,11 @@ public sealed class AudioRuntime(BSpeakConfig config, RoomService room, Playback
 
             var playback = new AudioPlayback(_render, tts, logger);
             playback.Attach(room);
-            var observer = new TurnObserver(Turns, logger, StartRecording(), config.Audio, floor);
-            var capture = new CapturePipeline(_capture, _render, vad, stt, room, config.Audio, logger, observer, floor);
+            var earlyEnd = StartEarlyEnd(stt);
+            var observer = new TurnObserver(Turns, logger, StartRecording(), config.Audio, floor, earlyEnd);
+            var capture = new CapturePipeline(_capture, _render, vad, stt, room, config.Audio, logger, observer, floor,
+                // A remote endpoint would be sent (and may charge for) the audio of every pause, so it waits for the turn to end.
+                transcribeDuringPause: stt is WhisperSpeechToText, earlyEnd: earlyEnd);
             router.Use(playback);
             _state = "ready";
             logger.LogInformation("[audio] ready. Talk whenever you like.");
@@ -147,6 +150,20 @@ public sealed class AudioRuntime(BSpeakConfig config, RoomService room, Playback
         _floor = floor;
         logger.LogInformation("[turn] floor rule: {Mode}", floor.Mode);
         return floor;
+    }
+
+    /// <summary>
+    /// The rule that may end a turn before the whole silence, or null when <c>turn.earlyEnd</c> is off or what it needs is
+    /// not there: Smart Turn, and a transcript during the pause (local Whisper).
+    /// </summary>
+    private EarlyEnd? StartEarlyEnd(ISpeechToText stt)
+    {
+        var early = config.Turn.EarlyEnd && _smartTurn is not null && stt is WhisperSpeechToText && config.Audio.TranscribeAfterSilenceMs > 0
+            ? new EarlyEnd(config.ToEarlyEndOptions(), _smartTurn.Judge, logger)
+            : null;
+        logger.LogInformation("[turn] a turn ends after {Silence} ms of silence{Early}", config.Audio.EndOfTurnSilenceMs,
+            early is null ? "" : $", or after {early.Options.MinSilenceMs} ms if Smart Turn hears you finish (>= {early.Options.Threshold:0.##}) and the text ends a sentence");
+        return early;
     }
 
     /// <summary>

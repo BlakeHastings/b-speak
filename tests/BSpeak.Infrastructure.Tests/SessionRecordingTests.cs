@@ -228,6 +228,32 @@ public sealed class SessionRecordingTests(ITestOutputHelper output) : IDisposabl
     }
 
     [Fact]
+    public void An_early_commit_is_recorded_as_one_and_a_timed_one_as_before()
+    {
+        var dir = Directory.CreateTempSubdirectory("bspeak-early-").FullName;
+        try
+        {
+            var metrics = new TurnMetrics();
+            var recorder = SessionRecorder.Start(dir, DateTimeOffset.Now, NullLogger.Instance);
+            var early = new EarlyEnd(new EarlyEndOptions(), _ => Task.FromResult(1f));
+            using (var observer = new TurnObserver(metrics, NullLogger.Instance, recorder, new AudioOptions(), earlyEnd: early))
+            {
+                var window = new float[Endpointer.WindowSamples];
+                observer.Window(window, new EndpointResult(EndpointKind.Committed, window, EarlyAfterMs: 608));
+                observer.Window(window, new EndpointResult(EndpointKind.Committed, window));
+            }
+            var lines = File.ReadAllLines(recorder.EventsPath).Select(l => JsonDocument.Parse(l).RootElement).ToList();
+            Assert.Equal(600, lines[0].GetProperty("earlyEnd").GetProperty("minSilenceMs").GetInt32());
+            var commits = lines.Where(l => l.GetProperty("type").GetString() == "committed").ToList();
+            Assert.Equal(608, commits[0].GetProperty("earlyAfterMs").GetInt32());
+            Assert.False(commits[1].TryGetProperty("earlyAfterMs", out _));
+            Assert.Equal(1, lines[^1].GetProperty("earlyEnds").GetInt32());
+            Assert.Equal((2, 1), (metrics.Snapshot().Commits, metrics.Snapshot().EarlyEnds));
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    [Fact]
     public async Task The_empty_room_stop_flushes_and_closes_the_recording()
     {
         var options = new AudioOptions();

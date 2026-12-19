@@ -37,6 +37,9 @@ public sealed record TurnStats(int Commits, int BargeIns, int ProbableCutOffs, i
     /// <c>audio.bargeInDuckDb</c> set the agent was only ducked for them and carried on; without it they stopped it.
     /// </summary>
     public int NoiseBargeIns { get; init; }
+
+    /// <summary>Commits that did not wait for the whole end-of-turn silence, because Smart Turn and the transcript agreed you had finished.</summary>
+    public int EarlyEnds { get; init; }
 }
 
 /// <summary>Why the capture side let an agent have the floor after a turn of yours.</summary>
@@ -72,7 +75,7 @@ public sealed class TurnMetrics(double cutOffWindowSeconds = TurnMetrics.Default
     private double? _agentStartedAfterCommit;
     private bool _agentPlaying;
     private TurnVerdict? _pending;
-    private int _commits, _bargeIns, _cutOffs, _talkedOver, _noiseBargeIns;
+    private int _commits, _bargeIns, _cutOffs, _talkedOver, _noiseBargeIns, _earlyEnds;
     private bool _bargeInOpen;
     private readonly int[] _releases = new int[3];
 
@@ -83,6 +86,7 @@ public sealed class TurnMetrics(double cutOffWindowSeconds = TurnMetrics.Default
             {
                 FloorReleases = new FloorReleaseCounts(_releases[0], _releases[1], _releases[2]),
                 NoiseBargeIns = _noiseBargeIns,
+                EarlyEnds = _earlyEnds,
             };
     }
 
@@ -111,11 +115,13 @@ public sealed class TurnMetrics(double cutOffWindowSeconds = TurnMetrics.Default
     }
 
     /// <summary>The endpointer ended your turn. Returns the verdict on how this turn began, if it counts as one.</summary>
-    public TurnVerdict? Committed(double seconds)
+    /// <param name="early">It ended before the whole end-of-turn silence.</param>
+    public TurnVerdict? Committed(double seconds, bool early = false)
     {
         lock (_gate)
         {
             _commits++;
+            if (early) _earlyEnds++;
             var verdict = _pending;
             _pending = null;
             _bargeInOpen = false;
