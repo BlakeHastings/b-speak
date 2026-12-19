@@ -97,7 +97,7 @@ public sealed record ReleaseNotes(IReadOnlyList<NoteGroup> Groups, string? Link)
 
     // ---- fetching, cached in the profile so update check followed by update asks GitHub once ----
 
-    private sealed record Cached(string Key, string? Link, List<NoteGroup> Groups);
+    internal sealed record Cached(string Key, string? Link, List<NoteGroup> Groups);
 
     private static string CachePath => Path.Combine(Profile.Home, "release-notes.json");
 
@@ -160,7 +160,7 @@ public sealed record ReleaseNotes(IReadOnlyList<NoteGroup> Groups, string? Link)
 
     private static Cached? ReadCache()
     {
-        try { return File.Exists(CachePath) ? JsonSerializer.Deserialize<Cached>(File.ReadAllText(CachePath), Profile.Json) : null; }
+        try { return File.Exists(CachePath) ? JsonSerializer.Deserialize(File.ReadAllText(CachePath), Json.Options.Info<Cached>()) : null; }
         catch { return null; }
     }
 
@@ -169,7 +169,7 @@ public sealed record ReleaseNotes(IReadOnlyList<NoteGroup> Groups, string? Link)
         try
         {
             Directory.CreateDirectory(Profile.Home);
-            File.WriteAllText(CachePath, JsonSerializer.Serialize(cached, Profile.Json));
+            File.WriteAllText(CachePath, JsonSerializer.Serialize(cached, Json.Options.Info<Cached>()));
         }
         catch { }
     }

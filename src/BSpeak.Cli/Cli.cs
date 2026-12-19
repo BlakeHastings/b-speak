@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization.Metadata;
 using BSpeak.Host;
 using BSpeak.Infrastructure.Audio;
 using BSpeak.Infrastructure.Speech;
@@ -21,15 +22,22 @@ public sealed class HostUnavailableException(string message) : Exception(message
 
 public static class Json
 {
+    /// <summary><see cref="Profile.Json"/>, knowing the CLI's own types (<see cref="CliJson"/>) as well as the host's.</summary>
+    internal static readonly JsonSerializerOptions Options = new(Profile.Json)
+    {
+        TypeInfoResolver = JsonTypeInfoResolver.Combine(CliJson.Default, Profile.Json.TypeInfoResolver!),
+    };
+
     public static string Pretty(string body)
     {
         try { return JsonNode.Parse(body)?.ToJsonString(Profile.Json) ?? body; }
         catch (JsonException) { return body; }
     }
 
-    public static string Of(object value) => JsonSerializer.Serialize(value, Profile.Json);
+    /// <summary>Prints <paramref name="value"/> as the CLI prints JSON. Its type must be in <see cref="CliJson"/> or the host's metadata.</summary>
+    public static string Of<T>(T value) => JsonSerializer.Serialize(value, Json.Options.Info<T>());
 
-    public static string Error(string code, string message) => Of(new { error = new { code, message } });
+    public static string Error(string code, string message) => Of(new ErrorResponse(new ErrorBody(code, message)));
 }
 
 /// <summary>Parsed command line: <c>bspeak &lt;resource&gt; &lt;verb&gt; [positional...] [--option value] [--flag]</c>.</summary>
@@ -192,7 +200,7 @@ public static class Cli
             case "version" when person:
                 return PersonOutput.Version();
             case "version":
-                Console.WriteLine(Json.Of(new { version = Updates.CurrentVersion, platform = Updates.Platform, method = Updates.InstallMethod, path = AppContext.BaseDirectory }));
+                Console.WriteLine(Json.Of(new VersionOutput(Updates.CurrentVersion, Updates.Platform, Updates.InstallMethod, AppContext.BaseDirectory)));
                 return ExitCodes.Ok;
             case "update" when args.Has("demo"):
                 return await UpdateCommand.DemoAsync(args.Has("fail"), args.Has("yes"));
@@ -220,7 +228,7 @@ public static class Cli
             case "config" when verb == "get" && person:
                 return PersonOutput.Config();
             case "config" when verb == "get":
-                Console.WriteLine(Json.Of(new { path = Profile.ConfigPath, config = Profile.LoadConfig() }));
+                Console.WriteLine(Json.Of(new ConfigOutput(Profile.ConfigPath, Profile.LoadConfig())));
                 return ExitCodes.Ok;
             case "room" when verb == "list":
                 return await RoomListAsync(args, person);
@@ -246,33 +254,33 @@ public static class Cli
         HostCall call = (resource, verb) switch
         {
             ("brief", "get") => c => c.TextAsync($"/api/brief{Query(("as", args.Get("as") ?? Environment.GetEnvironmentVariable("BSPEAK_AS")), ("client", Updates.CurrentVersion))}"),
-            ("participant", "post") => Send(HttpMethod.Post, "/api/participants", new { name = args.Get("name") ?? (args.Positional.Count > 2 ? args.Positional[2] : null) }),
-            ("participant", "patch") => Send(HttpMethod.Patch, $"/api/participants/{Uri.EscapeDataString(args.Require(2, "participant name"))}", new { voice = args.Get("voice") ?? throw new UsageException("Pass --voice <voice>. List them with: bspeak voice list") }),
+            ("participant", "post") => Send(HttpMethod.Post, "/api/participants", new JoinRequest(args.Get("name") ?? (args.Positional.Count > 2 ? args.Positional[2] : null))),
+            ("participant", "patch") => Send(HttpMethod.Patch, $"/api/participants/{Uri.EscapeDataString(args.Require(2, "participant name"))}", new ParticipantPatch(args.Get("voice") ?? throw new UsageException("Pass --voice <voice>. List them with: bspeak voice list"))),
             ("voice", "list") => Send(HttpMethod.Get, "/api/voices", null, Show(Ui.Screens.Voices)),
             ("volume", "get") => Send(HttpMethod.Get, "/api/volume", null, Show((c, b) => Ui.Screens.Volume(c, b, changed: false))),
             ("volume", "put") => Send(HttpMethod.Put, "/api/volume", VolumeBody(args.Require(2, "a volume from 0 to 100, or up or down")), Show((c, b) => Ui.Screens.Volume(c, b, changed: true))),
             ("participant", "list") => Send(HttpMethod.Get, "/api/participants"),
             ("participant", "delete") => Send(HttpMethod.Delete, $"/api/participants/{Uri.EscapeDataString(args.Require(2, "participant name"))}"),
             ("utterance", "list") => Utterances(args),
-            ("utterance", "post") => Send(HttpMethod.Post, "/api/utterances", new { text = args.Require(2, "what to say, in quotes") }),
+            ("utterance", "post") => Send(HttpMethod.Post, "/api/utterances", new UtteranceRequest(args.Require(2, "what to say, in quotes"))),
             ("speech", "post") => Speak(args),
             ("speech", "get") => SpeechGet(args.Require(2, "speech id"), args),
             ("speech", "list") => Send(HttpMethod.Get, $"/api/speech{Query(("as", args.Get("as")))}"),
-            ("speech", "patch") => Send(HttpMethod.Patch, $"/api/speech/{Uri.EscapeDataString(args.Require(2, "speech id"))}", new { @as = args.As, text = args.Require(3, "what to say instead, in quotes") }),
+            ("speech", "patch") => Send(HttpMethod.Patch, $"/api/speech/{Uri.EscapeDataString(args.Require(2, "speech id"))}", new SpeechPatch(args.As, args.Require(3, "what to say instead, in quotes"))),
             ("turns", "get") => Send(HttpMethod.Get, "/api/turns", null, Show((c, b) => Ui.Screens.Turns(c, b, changed: false))),
-            ("turns", "put") => Send(HttpMethod.Put, "/api/turns", new { mode = TurnMode(args.Require(2, "open or hands-up")), @as = args.Get("as") }, Show((c, b) => Ui.Screens.Turns(c, b, changed: true))),
-            ("turns", "call") => Send(HttpMethod.Post, "/api/turns/call", new { name = args.Positional.Count > 2 ? args.Positional[2] : null, by = args.Get("as") }, Show(Ui.Screens.Called)),
+            ("turns", "put") => Send(HttpMethod.Put, "/api/turns", new TurnsBody(TurnMode(args.Require(2, "open or hands-up")), args.Get("as")), Show((c, b) => Ui.Screens.Turns(c, b, changed: true))),
+            ("turns", "call") => Send(HttpMethod.Post, "/api/turns/call", new CallOnRequest(args.Positional.Count > 2 ? args.Positional[2] : null, args.Get("as")), Show(Ui.Screens.Called)),
             ("speech", "delete") => Send(HttpMethod.Delete, $"/api/speech/{Uri.EscapeDataString(args.Require(2, "speech id"))}{Query(("as", args.As))}"),
             ("listening", "get") => Send(HttpMethod.Get, "/api/listening", null, Show((c, b) => Ui.Screens.Listening(c, b, changed: false))),
-            ("listening", "put") => Send(HttpMethod.Put, "/api/listening", new { on = OnOff(args.Require(2, "on or off")), @as = args.Get("as") }, Show((c, b) => Ui.Screens.Listening(c, b, changed: true))),
-            ("listening", "patch") => Send(HttpMethod.Patch, "/api/listening", new { mode = ListenMode(args.Get("mode") ?? throw new UsageException("--mode is required.")), wakeWord = args.Get("wake-word") }, Show((c, b) => Ui.Screens.Listening(c, b, changed: true))),
+            ("listening", "put") => Send(HttpMethod.Put, "/api/listening", new ListeningRequest(OnOff(args.Require(2, "on or off")), args.Get("as")), Show((c, b) => Ui.Screens.Listening(c, b, changed: true))),
+            ("listening", "patch") => Send(HttpMethod.Patch, "/api/listening", new ListeningModeBody(ListenMode(args.Get("mode") ?? throw new UsageException("--mode is required.")), args.Get("wake-word")), Show((c, b) => Ui.Screens.Listening(c, b, changed: true))),
             ("event", "list") => Events(args),
             ("inbox", "list") => Inbox(args),
-            ("handoff", "post") => Send(HttpMethod.Post, "/api/handoffs", new { @as = args.As, text = args.Require(2, "what needs doing, in quotes"), utteranceId = args.Int("utterance") }),
+            ("handoff", "post") => Send(HttpMethod.Post, "/api/handoffs", new HandoffRequest(args.As, args.Require(2, "what needs doing, in quotes"), args.Int("utterance"))),
             ("handoff", "list") => Handoffs(args),
             ("handoff", "get") => Send(HttpMethod.Get, $"/api/handoffs/{Uri.EscapeDataString(args.Require(2, "handoff id"))}"),
             ("handoff", "patch") => Send(HttpMethod.Patch, $"/api/handoffs/{Uri.EscapeDataString(args.Require(2, "handoff id"))}",
-                new { status = args.Get("status") ?? throw new UsageException("--status working|done|failed is required."), note = args.Get("note"), by = args.Get("by") }),
+                new HandoffPatchBody(args.Get("status") ?? throw new UsageException("--status working|done|failed is required."), args.Get("note"), args.Get("by"))),
             ("host", "get") => Send(HttpMethod.Get, "/api/host", null, Show(PersonOutput.Host)),
             ("host", "patch") => Send(HttpMethod.Patch, "/api/host", HostPatchBody(args), Show(Ui.Screens.HostPatched)),
             _ => throw new UsageException($"Unknown command '{resource} {verb}'."),
@@ -341,8 +349,8 @@ public static class Cli
 
     private static object VolumeBody(string value) => value.ToLowerInvariant() switch
     {
-        "up" or "down" => new { step = value.ToLowerInvariant() },
-        _ => int.TryParse(value.TrimEnd('%'), out var n) && n is >= 0 and <= 100 ? new { volume = (int?)n } : throw new UsageException("Volume is a number from 0 to 100, or up or down."),
+        "up" or "down" => new VolumeStepBody(value.ToLowerInvariant()),
+        _ => int.TryParse(value.TrimEnd('%'), out var n) && n is >= 0 and <= 100 ? new VolumeLevelBody(n) : throw new UsageException("Volume is a number from 0 to 100, or up or down."),
     };
 
     private static string TurnMode(string value) => value.ToLowerInvariant() switch
@@ -384,7 +392,7 @@ public static class Cli
         var (status, body) = await client.RawAsync(HttpMethod.Get, "/api/host");
         // Two starts at once: the other one may have won, without --network.
         if (status == HttpStatusCode.OK && network && JsonNode.Parse(body)?["network"]?["enabled"]?.GetValue<bool>() != true)
-            return await client.SendAsync(HttpMethod.Patch, "/api/host", new { network = true, port }, screen);
+            return await client.SendAsync(HttpMethod.Patch, "/api/host", new NetworkPatchBody(true, port), screen);
         return client.Print(status, body, screen);
     }
 
@@ -402,7 +410,7 @@ public static class Cli
             Console.WriteLine(Json.Error("host-already-running", conflict));
             return ExitCodes.Rule;
         }
-        if (network && !shared) return await client.SendAsync(HttpMethod.Patch, "/api/host", new { network = true, port }, screen);
+        if (network && !shared) return await client.SendAsync(HttpMethod.Patch, "/api/host", new NetworkPatchBody(true, port), screen);
         return client.Print(status, body, screen);
     }
 
@@ -423,13 +431,13 @@ public static class Cli
     }
 
     /// <summary><c>host patch --network on|off [--port &lt;n&gt;]</c>. A bare <c>--network</c> means on, as for host post.</summary>
-    internal static object HostPatchBody(Args args)
+    internal static NetworkPatchBody HostPatchBody(Args args)
     {
         if (!args.Has("network")) throw new UsageException("Say what to change: --network on or --network off.");
         var on = OnOff(args.Positional.Count > 2 ? args.Positional[2] : args.Get("network")!);
         var port = PortOf(args);
         if (!on && port is not null) throw new UsageException("--port goes with --network on.");
-        return new { network = on, port };
+        return new NetworkPatchBody(on, port);
     }
 
     private static int? PortOf(Args args) => args.Int("port") is { } p
@@ -469,7 +477,7 @@ public static class Cli
 
     private static HostCall Speak(Args args)
     {
-        var body = new { @as = args.As, text = args.Require(2, "what to say, in quotes"), replyTo = args.Int("reply-to") };
+        var body = new SpeechRequest(args.As, args.Require(2, "what to say, in quotes"), args.Int("reply-to"));
         if (!args.Has("wait")) return Send(HttpMethod.Post, "/api/speech", body);
         var seconds = WaitSeconds(args, 300);
         return async client =>
@@ -595,7 +603,7 @@ public static class Cli
         if (verb != "") throw new UsageException("Use 'update' or 'update check'.");
         if (!status.Available)
         {
-            Console.WriteLine(Json.Of(new { updated = false, current = status.Current, latest = status.Latest, channel = status.Channel, reason = status.Latest is null ? "could not reach GitHub" : status.Note ?? "already up to date" }));
+            Console.WriteLine(Json.Of(new UpdateSkipped(false, status.Current, status.Latest, status.Channel, status.Latest is null ? "could not reach GitHub" : status.Note ?? "already up to date")));
             return ExitCodes.Ok;
         }
         if (status.Method == "source")
@@ -611,15 +619,13 @@ public static class Cli
             Console.WriteLine(Json.Error("update-failed", $"{ex.Message} b-speak is unchanged unless the message says otherwise; rerunning the install line also updates."));
             return ExitCodes.HostUnavailable;
         }
-        Console.WriteLine(Json.Of(new
-        {
-            updated = true,
-            from = status.Current,
-            to = release.Version,
-            channel = status.Channel,
-            notes = release.NotesUrl(config.Updates.Repo),
-            next = "The host stopped for the update. Join the room again (bspeak participant post) and carry on.",
-        }));
+        Console.WriteLine(Json.Of(new UpdateDone(
+            true,
+            status.Current,
+            release.Version,
+            status.Channel,
+            release.NotesUrl(config.Updates.Repo),
+            "The host stopped for the update. Join the room again (bspeak participant post) and carry on.")));
         return ExitCodes.Ok;
     }
 
@@ -630,7 +636,7 @@ public static class Cli
             : throw new UsageException("Say where your harness loads skills: --dir <skills folder>, or --claude for Claude Code."));
         if (person) return PersonOutput.Skill(dir, args.Get("dir") is null);
         var installed = Updates.InstallSkill(dir);
-        Console.WriteLine(Json.Of(new { installed, updatesWith = "bspeak update" }));
+        Console.WriteLine(Json.Of(new SkillInstalled(installed, "bspeak update")));
         return ExitCodes.Ok;
     }
 
@@ -656,14 +662,14 @@ public static class Cli
         if (Profile.ReadHostInfo() is not { } info || !await HostApp.IsAliveAsync(info.Port))
         {
             if (person) return PersonOutput.HostStopped(false, null);
-            Console.WriteLine(Json.Of(new { stopping = false, reason = "not running" }));
+            Console.WriteLine(Json.Of(new HostNotStopped(false, "not running")));
             return ExitCodes.Ok;
         }
         using var http = new HttpClient();
         await http.DeleteAsync($"http://127.0.0.1:{info.Port}/api/host");
         for (var i = 0; i < 50 && await HostApp.IsAliveAsync(info.Port); i++) await Task.Delay(100);
         if (person) return PersonOutput.HostStopped(true, info.Pid);
-        Console.WriteLine(Json.Of(new { stopping = true, pid = info.Pid }));
+        Console.WriteLine(Json.Of(new HostStopping(true, info.Pid)));
         return ExitCodes.Ok;
     }
 }
@@ -811,7 +817,7 @@ public sealed class HostClient
         try
         {
             using var request = new HttpRequestMessage(method, path);
-            if (body is not null) request.Content = JsonContent.Create(body, options: Profile.Json);
+            if (body is not null) request.Content = JsonContent.Create(body, Json.Options.GetTypeInfo(body.GetType()));
             using var response = await _http.SendAsync(request);
             return (response.StatusCode, await response.Content.ReadAsStringAsync());
         }

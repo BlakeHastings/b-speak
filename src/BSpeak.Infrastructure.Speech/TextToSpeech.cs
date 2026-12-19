@@ -146,7 +146,7 @@ public sealed class OpenAiTextToSpeech(OpenAiTtsOptions options, HttpClient http
         if (string.IsNullOrWhiteSpace(options.Endpoint)) throw new InvalidOperationException("tts.openAi.endpoint is required for the openai provider.");
         var request = new HttpRequestMessage(HttpMethod.Post, options.Endpoint.TrimEnd('/') + "/audio/speech")
         {
-            Content = JsonContent.Create(new { model = options.Model, input = text, voice, response_format = format, speed = options.Speed }),
+            Content = JsonContent.Create(new OpenAiSpeechRequest(options.Model, text, voice, format, options.Speed), SpeechJsonOptions.Info<OpenAiSpeechRequest>()),
         };
         if (!string.IsNullOrEmpty(options.ApiKey)) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", options.ApiKey);
         return request;

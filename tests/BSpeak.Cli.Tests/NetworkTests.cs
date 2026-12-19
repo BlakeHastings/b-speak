@@ -349,7 +349,7 @@ public class DiscoveryPortTests
     [Fact]
     public void Host_and_client_default_to_the_well_known_port()
     {
-        var config = System.Text.Json.JsonSerializer.Deserialize<BSpeakConfig>("{}", Profile.Json)!;
+        var config = Profile.FromJson<BSpeakConfig>("{}")!;
         Assert.Equal(47474, config.Host.DiscoveryPort);
         Assert.Equal(47474, config.Client.DiscoveryPort);
         Assert.Equal(RoomNetwork.DiscoveryPort, new BSpeakConfig().Client.DiscoveryPort);
@@ -358,8 +358,8 @@ public class DiscoveryPortTests
     [Fact]
     public void Both_sides_read_their_port_from_config()
     {
-        var config = System.Text.Json.JsonSerializer.Deserialize<BSpeakConfig>(
-            """{ "host": { "discoveryPort": 41001 }, "client": { "discoveryPort": 41002 } }""", Profile.Json)!;
+        var config = Profile.FromJson<BSpeakConfig>(
+            """{ "host": { "discoveryPort": 41001 }, "client": { "discoveryPort": 41002 } }""")!;
         Assert.Equal(41001, config.Host.DiscoveryPort);
         Assert.Equal(41002, config.Client.DiscoveryPort);
     }

@@ -24,6 +24,7 @@ public sealed class SessionRecorder : IDisposable
         WriteIndented = false,
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        TypeInfoResolver = SessionJson.Default,
     };
 
     private sealed record EventItem(object Payload);
@@ -69,7 +70,7 @@ public sealed class SessionRecorder : IDisposable
         if (!_failed) _queue.Writer.TryWrite(samples);
     }
 
-    /// <summary>Queues one JSONL line. The payload is serialized on the writer task.</summary>
+    /// <summary>Queues one JSONL line, one of the records in SessionEvents.cs. The payload is serialized on the writer task.</summary>
     public void Event(object payload)
     {
         if (!_failed) _queue.Writer.TryWrite(new EventItem(payload));
@@ -85,7 +86,7 @@ public sealed class SessionRecorder : IDisposable
                 while (_queue.Reader.TryRead(out var item))
                 {
                     if (item is float[] samples) _wav.Write(samples);
-                    else if (item is EventItem e) _events.WriteLine(JsonSerializer.Serialize(e.Payload, e.Payload.GetType(), Json));
+                    else if (item is EventItem e) _events.WriteLine(JsonSerializer.Serialize(e.Payload, Json.GetTypeInfo(e.Payload.GetType())));
                 }
                 _events.Flush();
                 _wav.Flush();

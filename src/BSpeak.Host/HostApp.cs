@@ -31,6 +31,16 @@ public sealed record VolumeRequest(int? Volume, string? Step);
 /// <summary>A change to the running host: share the room on the network (on <c>Port</c>, or the usual port) or stop sharing it.</summary>
 public sealed record HostPatch(bool? Network, int? Port);
 public sealed record ErrorBody(string Code, string Message);
+/// <summary>What the API answers when it refuses a request: <c>{ "error": { "code", "message" } }</c>.</summary>
+public sealed record ErrorResponse(ErrorBody Error);
+public sealed record HealthResponse(bool Ok, int Pid, string Name);
+public sealed record StoppingResponse(bool Stopping);
+public sealed record LeftResponse(string Left);
+public sealed record VoiceUse(string Name, string? UsedBy);
+public sealed record VoicesResponse(string Provider, IEnumerable<VoiceUse> Voices);
+public sealed record VolumeResponse(int Volume);
+public sealed record UtterancePosted(bool Delivered, int? UtteranceId, bool Listening);
+public sealed record ListeningView(bool Listening, ListeningMode Mode, string? WakeWord);
 public sealed record EventView(long Seq, DateTimeOffset At, string Type, string Stream, JsonElement Data);
 /// <param name="TurnTaking">Live counts from the capture side: commits, barge-ins, and the probable cut-off heuristics.</param>
 public sealed record HostStatus(string Version, int Pid, DateTimeOffset StartedAt, string Profile, UpdateStatus? Update, AudioStatus Audio, RoomStatus Room, TurnStats TurnTaking, NetworkStatus Network);
@@ -171,6 +181,7 @@ public static class HostApp
             o.SerializerOptions.PropertyNamingPolicy = Profile.Json.PropertyNamingPolicy;
             o.SerializerOptions.Encoder = Profile.Json.Encoder;
             foreach (var c in Profile.Json.Converters) o.SerializerOptions.Converters.Add(c);
+            o.SerializerOptions.TypeInfoResolverChain.Insert(0, HostJson.Default);
         });
 
         var app = builder.Build();
@@ -292,7 +303,7 @@ public static class HostApp
     private static void MapApi(RouteGroupBuilder api, RoomService room, IEventLog log, AudioRuntime audio, BSpeakConfig config, DateTimeOffset startedAt,
         NetworkSharing sharing, Func<IHostApplicationLifetime> life, ILogger logger, bool viaNetwork)
     {
-        api.MapGet("/health", () => Results.Ok(new { ok = true, pid = Environment.ProcessId, name = sharing.Status.Name }));
+        api.MapGet("/health", () => Results.Ok(new HealthResponse(true, Environment.ProcessId, sharing.Status.Name)));
 
         HostStatus Status() => new(Updates.CurrentVersion, Environment.ProcessId, startedAt, Profile.Home, _update, audio.Status, room.Status(), audio.Turns.Snapshot(), sharing.Status);
         api.MapGet("/host", Status);
@@ -304,7 +315,7 @@ public static class HostApp
             logger.LogInformation("[host] stop requested; stopping");
             _stopReason = StopReason.Requested;
             Stop(life());
-            return Results.Ok(new { stopping = true });
+            return Results.Ok(new StoppingResponse(true));
         });
         api.MapPatch("/host", async (HostPatch body, HttpContext ctx) =>
         {
@@ -336,7 +347,7 @@ public static class HostApp
 
         api.MapPost("/participants", (JoinRequest? body) => room.Join(body?.Name, name => Preferences.Load().Voices.GetValueOrDefault(name)));
         api.MapGet("/participants", () => room.Status().Participants);
-        api.MapDelete("/participants/{name}", (string name) => { room.Leave(name); return Results.Ok(new { left = name }); });
+        api.MapDelete("/participants/{name}", (string name) => { room.Leave(name); return Results.Ok(new LeftResponse(name)); });
         api.MapPatch("/participants/{name}", (string name, ParticipantPatch body) =>
         {
             if (body.Voice is null) throw new BadHttpRequestException("Nothing to change: pass voice.");
@@ -353,10 +364,10 @@ public static class HostApp
             var used = room.Status().Participants.ToDictionary(p => p.Voice, p => p.Name, StringComparer.OrdinalIgnoreCase);
             var voices = audio.Voices ?? config.Tts.RoomVoices;
             var provider = audio.TtsProvider ?? (audio.Status.State == "off" ? "none (audio is off)" : "starting");
-            return new { provider, voices = voices.Select(v => new { name = v, usedBy = used.GetValueOrDefault(v) }) };
+            return new VoicesResponse(provider, voices.Select(v => new VoiceUse(v, used.GetValueOrDefault(v))));
         });
 
-        api.MapGet("/volume", () => new { volume = Preferences.Load().Volume });
+        api.MapGet("/volume", () => new VolumeResponse(Preferences.Load().Volume));
         api.MapPut("/volume", (VolumeRequest body) =>
         {
             var prefs = Preferences.Load();
@@ -369,7 +380,7 @@ public static class HostApp
             }, 0, 100);
             prefs.Save();
             if (audio.Render is { } render) render.Volume = prefs.Volume / 100f;
-            return new { volume = prefs.Volume };
+            return new VolumeResponse(prefs.Volume);
         });
 
         api.MapGet("/utterances", async (string @as, int? after, bool? forYou, double? wait, HttpContext ctx) =>
@@ -383,7 +394,7 @@ public static class HostApp
             room.SpeechOnset();
             room.Utterance(body.Text);
             var status = room.Status();
-            return Results.Ok(new { delivered = status.Utterances > before, utteranceId = status.Utterances > before ? status.Utterances : (int?)null, listening = status.Listening });
+            return Results.Ok(new UtterancePosted(status.Utterances > before, status.Utterances > before ? status.Utterances : null, status.Listening));
         });
 
         api.MapPost("/speech", async (SpeechRequest body, double? wait, HttpContext ctx) =>
@@ -430,7 +441,7 @@ public static class HostApp
             if (wait is > 0 && log.Head <= from)
                 await Task.WhenAny(log.Changed, Task.Delay(Clamp(wait.Value), ctx.RequestAborted));
             return log.After(from).Select(e => new EventView(e.Seq, e.At, e.Event.Type, e.Event.Stream,
-                JsonSerializer.SerializeToElement(e.Event, e.Event.GetType(), Profile.Json)));
+                JsonSerializer.SerializeToElement(e.Event, Profile.Json.GetTypeInfo(e.Event.GetType()))));
         });
 
         api.MapGet("/devices", () => PortAudioSystem.List());
@@ -446,10 +457,10 @@ public static class HostApp
             ? $"b-speak {Updates.CurrentVersion} on the host; your bspeak is {c}. Different versions mostly work together; if a command behaves unexpectedly, that may be why"
             : $"b-speak {Updates.CurrentVersion}";
 
-    private static object Listening(RoomService room)
+    private static ListeningView Listening(RoomService room)
     {
         var s = room.Status();
-        return new { listening = s.Listening, mode = s.Mode, wakeWord = s.WakeWord };
+        return new ListeningView(s.Listening, s.Mode, s.WakeWord);
     }
 
     private static TimeSpan Clamp(double seconds) => TimeSpan.FromSeconds(Math.Min(seconds, MaxWait.TotalSeconds));
@@ -457,7 +468,7 @@ public static class HostApp
     private static Task Error(HttpContext ctx, int status, string code, string message)
     {
         ctx.Response.StatusCode = status;
-        return ctx.Response.WriteAsJsonAsync(new { error = new ErrorBody(code, message) }, Profile.Json);
+        return ctx.Response.WriteAsJsonAsync(new ErrorResponse(new ErrorBody(code, message)), Profile.Json.Info<ErrorResponse>());
     }
 
     public static async Task<bool> IsAliveAsync(int port)

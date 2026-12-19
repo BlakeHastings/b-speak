@@ -251,26 +251,26 @@ public static class RoomTui
                 case ' ':
                     bool on;
                     lock (gate) on = !screen.Listening;
-                    await c.RawAsync(HttpMethod.Put, "/api/listening", new { on, @as = "the room view" });
+                    await c.RawAsync(HttpMethod.Put, "/api/listening", new ListeningRequest(on, "the room view"));
                     break;
                 case '+' or '=':
-                    await c.RawAsync(HttpMethod.Put, "/api/volume", new { step = "up" });
+                    await c.RawAsync(HttpMethod.Put, "/api/volume", new VolumeStepBody("up"));
                     break;
                 case '-' or '_':
-                    await c.RawAsync(HttpMethod.Put, "/api/volume", new { step = "down" });
+                    await c.RawAsync(HttpMethod.Put, "/api/volume", new VolumeStepBody("down"));
                     break;
                 case 'h' or 'H':
                     string mode;
                     lock (gate) mode = screen.Turns == "hands-up" ? "open" : "hands-up";
-                    await c.RawAsync(HttpMethod.Put, "/api/turns", new { mode });
+                    await c.RawAsync(HttpMethod.Put, "/api/turns", new TurnsModeBody(mode));
                     break;
                 case 'n' or 'N':
-                    await c.RawAsync(HttpMethod.Post, "/api/turns/call", new { by = "the room view" });
+                    await c.RawAsync(HttpMethod.Post, "/api/turns/call", new CallNextBody("the room view"));
                     break;
                 case >= '1' and <= '9':
                     string? who;
                     lock (gate) who = screen.HandOrder.ElementAtOrDefault(key.KeyChar - '1');
-                    if (who is not null) await c.RawAsync(HttpMethod.Post, "/api/turns/call", new { name = who, by = "the room view" });
+                    if (who is not null) await c.RawAsync(HttpMethod.Post, "/api/turns/call", new CallOnRequest(who, "the room view"));
                     break;
             }
         }

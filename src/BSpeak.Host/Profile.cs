@@ -103,7 +103,14 @@ public static class Profile
         WriteIndented = true,
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.KebabCaseLower) },
+        TypeInfoResolver = HostJson.Default,
     };
+
+    /// <summary>Writes <paramref name="value"/> with <see cref="Json"/>.</summary>
+    public static string ToJson<T>(T value) => JsonSerializer.Serialize(value, Json.Info<T>());
+
+    /// <summary>Reads <paramref name="json"/> with <see cref="Json"/>.</summary>
+    public static T? FromJson<T>(string json) => JsonSerializer.Deserialize(json, Json.Info<T>());
 
     public static string Home => Environment.GetEnvironmentVariable("BSPEAK_HOME") is { Length: > 0 } h
         ? h
@@ -146,19 +153,19 @@ public static class Profile
     {
         Directory.CreateDirectory(Home);
         if (!File.Exists(ConfigPath)) File.WriteAllText(ConfigPath, StarterConfig);
-        return JsonSerializer.Deserialize<BSpeakConfig>(File.ReadAllText(ConfigPath), ReadOptions) ?? new BSpeakConfig();
+        return JsonSerializer.Deserialize(File.ReadAllText(ConfigPath), ReadOptions.Info<BSpeakConfig>()) ?? new BSpeakConfig();
     }
 
     public static HostInfo? ReadHostInfo()
     {
-        try { return File.Exists(HostInfoPath) ? JsonSerializer.Deserialize<HostInfo>(File.ReadAllText(HostInfoPath), Json) : null; }
+        try { return File.Exists(HostInfoPath) ? Profile.FromJson<HostInfo>(File.ReadAllText(HostInfoPath)) : null; }
         catch { return null; }
     }
 
     public static void WriteHostInfo(HostInfo info)
     {
         Directory.CreateDirectory(Home);
-        File.WriteAllText(HostInfoPath, JsonSerializer.Serialize(info, Json));
+        File.WriteAllText(HostInfoPath, Profile.ToJson(info));
     }
 
     public static void ClearHostInfo(int pid)
@@ -188,7 +195,7 @@ public sealed class Preferences
         {
             try
             {
-                var loaded = File.Exists(FilePath) ? JsonSerializer.Deserialize<Preferences>(File.ReadAllText(FilePath), Profile.Json) : null;
+                var loaded = File.Exists(FilePath) ? Profile.FromJson<Preferences>(File.ReadAllText(FilePath)) : null;
                 if (loaded is null) return new Preferences();
                 loaded.Voices = new Dictionary<string, string>(loaded.Voices, StringComparer.OrdinalIgnoreCase);
                 return loaded;
@@ -202,7 +209,7 @@ public sealed class Preferences
         lock (Gate)
         {
             Directory.CreateDirectory(Profile.Home);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Profile.Json));
+            File.WriteAllText(FilePath, Profile.ToJson(this));
         }
     }
 }
