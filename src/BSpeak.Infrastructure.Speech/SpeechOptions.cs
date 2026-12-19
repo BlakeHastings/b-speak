@@ -125,7 +125,7 @@ public sealed class PhononServerOptions
 
 /// <summary>
 /// End of turn settings (the <c>turn</c> section of config.json): when an agent may start talking after you stop (the
-/// floor). Shipping your words to the agents is unchanged (<c>audio.endOfTurnSilenceMs</c>). Measured on the AMI
+/// floor), and when your words may ship before the whole <c>audio.endOfTurnSilenceMs</c>. Measured on the AMI
 /// meeting corpus with the int8 model under Microsoft.ML.OnnxRuntime 1.22.0 (docs/turn-taking-eval.md); its scores
 /// move with the ONNX Runtime version, so re-check the threshold after an upgrade.
 /// </summary>
@@ -154,4 +154,16 @@ public sealed class TurnOptions
 
     /// <summary>Without Smart Turn: the floor opens this long after you stop.</summary>
     public int FloorFallbackGapMs { get; set; } = 1000;
+
+    /// <summary>
+    /// Let a turn end before <c>audio.endOfTurnSilenceMs</c> when Smart Turn hears that you finished and the text
+    /// transcribed during the pause ends a sentence. Otherwise, and without Smart Turn or local Whisper, the silence ends it.
+    /// </summary>
+    public bool EarlyEnd { get; set; } = true;
+
+    /// <summary>A turn never ends early before this much silence.</summary>
+    public int EarlyEndMinSilenceMs { get; set; } = 600;
+
+    /// <summary>Smart Turn's probability of "finished" that may end a turn early. Higher does it less often.</summary>
+    public float EarlyEndThreshold { get; set; } = 0.7f;
 }

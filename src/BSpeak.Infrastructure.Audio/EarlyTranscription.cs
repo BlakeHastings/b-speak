@@ -25,7 +25,7 @@ internal sealed class EarlyTranscription(ISpeechToText stt, AudioOptions options
 
     private sealed record Run(Task<string> Text, CancellationTokenSource Cancel);
 
-    /// <summary>Feeds one window, after the endpointer processed it and before its result is acted on.</summary>
+    /// <summary>Feeds one window, after the endpointer processed it and before anything acts on its result.</summary>
     /// <param name="busy">A committed turn is still waiting for speech to text: it goes first, so nothing starts early.</param>
     public void Observe(float probability, Endpointer endpointer, bool busy)
     {
@@ -50,6 +50,9 @@ internal sealed class EarlyTranscription(ISpeechToText stt, AudioOptions options
         _ = ReleaseAsync(run);
         return run.Text;
     }
+
+    /// <summary>The finished text of the current run, or null while there is none.</summary>
+    public string? Text => _run is { Text: { IsCompletedSuccessfully: true } text } ? text.Result : null;
 
     /// <summary>Cancels the current run, if any. Its text, if it still produces one, goes nowhere.</summary>
     public void Discard()

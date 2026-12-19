@@ -19,14 +19,14 @@ public sealed class EarlyTranscriptionTests
         private readonly Task _run;
         private int _fed;
 
-        public Rig(AudioOptions? options = null, UserFloor? floor = null)
+        public Rig(AudioOptions? options = null, UserFloor? floor = null, EarlyEnd? earlyEnd = null)
         {
             options ??= new AudioOptions();
             options.DeviceSampleRate = 16_000;
             _feeder = new Feeder(_frames.Reader);
             _render = new RenderDevice(options);
             Room = new RoomService(RoomSettings.Default, SpeechRules.Default, new SystemClock(), Log, new NoPlayback());
-            var pipeline = new CapturePipeline(this, _render, this, Stt, Room, options, NullLogger.Instance, this, floor);
+            var pipeline = new CapturePipeline(this, _render, this, Stt, Room, options, NullLogger.Instance, this, floor, earlyEnd: earlyEnd);
             // The resampler keeps 128 samples back for its filter: give it those, so that each window fed comes out at once.
             _frames.Writer.TryWrite(new float[160]);
             _fed = 1;

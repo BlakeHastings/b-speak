@@ -44,10 +44,10 @@ One JSON object per line. Every line has `type`, `sample` (offset into the WAV, 
 
 | `type` | When | Other fields |
 |---|---|---|
-| `session` | first line | `version` (1), `sampleRate`, `windowSamples`, `wav` (file name), `audio` (what the samples are), `endpointer` (every endpointer setting in force: `onsetThreshold`, `offsetThreshold`, `onsetMs`, `minSpeechMs`, `endOfTurnSilenceMs`, `preRollMs`, `maxUtteranceSeconds`, `muteMicWhilePlaying`, `deviceSampleRate`), `heuristics` (`cutOffWindowSeconds`, `talkedOverWindowSeconds`), `bargeIn` (`duckDb`: `audio.bargeInDuckDb`, null when an onset stops playback at once), `floor` (the floor rule in force: `rule` `smart-turn` or `fallback`, `fallbackReason` when there is one, `minSilenceMs`, `threshold`, `recheckMs`, `capMs`, `capFrom` (`ship`), `fallbackGapMs`) |
+| `session` | first line | `version` (1), `sampleRate`, `windowSamples`, `wav` (file name), `audio` (what the samples are), `endpointer` (every endpointer setting in force: `onsetThreshold`, `offsetThreshold`, `onsetMs`, `minSpeechMs`, `endOfTurnSilenceMs`, `preRollMs`, `maxUtteranceSeconds`, `muteMicWhilePlaying`, `deviceSampleRate`), `heuristics` (`cutOffWindowSeconds`, `talkedOverWindowSeconds`), `bargeIn` (`duckDb`: `audio.bargeInDuckDb`, null when an onset stops playback at once), `floor` (the floor rule in force: `rule` `smart-turn` or `fallback`, `fallbackReason` when there is one, `minSilenceMs`, `threshold`, `recheckMs`, `capMs`, `capFrom` (`ship`), `fallbackGapMs`), `earlyEnd` (the rule that may end a turn early: `minSilenceMs`, `threshold`, `recheckMs`; absent when every turn ends by silence) |
 | `onset` | the endpointer announced you started speaking (the end of the window where it did) | |
 | `confirmed` | the sound since that onset lasted `minSpeechMs`: it is speech, and a barge-in now stops the agent (older hosts did not write it; their header has no `bargeIn`) | |
-| `committed` | the endpointer ended your turn | `utterance` (1, 2, ...), `startSample` (first sample of the audio sent to speech to text, pre-roll included) |
+| `committed` | the endpointer ended your turn | `utterance` (1, 2, ...), `startSample` (first sample of the audio sent to speech to text, pre-roll included), `earlyAfterMs` (only when the turn ended early: the silence it came after; without it the whole `endOfTurnSilenceMs`, or the length cap, ended the turn) |
 | `abandoned` | a turn was dropped as too short to be speech | |
 | `transcript` | the turn's text was ready: often at the commit, since speech to text starts during the pause (runs thrown away because you carried on are never recorded) | `utterance`, `text`; `sample` is the commit's offset, `arrivedAtSample` when the text arrived |
 | `floor-released` | the floor rule let an agent have the floor after your turn (the end of the window where it did) | `reason` (`smart-turn`, `cap` or `fallback`), `probability` (Smart Turn's answer, for `smart-turn` only), `checkedAtSample` (the end of the audio Smart Turn heard; earlier than `sample` when its answer came back a window or two later) |
@@ -56,7 +56,7 @@ One JSON object per line. Every line has `type`, `sample` (offset into the WAV, 
 | `playback-started` | an agent's speech began playing | `speechId`, `participant` |
 | `playback-finished` | it played to the end | `speechId`, `participant` |
 | `playback-interrupted` | it was cut off (you talked, or playback failed) | `speechId`, `participant`, `heardThrough` (sentences heard) |
-| `end` | last line, on any clean stop (including the empty-room stop) | `commits`, `bargeIns`, `probableCutOffs`, `probableTalkedOver`, `noiseBargeIns`, `floorReleases` (`smartTurn`, `cap`, `fallback`) |
+| `end` | last line, on any clean stop (including the empty-room stop) | `commits`, `bargeIns`, `probableCutOffs`, `probableTalkedOver`, `noiseBargeIns`, `earlyEnds`, `floorReleases` (`smartTurn`, `cap`, `fallback`) |
 
 Playback events come from the room's event log and are stamped with the capture clock when the observer sees them, a few milliseconds late at most.
 

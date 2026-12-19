@@ -941,3 +941,135 @@ the owner does not wait on today. Two things are worth doing outside these setti
   (see "Barge-ins on a noise" above).
 - **Record more.** 2.4 minutes of speech meant for the room is enough to check AMI's direction, not to tune. Rerun
   this section when the owner has a few hours of their own speech.
+
+## Words to the agents sooner (issue #56)
+
+From the last thing you say to an agent holding your words there were two waits in a row: 750 ms of silence, to be sure
+you are done, then Whisper. This section measures removing the second and shortening the first.
+
+```sh
+# part 1, the real Whisper: runs thrown away, text, cancellation, and the real pipeline in real time
+dotnet run --project tools/BSpeak.TurnEval -c Release -- stt --corpus sessions --starts 100,150,200,250,300,400 --cancellation
+dotnet run --project tools/BSpeak.TurnEval -c Release -- stt --corpus sessions --starts 200 --real-time
+# part 2, the rule production uses (the first run with ShipText transcribes every pause; later ones read the cache)
+dotnet run --project tools/BSpeak.TurnEval -c Release -- run --jobs 1 \
+  --config two-stage,FloorMinSilenceMs=1200,FloorThreshold=0.7,FloorCapMs=2500,FloorCapFromShip=true \
+  --config two-stage-smart,FloorMinSilenceMs=1200,FloorThreshold=0.7,FloorCapMs=2500,FloorCapFromShip=true,ShipCapMs=750,SmartSilenceMs=500,ShipRecheckMs=100,ShipMinSilenceMs=600,ShipThreshold=0.7,ShipText=1
+```
+
+The owner's corpus has grown since the section above: **5 sessions, 3.9 h, 49 true turns, 1,144 words meant for
+b-speak** (the same 7.5 minute stretch left out). Replayed at today's settings it has 5 cut-offs in 3 turns. Whisper is
+`small.en` on Vulkan, with no other speech work running; the desktop's own programs kept the GPU 10 to 40% busy.
+
+### Transcribing during the pause
+
+Whisper starts after `audio.transcribeAfterSilenceMs` of quiet (every window below the offset threshold) that follows
+enough speech to be a turn. A window at or above the offset threshold throws the run away, because its audio was not in
+it. The endpointer is not consulted and not changed, so every commit, cut-off and fragment is what it was; the pipeline
+run below checks that each commit falls on the window the endpointer alone gives.
+
+| Starts after | Runs started (62 commits) | Thrown away | Same words as the whole audio (61) | Word edits | Last speech to transcript, before | After |
+|---|---|---|---|---|---|---|
+| 100 ms | 145 | 58% | 57 | 10 of 1,223 | 1022 / 1157 ms | 736 / 768 ms |
+| 150 ms | 118 | 48% | 60 | 3 | 1033 / 1178 ms | 736 / 768 ms |
+| **200 ms** | **109** | **44%** | **60** | **1** | **1048 / 1199 ms** | **736 / 768 ms** |
+| 250 ms | 96 | 36% | 61 | 0 | 1036 / 1190 ms | 736 / 768 ms |
+| 300 ms | 91 | 33% | 61 | 0 | 1038 / 1196 ms | 736 / 782 ms |
+| 400 ms | 81 | 25% | 60 | 1 | 1040 / 1191 ms | 768 / 842 ms |
+
+Times are median / p90, worked out from each run's own duration. One commit of the 62 had a faint sound late in the
+silence, so it had no good run and was transcribed afterwards, as before. 200 ms is the default: the text is the same
+(the differences at 200 ms are punctuation, and one word), and it leaves the early end below enough time. Whisper alone
+takes a median of 280 ms, and gives the same text every time it hears the same audio.
+
+**Cancelling a run.** Whisper.net gives a cancelled call back within 2 ms, but the step already on the GPU finishes
+first. A real run queued at the moment of the cancel took 418 to 494 ms (median) against 411 to 439 ms alone, on the ten
+longest utterances, whenever the cancel came. The worst single run was about 120 ms slower than the slowest one alone. That
+is all a person who pauses again and again can cost: only one run is ever going, and each new one waits for at most the
+end of one cancelled step.
+
+**Through the real pipeline, in real time.** Every utterance was fed to the real `CapturePipeline` at the speed of speech,
+on the speech meant for b-speak, twice. The three modes took turns on each recording, so a busier GPU falls on all of them.
+The last row is the next section's rule.
+
+| | Turns | Last speech to transcript, median / p90 / max | Mean | Turn's end to transcript, median / p90 | Ended early |
+|---|---|---|---|---|---|
+| before | 112 | 1176 / 1388 / 1615 ms | 1207 ms | 421 / 623 ms | 0 |
+| **transcribing from 200 ms** | 112 | **738 / 860 / 1047 ms** | 772 ms | 0 / 69 ms | 0 |
+| **and turns may end early** | 112 | **705 / 840 / 1059 ms** | 718 ms | 0 / 71 ms | 60 |
+
+**On AMI** (300 commits, 10 without a good run): the same words in 271 of 290, 44 word edits in 2,461 words (1.8%), against 1 in
+1,223 on the owner's speech; AMI headsets pick up other people. Of the 2,644 runs its 1,532 commits start, 44% are thrown away.
+Last speech to transcript goes from 1011 / 1155 to 748 / 864 ms (worked out from run times).
+
+### Ending the turn early
+
+Three ways to decide that the silence need not run to 750 ms, all with 750 ms as the fallback (`ShipCapMs=750`). Before
+looking at AMI the margin was set at 1.0 point of multi-word turns cut off, 0.5 points of fragments, and no more
+unrepaired fragments. On the owner's speech there is no margin.
+
+| Rule | Owner: cut-offs | Owner: fragments | Owner: ship latency median / p90 | AMI: 2+ word turns cut off | AMI: cut-offs | AMI: fragments | AMI: unrepaired | AMI: ship latency median / p90 |
+|---|---|---|---|---|---|---|---|---|
+| **750 ms of silence, before** | 5 | 5 | 736 / 768 ms | 29.9% (158) | 560 | 14.5% (212) | 11 | 860 / 960 ms |
+| 600 ms of silence | 5 | 5 | 608 / 640 ms | 32.4% (171) | 694 | 17.8% (289) | 11 | 730 / 832 ms |
+| *Smart Turn alone* | | | | | | | | |
+| from 200 ms, T 0.7 | 14 | 11 | 224 / 746 ms | 38.8% (205) | 908 | 19.5% (361) | 10 | 409 / 860 ms |
+| from 300 ms, T 0.9 | 10 | 8 | 320 / 768 ms | 35.4% (187) | 739 | 16.4% (274) | 10 | 594 / 940 ms |
+| from 300 ms, T 0.95 | 10 | 8 | 400 / 768 ms | 33.1% (175) | 680 | 15.3% (245) | 10 | 768 / 950 ms |
+| from 300 ms, T 0.98 | 8 | 7 | 736 / 768 ms | 31.2% (165) | 610 | 14.7% (223) | 11 | 822 / 958 ms |
+| from 400 ms, T 0.9 | 7 | 6 | 416 / 768 ms | 32.8% (173) | 681 | 15.5% (250) | 10 | 684 / 942 ms |
+| from 500 ms, T 0.9 | 7 | 6 | 544 / 768 ms | 31.2% (165) | 629 | 14.5% (224) | 11 | 752 / 944 ms |
+| from 500 ms, not before 600, T 0.7 | 5 | 5 | 640 / 768 ms | 30.9% (163) | 604 | 14.4% (218) | 11 | 812 / 936 ms |
+| *The transcript alone (T 0)* | | | | | | | | |
+| ends a sentence, from 300 ms | 11 | 9 | 512 / 714 ms | 32.0% (169) | 690 | 16.3% (264) | 11 | 650 / 944 ms |
+| *Both* | | | | | | | | |
+| from 300 ms, T 0.5 | 6 | 5 | 528 / 746 ms | 31.2% (165) | 638 | 14.7% (229) | 11 | 742 / 948 ms |
+| from 300 ms, T 0.7 | 6 | 5 | 528 / 746 ms | 31.1% (164) | 633 | 14.7% (228) | 11 | 768 / 950 ms |
+| from 300 ms, T 0.95 | 6 | 5 | 592 / 768 ms | 30.5% (161) | 601 | 14.4% (218) | 11 | 800 / 956 ms |
+| from 500 ms, not before 544, T 0.7 | 6 | 5 | 576 / 768 ms | 30.3% (160) | 608 | 14.6% (222) | 11 | 772 / 950 ms |
+| from 500 ms, not before 576, T 0.7 | 5 | 5 | 608 / 768 ms | 30.3% (160) | 598 | 14.6% (221) | 11 | 794 / 950 ms |
+| **from 500 ms, not before 600, T 0.7 (production)** | **5** | **5** | **640 / 768 ms** | **30.3% (160)** | **588** | **14.3% (215)** | **11** | **818 / 952 ms** |
+| from 500 ms, not before 600, T 0.9 | 5 | 5 | 640 / 768 ms | 30.3% (160) | 585 | 14.3% (214) | 11 | 822 / 954 ms |
+| from 500 ms, not before 650, T 0.7 | 5 | 5 | 672 / 768 ms | 30.1% (159) | 582 | 14.4% (215) | 11 | 839 / 952 ms |
+
+Smart Turn is asked every 100 ms after its first check in every row (asking once loses most of the gain at high
+thresholds and changes no conclusion), transcription starts at 200 ms, and "both" waits for the text as long as Whisper
+really took. The floor numbers are the same in every row to within a window: the floor counts silence from your last speech.
+
+- **Below 600 ms, neither signal is enough alone.** Smart Turn hears the fall at the end of a clause and ships half sentences;
+  the transcript has a full stop on many half sentences too. They are wrong in different places: together, at any
+  threshold from 0.5 to 0.95, they add one cut-off on the owner's speech and no fragment.
+- **That one cut-off is real, and no threshold removes it.** The owner finishes a sentence, pauses for about 0.6 s, and goes
+  on with the same request in a new sentence. The sentence was complete, so both signals are right about it; only waiting tells. This is
+  what limits the rule: from 576 ms on it is gone, so production does not end a turn before 600 ms (19 windows, two more
+  than the last setting that fails).
+- **A refinement that did not help.** Refusing a sentence that ends on a word like "and" or "so" (`ShipText=2`)
+  changed AMI by 3 cut-offs at most and the owner's sessions not at all once Smart Turn agrees too. It is not in production.
+- **On AMI** the rule costs 0.4 points of multi-word turns cut off (2 turns; 28 more cut-offs in all, 25 of them after finished
+  sentences), and 3 fragments more among 33 more commits. Shipping at a fixed 600 ms costs 2.5 points and 77 more fragments.
+- **The owner's sessions do not show that the models are needed at 600 ms.** On speech meant for b-speak, a plain 600 ms of
+  silence adds no cut-off either, nor does Smart Turn without the transcript, and the plain silence is faster (608 / 640 ms).
+  The case for the rule is AMI, where plain 600 ms adds 134 cut-offs and the rule 28 (Smart Turn without the transcript:
+  44), and all of the owner's speech with the left-out stretch, where plain 600 ms adds one cut-off and the rule none.
+
+**What this rests on.** 49 turns of one speaker, and the 600 ms was chosen on the same sessions it is scored on. The
+failing case sat two windows away. Recordings mark early commits (`earlyAfterMs`), so new sessions can be scored
+against it, and `turn.earlyEnd: false` turns it off.
+
+**Live, it gains less than the replay says.** The replay gives a ship median of 640 ms with Whisper times measured on a
+quieter GPU (median 298 ms). In the real-time run above the early end took the median from 738 to 705 ms and the mean from
+772 to 718 ms. 60 of 112 turns ended early, at 646 ms on average; 21 had no transcript yet when the silence ran out, in 14 Smart Turn
+was not sure, 11 did not end a sentence, and in 6 both agreed too late. An earlier run that did not alternate the modes showed no
+gain (752 and 753 ms, 20 of 56 turns early). A faster Whisper, not a looser rule, is what would end more turns early.
+
+### What limits a fast agent now
+
+The floor never opens before 1200 ms of silence. Before, the transcript itself came later than that in 9 to 14 of 56 turns,
+depending on how busy the GPU was. Now it does in none of the 56 (3 of 300 on AMI). So the floor is always the last thing a fast
+agent waits for: it has its words about 460 ms before the floor can open, and any reply ready sooner than that waits for the
+floor (median 1248 ms, p90 2496 ms from your last word in the replay). Ending a turn early gives an agent longer to think, and makes a
+reply audible sooner only when the agent needs more than that. The floor rule itself is unchanged.
+
+Two things moved with the transcript. The continuation window (3 s) runs from when an utterance is recorded, so it now closes
+about 0.3 to 0.4 s sooner after your last word. In the owner's recordings no resumption fell where that matters (none between 2.3 and
+3.7 s after the transcript). And agents have their words sooner, but not a sooner floor.

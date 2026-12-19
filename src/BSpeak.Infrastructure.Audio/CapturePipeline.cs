@@ -19,6 +19,7 @@ namespace BSpeak.Infrastructure.Audio;
 /// result and release (session recording, turn metrics) without taking part.
 /// </summary>
 /// <param name="transcribeDuringPause">False never starts speech to text before a turn has ended, whatever the options say.</param>
+/// <param name="earlyEnd">May end a turn before the full end-of-turn silence; null leaves every turn to the silence. Needs transcription during the pause.</param>
 public sealed class CapturePipeline(
     ICaptureSource capture,
     RenderDevice render,
@@ -29,7 +30,8 @@ public sealed class CapturePipeline(
     ILogger logger,
     ICaptureObserver? observer = null,
     UserFloor? floor = null,
-    bool transcribeDuringPause = true)
+    bool transcribeDuringPause = true,
+    EarlyEnd? earlyEnd = null)
 {
     private readonly Channel<Utterance> _utterances = Channel.CreateUnbounded<Utterance>(new UnboundedChannelOptions { SingleReader = true });
     private readonly UserFloor _floor = floor ?? new UserFloor(new FloorOptions(), options.OnsetThreshold, judge: null, "no end of turn model given", logger);
@@ -73,10 +75,12 @@ public sealed class CapturePipeline(
                     if (options.MuteMicWhilePlaying && render.IsActive) Array.Clear(window);
                     var probability = vad.Probability(window);
                     var result = endpointer.Process(window, probability);
-                    observer?.Window(window, result);
+                    _floor.Hear(window, endpointer.SegmentWindows);
                     _early.Observe(probability, endpointer, busy: Volatile.Read(ref _waiting) > 0);
+                    if (result.Kind == EndpointKind.None && earlyEnd?.Observe(endpointer, _floor.TurnSoFar, _early.Text) == true) result = endpointer.EndNow();
+                    observer?.Window(window, result);
                     Handle(result);
-                    if (_floor.Observe(window, probability, result, endpointer.Speaking, endpointer.SegmentWindows) is { } release)
+                    if (_floor.Observe(probability, result, endpointer.Speaking, endpointer.SegmentWindows) is { } release)
                     {
                         logger.LogDebug("[capture] floor released ({Reason})", release.Reason);
                         room.ReleaseUserFloor(_lastShipped);
@@ -104,7 +108,7 @@ public sealed class CapturePipeline(
                 break;
             case EndpointKind.Committed:
                 Confirm();
-                logger.LogDebug("[capture] utterance {Seconds:F1}s", result.Audio!.Length / 16_000.0);
+                logger.LogDebug("[capture] utterance {Seconds:F1}s{Early}", result.Audio!.Length / 16_000.0, result.EarlyAfterMs is { } ms ? $", ended early after {ms} ms of silence" : "");
                 _lastShipped = _seq;
                 Interlocked.Increment(ref _waiting);
                 _utterances.Writer.TryWrite(new Utterance(result.Audio, _seq, _early!.Take()));

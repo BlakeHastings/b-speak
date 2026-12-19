@@ -42,11 +42,27 @@ public sealed class TurnOptions
     /// <summary>While Smart Turn says "not done" and the silence goes on, ask again this often.</summary>
     public int SmartRecheckMs { get; set; } = 300;
 
+    /// <summary>The same for the ship checks only; 0 uses <see cref="SmartRecheckMs"/>, and a value past <see cref="ShipCapMs"/> asks once.</summary>
+    public int ShipRecheckMs { get; set; }
+
     /// <summary>Ship (commit) when Smart Turn's probability reaches this.</summary>
     public float ShipThreshold { get; set; } = 0.5f;
 
     /// <summary>Ship anyway once the silence reaches this.</summary>
     public int ShipCapMs { get; set; } = 2000;
+
+    /// <summary>Smart Turn never ships before this much silence, however early it was asked (<see cref="SmartSilenceMs"/>); 0 ships at the check.</summary>
+    public int ShipMinSilenceMs { get; set; }
+
+    /// <summary>
+    /// What the transcript started during the pause must look like before Smart Turn may ship: 0 does not read it, 1
+    /// needs it to end a sentence, 2 also refuses one whose last word leaves something open ("and", "so", "um"). The ship
+    /// waits until the text is there, for as long as Whisper really took.
+    /// </summary>
+    public int ShipText { get; set; }
+
+    /// <summary>Quiet before that transcription starts (<see cref="AudioOptions.TranscribeAfterSilenceMs"/> in production).</summary>
+    public int EagerStartMs { get; set; } = 200;
 
     /// <summary>Open the floor when Smart Turn's probability reaches this.</summary>
     public float FloorThreshold { get; set; } = 0.5f;
@@ -149,7 +165,13 @@ public sealed class TurnStrategy : IFloorStrategy, ICountsModelCalls
     private readonly ITurnEndScorer? _scorer;
     private readonly float _onset, _offset, _shipThreshold, _floorThreshold;
     private readonly int _onsetFrames, _minSpeechFrames, _endFrames, _preRollFrames, _maxFrames;
-    private readonly int _firstCheckFrames, _recheckFrames, _shipCapFrames, _floorCapFrames, _capPauseFrames, _floorMinFrames;
+    private readonly int _firstCheckFrames, _recheckFrames, _shipRecheckFrames, _shipMinFrames, _shipCapFrames, _floorCapFrames, _capPauseFrames, _floorMinFrames;
+    private readonly int _eagerFrames, _shipText;
+    private readonly IEagerTranscripts? _texts;
+    private int _quietBelowOffset;
+    private bool _heardDone;
+    private EagerText? _text;
+    private double _textReadyAt;
     private readonly GapFloor? _gapFloor;
     private readonly bool _capFromShip;
 
@@ -171,8 +193,13 @@ public sealed class TurnStrategy : IFloorStrategy, ICountsModelCalls
     private (int Start, int End) _lastAsked = (-1, -1);
     private float _lastAnswer;
 
-    public TurnStrategy(AudioOptions o, TurnOptions t, ShipRule ship, FloorRule floor, ITurnEndScorer? scorer)
+    public TurnStrategy(AudioOptions o, TurnOptions t, ShipRule ship, FloorRule floor, ITurnEndScorer? scorer, IEagerTranscripts? texts = null)
     {
+        if (ship == ShipRule.SmartTurn && t.ShipText > 0 && texts is null)
+            throw new ArgumentException("ShipText needs transcripts (is the Whisper model present?).");
+        _texts = texts;
+        _shipText = t.ShipText;
+        _eagerFrames = GapFloor.Frames(t.EagerStartMs);
         if ((ship == ShipRule.SmartTurn || floor == FloorRule.SmartTurn) && scorer is null)
             throw new ArgumentException("A Smart Turn rule needs a scorer (is the Smart Turn model present?).");
         _ship = ship;
@@ -189,6 +216,8 @@ public sealed class TurnStrategy : IFloorStrategy, ICountsModelCalls
         _floorThreshold = t.FloorThreshold;
         _firstCheckFrames = GapFloor.Frames(t.SmartSilenceMs);
         _recheckFrames = GapFloor.Frames(t.SmartRecheckMs);
+        _shipRecheckFrames = t.ShipRecheckMs > 0 ? GapFloor.Frames(t.ShipRecheckMs) : _recheckFrames;
+        _shipMinFrames = t.ShipMinSilenceMs > 0 ? GapFloor.Frames(t.ShipMinSilenceMs) : 0;
         _shipCapFrames = GapFloor.Frames(t.ShipCapMs);
         _floorCapFrames = GapFloor.Frames(t.FloorCapMs);
         _capPauseFrames = t.CapPauseMs > 0 ? GapFloor.Frames(t.CapPauseMs) : 0;
@@ -203,6 +232,9 @@ public sealed class TurnStrategy : IFloorStrategy, ICountsModelCalls
     public EndpointResult Process(float[] window, float probability)
     {
         _index++;
+        _quietBelowOffset = probability >= _offset ? 0 : _quietBelowOffset + 1;
+        if (_quietBelowOffset == 0) _text = null;
+        if (_state != State.Trailing) _heardDone = false;
         var result = Step(probability);
         FloorOpened = _gapFloor is not null ? _gapFloor.Observe(result) : SmartFloor(result, probability);
         if (FloorOpened) _turnStart = _state == State.Idle ? -1 : _segmentStart;
@@ -264,7 +296,37 @@ public sealed class TurnStrategy : IFloorStrategy, ICountsModelCalls
         // Too little speech to ship: end it the way the endpointer does, so it is dropped or abandoned at the same point.
         if (_ship == ShipRule.Silence || !_announced || _speechFrames < _minSpeechFrames) return _silenceFrames >= _endFrames;
         if (_silenceFrames >= _shipCapFrames) return true;
-        return IsCheckPoint(_silenceFrames) && Ask() >= _shipThreshold;
+        if (_silenceFrames >= _firstCheckFrames && (_silenceFrames - _firstCheckFrames) % _shipRecheckFrames == 0)
+            _heardDone = Ask() >= _shipThreshold;
+        return TextComplete() && _heardDone && _silenceFrames >= _shipMinFrames;
+    }
+
+    /// <summary>The eager transcript is there by now and ends a sentence (see <see cref="TurnOptions.ShipText"/>); true when the rule does not read it.</summary>
+    private bool TextComplete()
+    {
+        if (_shipText == 0) return true;
+        if (_text is null && _quietBelowOffset >= _eagerFrames)
+        {
+            _text = _texts!.Get(_segmentStart, _index + 1, Math.Max(SegmentFrames, Math.Min(_maxFrames, SegmentFrames + _endFrames - _silenceFrames)));
+            _textReadyAt = _index + _text.Ms / (Replay.WindowSeconds * 1000);
+        }
+        return _text is { } text && _index >= _textReadyAt && EndsThought(text.Text, _shipText >= 2);
+    }
+
+    private static readonly HashSet<string> OpenWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "and", "but", "or", "so", "because", "cause", "then", "if", "when", "while", "that", "which", "who", "with", "to", "of", "for",
+        "the", "a", "an", "in", "on", "at", "from", "by", "as", "like", "um", "uh", "er", "erm", "hmm", "well", "also", "is", "are", "was",
+        "i", "we", "it's", "i'm", "my", "your", "our", "maybe", "actually", "basically", "know", "mean",
+    };
+
+    /// <summary>The text ends a sentence, and (<paramref name="strict"/>) not on a word that leaves the thought open.</summary>
+    public static bool EndsThought(string text, bool strict)
+    {
+        if (!EarlyEnd.EndsSentence(text)) return false;
+        if (!strict) return true;
+        var last = text.TrimEnd('.', '?', '!', ' ').Split(' ')[^1].Trim(',', '"', '\'');
+        return !OpenWords.Contains(last);
     }
 
     private bool IsCheckPoint(int silence) => silence >= _firstCheckFrames && (silence - _firstCheckFrames) % _recheckFrames == 0;

@@ -70,6 +70,9 @@ public sealed class BSpeakConfig
         FloorHoldCeiling = TimeSpan.FromMilliseconds(Math.Max(Turn.FloorCapMs, Turn.FloorFallbackGapMs) + 500),
     };
 
+    /// <summary>The early end settings, from <see cref="Turn"/>.</summary>
+    public EarlyEndOptions ToEarlyEndOptions() => new() { MinSilenceMs = Turn.EarlyEndMinSilenceMs, Threshold = Turn.EarlyEndThreshold };
+
     /// <summary>The capture side's floor rule settings, from <see cref="Turn"/>.</summary>
     public FloorOptions ToFloorOptions() => new()
     {

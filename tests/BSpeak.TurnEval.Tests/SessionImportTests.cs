@@ -136,6 +136,26 @@ public sealed class SessionImportTests
     }
 
     [Fact]
+    public async Task An_early_commit_is_told_from_a_timed_one_and_a_recording_from_before_them_still_imports()
+    {
+        var old = await Import();
+        Assert.Null(old.Import.Recording.Live!.EarlyEnds);
+
+        var jsonl = Jsonl()
+            .Replace("\"heuristics\":", "\"earlyEnd\":{\"minSilenceMs\":600,\"threshold\":0.7,\"recheckMs\":100},\"heuristics\":")
+            .Replace("\"utterance\":1,", "\"utterance\":1,\"earlyAfterMs\":608,");
+        var script = Script(1.5);
+        var samples = Audio(script);
+        var import = await SessionImporter.ImportAsync("session-x", "session-x.wav", samples, SessionEvent.Parse(jsonl),
+            EnergyProbabilities(samples), new FakeTranscriber(script.Select(w => w.Text)));
+        Assert.Equal(1, import.Recording.Live!.EarlyEnds);
+        // The speech end estimated from that commit counts its own silence back, not the setting's 750 ms.
+        var timed = old.Import.Timing.Single(t => t.Edge == "word end vs commit");
+        var early = import.Timing.Single(t => t.Edge == "word end vs commit");
+        Assert.Equal(timed.TrimmedMedian - (0.750 - 0.608), early.TrimmedMedian, 3);
+    }
+
+    [Fact]
     public async Task A_session_round_trips_through_the_corpus_format()
     {
         var (import, samples, _) = await Import();

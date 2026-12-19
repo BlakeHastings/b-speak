@@ -94,6 +94,7 @@ switch (command)
                                              dropped), e.g. where the wearer was talking to someone else (repeatable)
               --model PATH                   Silero model (default ~/.bspeak/models/silero_vad.onnx, downloaded if missing)
               --smart-turn-model PATH        Smart Turn model (default ~/.bspeak/models/smart-turn-v3.2-cpu.onnx)
+              --texts DIR                    where transcripts for ShipText are cached (default CORPUS/.eagertext)
               --jobs N                       recordings processed in parallel (default 4)
 
             common: --root DIR (default ~/.bspeak/eval), --corpus DIR (default ROOT/corpus; a bare name such as
@@ -130,6 +131,22 @@ namespace BSpeak.TurnEval
         public IReadOnlyList<string> All(string key) => _values.TryGetValue(key, out var v) ? v : [];
     }
 
+    /// <summary>Whisper for the strategies that read the eager transcript, or nothing.</summary>
+    internal sealed class WhisperHolder(string? model) : IDisposable
+    {
+        public WhisperSpeechToText? Whisper { get; } = Load(model);
+
+        private static WhisperSpeechToText? Load(string? model)
+        {
+            if (model is null) return null;
+            var whisper = new WhisperSpeechToText(model, "en");
+            for (var i = 0; i < 3; i++) whisper.TranscribeAsync(new float[16_000]).GetAwaiter().GetResult(); // the first call compiles GPU shaders
+            return whisper;
+        }
+
+        public void Dispose() => Whisper?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+    }
+
     internal sealed record Config(string Label, string Strategy, AudioOptions Options, TurnOptions Turn, bool Masked);
 
     internal static class Runner
@@ -144,6 +161,7 @@ namespace BSpeak.TurnEval
             var smartTurnModel = opts.One("smart-turn-model") ?? Path.Combine(Path.GetDirectoryName(VadCache.DefaultModelPath)!, "smart-turn-v3.2-cpu.onnx");
             if (configs.Any(c => Strategies.NeedsSmartTurn(c.Strategy)))
                 smartTurn = new SmartTurnDetector(smartTurnModel, threads: int.Parse(opts.One("smart-turn-threads") ?? "2", CultureInfo.InvariantCulture));
+            using var whisperHolder = new WhisperHolder(configs.Any(c => c.Turn.ShipText > 0) ? opts.One("whisper-model") ?? WhisperWordTranscriber.DefaultModelPath : null);
             var smartTurnSeconds = 0.0;
             var inferences = 0L;
             var recordings = Corpus.LoadAll(corpusDir);
@@ -209,11 +227,21 @@ namespace BSpeak.TurnEval
                     return s;
                 }
 
+                var eager = new Dictionary<bool, EagerTranscriptCache>();
+                EagerTranscriptCache? Texts(Config config)
+                {
+                    if (config.Turn.ShipText == 0 || whisperHolder.Whisper is not { } whisper) return null;
+                    if (!eager.TryGetValue(config.Masked, out var t))
+                        eager[config.Masked] = t = new EagerTranscriptCache(whisper, Replay.Fed(windows, config.Masked ? mask : null),
+                            Path.Combine(opts.One("texts") ?? Path.Combine(corpusDir, ".eagertext"), $"{CacheIdentity(recording, excluded).Id}.{(config.Masked ? "masked" : "raw")}.json"));
+                    return t;
+                }
+
                 var stClock = Stopwatch.StartNew();
                 for (var c = 0; c < configs.Count; c++)
                 {
                     var config = configs[c];
-                    var context = new StrategyContext(config.Options, recording, config.Turn, Strategies.NeedsSmartTurn(config.Strategy) ? Scorer(config.Masked) : null);
+                    var context = new StrategyContext(config.Options, recording, config.Turn, Strategies.NeedsSmartTurn(config.Strategy) ? Scorer(config.Masked) : null, Texts(config));
                     var strategy = Strategies.All[config.Strategy](context);
                     var result = Replay.Run(strategy, windows, probabilities, config.Masked ? mask : null, config.Turn.FloorGapMs);
                     replays[(c, recording.Id)] = result;
@@ -233,6 +261,7 @@ namespace BSpeak.TurnEval
                     fillerCutOffs[recording.Id] = SessionImporter.FillerCutOffs(recording.Id, words, recording.Others, recording.Turns ?? rules,
                         session.Unworded, masked, replays[(0, recording.Id)].Commits);
 
+                foreach (var t in eager.Values) t.Save();
                 foreach (var s in scorers.Values)
                 {
                     s.Save();
@@ -307,7 +336,7 @@ namespace BSpeak.TurnEval
                     var live = r.Live!;
                     var s = scores[(0, r.Id)];
                     var liveRule = SessionImporter.LiveRuleCutOffs(replays[(0, r.Id)].Commits, scoredWords[r.Id], r.Others);
-                    Console.WriteLine($"| {r.Id}{(live.CountedFromEvents ? " (live counts from the events: no end event)" : "")} | {Show(live.Commits)} | {s.Commits} | {Show(live.ProbableCutOffs)} | {liveRule} | {s.CutOffs} | {fillerCutOffs[r.Id].Count} | " +
+                    Console.WriteLine($"| {r.Id}{(live.CountedFromEvents ? " (live counts from the events: no end event)" : "")} | {Show(live.Commits)}{(live.EarlyEnds is { } early ? $" ({early} early)" : "")} | {s.Commits} | {Show(live.ProbableCutOffs)} | {liveRule} | {s.CutOffs} | {fillerCutOffs[r.Id].Count} | " +
                                       $"{Show(live.ProbableTalkedOver)} | {s.TalkOvers} | {Differences(live, configs[0].Options)} |");
                 }
                 Console.WriteLine();
@@ -373,7 +402,8 @@ namespace BSpeak.TurnEval
             }
             var starts = (opts.One("starts") ?? "200").Split(',').Select(s => int.Parse(s, CultureInfo.InvariantCulture)).ToArray();
             await SttLatency.RunAsync(inputs, starts, opts.One("whisper-model") ?? WhisperWordTranscriber.DefaultModelPath,
-                int.Parse(opts.One("limit") ?? "100", CultureInfo.InvariantCulture), opts.Has("cancellation"), opts.Has("real-time"), opts.Has("show-differences"));
+                int.Parse(opts.One("limit") ?? "100", CultureInfo.InvariantCulture), opts.Has("cancellation"), opts.Has("real-time"), opts.Has("show-differences"),
+                opts.One("smart-turn-model") ?? Path.Combine(Path.GetDirectoryName(VadCache.DefaultModelPath)!, "smart-turn-v3.2-cpu.onnx"));
             return 0;
         }
 

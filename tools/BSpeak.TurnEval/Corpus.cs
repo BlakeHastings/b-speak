@@ -89,6 +89,9 @@ public sealed record LiveSession(
     /// (<see cref="SessionImporter.CountsFromEvents"/>).
     /// </summary>
     public bool CountedFromEvents { get; init; }
+
+    /// <summary>Commits the live host made before the whole end-of-turn silence (<c>earlyAfterMs</c> on the event); null when the recording is from a host that never did.</summary>
+    public int? EarlyEnds { get; init; }
 }
 
 /// <summary>

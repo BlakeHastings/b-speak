@@ -84,7 +84,7 @@ public static partial class SttLatency
 
     internal sealed record Input(string Id, float[][] Windows, float[] Probabilities);
 
-    internal static async Task RunAsync(IReadOnlyList<Input> inputs, int[] starts, string whisperModel, int limit, bool cancel, bool realTime, bool showDifferences)
+    internal static async Task RunAsync(IReadOnlyList<Input> inputs, int[] starts, string whisperModel, int limit, bool cancel, bool realTime, bool showDifferences, string smartTurnModel)
     {
         Console.WriteLine("| Starts after | Commits | Runs started | Used | Thrown away | Commits without a run |");
         Console.WriteLine("|---|---|---|---|---|---|");
@@ -138,26 +138,37 @@ public static partial class SttLatency
         if (!realTime) return;
         Console.WriteLine();
         Console.WriteLine("Through the real capture pipeline, fed in real time around every utterance:");
-        Console.WriteLine("| Starts after | Utterances | Last speech to transcript | Commit to transcript | Transcriptions started | Commit windows |");
+        Console.WriteLine("| Starts after | Utterances | Last speech to transcript | Commit to transcript | Transcriptions started | Turns ended early |");
         Console.WriteLine("|---|---|---|---|---|---|");
-        foreach (var start in starts.Prepend(0))
-        {
-            List<double> fromSpeech = [], fromCommit = [];
-            var calls = 0;
-            var commitHash = new HashCode();
+        using var smartTurn = new SmartTurnDetector(smartTurnModel, threads: 2); // as the host runs it
+        // Every mode runs on a recording before the next recording, twice over, so a GPU that gets busier falls on all of them.
+        var modes = starts.Prepend(0).Select(s => (Start: s, Early: false)).Concat(starts.Select(s => (Start: s, Early: true))).ToList();
+        var results = modes.Select(_ => new List<RealTimeRun>()).ToList();
+        for (var round = 0; round < 2; round++)
             foreach (var input in inputs)
-            {
-                var r = await RealTimeAsync(input, new AudioOptions { TranscribeAfterSilenceMs = start, DeviceSampleRate = 16_000 }, whisper);
-                fromSpeech.AddRange(r.FromSpeech);
-                fromCommit.AddRange(r.FromCommit);
-                calls += r.Calls;
-                foreach (var c in r.Commits) commitHash.Add(c);
-                var expected = Replay(new AudioOptions(), input.Windows, input.Probabilities).Commits.Select(c => c.CommittedAt);
-                if (!expected.SequenceEqual(r.Commits)) Console.WriteLine($"  {input.Id}: commits differ from the endpointer's own replay");
-            }
-            Console.WriteLine($"| {(start == 0 ? "off (as before)" : $"{start} ms")} | {fromSpeech.Count} | {Ms(fromSpeech)} | {Ms(fromCommit)} | {calls} | {fromSpeech.Count} as replayed |");
+                for (var m = 0; m < modes.Count; m++)
+                {
+                    var run = await RealTimeAsync(input, new AudioOptions { TranscribeAfterSilenceMs = modes[m].Start, DeviceSampleRate = 16_000 }, whisper,
+                        modes[m].Early ? audio => Task.Run(() => smartTurn.CompletionProbability(audio)) : null);
+                    results[m].Add(run);
+                    var expected = Replay(new AudioOptions(), input.Windows, input.Probabilities).Commits.Select(c => c.CommittedAt);
+                    if (!modes[m].Early && !expected.SequenceEqual(run.Turns.Select(t => t.Window))) Console.WriteLine($"  {input.Id}: commits differ from the endpointer's own replay");
+                }
+        for (var m = 0; m < modes.Count; m++)
+        {
+            var turns = results[m].SelectMany(r => r.Turns).ToList();
+            var name = modes[m].Start == 0 ? "off (as before)" : modes[m].Early ? $"{modes[m].Start} ms, and turns may end early" : $"{modes[m].Start} ms";
+            Console.WriteLine($"| {name} | {turns.Count} | {Ms([.. turns.Select(t => t.FromSpeech)])} (mean {turns.Average(t => t.FromSpeech):0}) | {Ms([.. turns.Select(t => t.FromCommit)])} | {results[m].Sum(r => r.Calls)} | {turns.Count(t => t.Why == "early")} |");
         }
+        Console.WriteLine();
+        foreach (var (mode, runs) in modes.Zip(results).Where(x => x.First.Early))
+            Console.WriteLine($"{mode.Start} ms, what each turn waited for: " + string.Join(", ", runs.SelectMany(r => r.Turns).GroupBy(t => t.Why).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()} ({g.Average(t => t.FromSpeech):0} ms)")));
     }
+
+    /// <param name="Window">The window the turn ended at.</param>
+    /// <param name="Why">"early", or what kept the turn waiting for the whole silence, as of its end.</param>
+    private sealed record RealTimeTurn(int Window, string Why, double FromSpeech, double FromCommit);
+    private sealed record RealTimeRun(List<RealTimeTurn> Turns, int Calls);
 
     private static async Task<(string Text, double Ms)> TimeAsync(ISpeechToText stt, float[] audio)
     {
@@ -205,10 +216,13 @@ public static partial class SttLatency
     private sealed class CountingStt(ISpeechToText inner) : ISpeechToText
     {
         public int Calls;
-        public Task<string> TranscribeAsync(float[] audio16k, CancellationToken ct = default)
+        public volatile string? Text;
+        public async Task<string> TranscribeAsync(float[] audio16k, CancellationToken ct = default)
         {
             Interlocked.Increment(ref Calls);
-            return inner.TranscribeAsync(audio16k, ct);
+            var text = await inner.TranscribeAsync(audio16k, ct);
+            ct.ThrowIfCancellationRequested();
+            return Text = text;
         }
     }
 
@@ -245,51 +259,56 @@ public static partial class SttLatency
         }
     }
 
-    private sealed class Timer(float[] probabilities, float onset) : ICaptureObserver
+    private sealed class Timer(float[] probabilities, AudioOptions options, CountingStt stt, Func<float> heard) : ICaptureObserver
     {
-        private readonly Queue<(double Speech, double Commit)> _open = new();
+        private readonly Queue<(double Speech, double Commit, int Window, string Why)> _open = new();
         private double _speech;
         private int _index;
-        public List<double> FromSpeech { get; } = [];
-        public List<double> FromCommit { get; } = [];
-        public List<int> Commits { get; } = [];
+        public List<RealTimeTurn> Turns { get; } = [];
 
         private static double Now => Stopwatch.GetTimestamp() * 1000.0 / Stopwatch.Frequency;
 
         public void Window(float[] window, EndpointResult result)
         {
-            if (probabilities[_index] >= onset) _speech = Now;
+            if (probabilities[_index] >= options.OnsetThreshold) _speech = Now;
+            if (probabilities[_index] >= options.OffsetThreshold) stt.Text = null; // about a pause that is over
             if (result.Kind == EndpointKind.Committed)
             {
-                Commits.Add(_index);
-                lock (_open) _open.Enqueue((_speech, Now));
+                var why = result.EarlyAfterMs is not null ? "early"
+                    : stt.Text is not { } text ? "no transcript yet"
+                    : !EarlyEnd.EndsSentence(text) ? "not a sentence"
+                    : heard() < new EarlyEndOptions().Threshold ? "Smart Turn unsure" : "other";
+                lock (_open) _open.Enqueue((_speech, Now, _index, why));
             }
             _index++;
         }
 
         public void Transcribed(string text)
         {
-            (double Speech, double Commit) turn;
+            (double Speech, double Commit, int Window, string Why) turn;
             lock (_open) turn = _open.Dequeue();
-            FromSpeech.Add(Now - turn.Speech);
-            FromCommit.Add(Now - turn.Commit);
+            Turns.Add(new RealTimeTurn(turn.Window, turn.Why, Now - turn.Speech, Now - turn.Commit));
         }
     }
 
-    private static async Task<(List<double> FromSpeech, List<double> FromCommit, int Calls, List<int> Commits)> RealTimeAsync(Input input, AudioOptions options, ISpeechToText whisper)
+    private static async Task<RealTimeRun> RealTimeAsync(Input input, AudioOptions options, ISpeechToText whisper, Func<float[], Task<float>>? judge)
     {
         var paced = new bool[input.Windows.Length];
         foreach (var c in Replay(new AudioOptions(), input.Windows, input.Probabilities).Commits)
             for (var i = Math.Max(0, c.CommittedAt - c.Audio.Length / Endpointer.WindowSamples); i < Math.Min(paced.Length, c.CommittedAt + 50); i++) paced[i] = true;
         var source = new PacedSource();
         var stt = new CountingStt(whisper);
-        var timer = new Timer(input.Probabilities, options.OnsetThreshold);
+        var heard = 0f;
+        if (judge is { } inner) judge = async audio => heard = await inner(audio);
+        var timer = new Timer(input.Probabilities, options, stt, () => heard);
         var room = new RoomService(RoomSettings.Default, SpeechRules.Default, new SystemClock(), new InMemoryEventLog(), new Silent());
         using var render = new RenderDevice(options);
-        var pipeline = new CapturePipeline(source, render, new CachedVad(input.Probabilities), stt, room, options, NullLogger.Instance, timer);
+        var pipeline = new CapturePipeline(source, render, new CachedVad(input.Probabilities), stt, room, options, NullLogger.Instance, timer,
+            judge is null ? null : new UserFloor(new FloorOptions(), options.OnsetThreshold, judge),
+            earlyEnd: judge is null ? null : new EarlyEnd(new EarlyEndOptions(), judge));
         var feeding = Task.Factory.StartNew(() => source.Feed(input.Windows, paced), TaskCreationOptions.LongRunning);
         await pipeline.RunAsync(CancellationToken.None);
         await feeding;
-        return (timer.FromSpeech, timer.FromCommit, stt.Calls, timer.Commits);
+        return new RealTimeRun(timer.Turns, stt.Calls);
     }
 }
