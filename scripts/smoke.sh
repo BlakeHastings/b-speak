@@ -20,7 +20,11 @@ hostpid() { grep -o '"pid": [0-9]*' "$BSPEAK_HOME/host.json" 2>/dev/null | grep 
 "$B" host frob > /dev/null 2>&1; check 2 $? "an unknown verb is a usage error"
 "$B" frob > /dev/null 2>&1; check 2 $? "an unknown command is a usage error"
 "$B" romm tui 2>&1 >/dev/null | grep -q "Did you mean 'bspeak room tui'"; check 0 $? "a mistyped command suggests the one it is close to"
-[ ! -f "$BSPEAK_HOME/host.json" ] && [ ! -f "$BSPEAK_HOME/host.log" ]; check 0 $? "an unknown command starts no host"
+# So is a value the command cannot use: it is checked before anything can start the host.
+"$B" volume put 200 > /dev/null 2>&1; check 2 $? "a volume out of range is a usage error"
+"$B" turns put sideways > /dev/null 2>&1; check 2 $? "an unknown turn mode is a usage error"
+"$B" listening patch --mode sometimes > /dev/null 2>&1; check 2 $? "an unknown listening mode is a usage error"
+[ ! -f "$BSPEAK_HOME/host.json" ] && [ ! -f "$BSPEAK_HOME/host.log" ]; check 0 $? "an unknown command or an invalid value starts no host"
 "$B" participant post --name Atlas > /dev/null; check 0 $? "join Atlas (auto-starts the host)"
 # host post on a running host reports it and starts nothing.
 posted=$(hostpid)
