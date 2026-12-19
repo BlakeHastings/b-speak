@@ -43,6 +43,27 @@ public sealed class CommandTableTests
     public void A_missing_verb_asks_for_one() =>
         Assert.Equal("'speech' needs one more word. speech takes post, get, list, patch or delete.", Refusal("speech"));
 
+    [Theory]
+    [InlineData("romm", "tui", "Unknown command 'romm tui'. Did you mean 'bspeak room tui'?")]
+    [InlineData("romm", "tiu", "Unknown command 'romm tiu'. Did you mean 'bspeak room tui'?")]
+    [InlineData("romm", "frob", "Unknown command 'romm frob'. Did you mean 'bspeak room'?")]
+    [InlineData("speach", "post", "Unknown command 'speach post'. Did you mean 'bspeak speech post'?")]
+    [InlineData("stup", "", "Unknown command 'stup'. Did you mean 'bspeak setup'?")]
+    [InlineData("host", "pots", "Unknown command 'host pots'. Did you mean 'bspeak host post'?")]
+    [InlineData("participant", "lsit", "Unknown command 'participant lsit'. Did you mean 'bspeak participant list'?")]
+    public void A_typo_suggests_the_command_it_is_close_to(string resource, string verb, string expected) =>
+        Assert.Equal(expected, Refusal(resource, verb));
+
+    [Theory]
+    [InlineData("room", "romm", 1)]
+    [InlineData("tui", "tiu", 1)]
+    [InlineData("speech", "speach", 1)]
+    [InlineData("frob", "room", 3)]
+    public void Distance_counts_edits(string a, string b, int expected) => Assert.Equal(expected, Commands.Distance(a, b));
+
+    [Fact]
+    public void A_word_far_from_every_command_gets_no_suggestion() => Assert.Null(Commands.Closest("frob", Commands.Verbs.Keys));
+
     [Fact]
     public void Every_command_in_the_help_is_in_the_table_and_the_other_way_round()
     {
@@ -74,6 +95,7 @@ public sealed class UnknownCommandTests
     [InlineData("host", "frob")]
     [InlineData("frob")]
     [InlineData("frob", "bar")]
+    [InlineData("romm", "tui")]
     [InlineData("participant")]
     [InlineData("room", "frob")]
     [InlineData("update", "frob")]

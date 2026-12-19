@@ -115,13 +115,55 @@ public static class Commands
         if (NoVerb.Contains(resource)) return;
         const string newer = "If it is from a newer b-speak, bspeak update check says whether one is out.";
         if (!Verbs.TryGetValue(resource, out var verbs))
-            throw new UsageException($"Unknown command '{resource}'.\n{newer}");
+        {
+            if (Closest(resource, NoVerb.Concat(Verbs.Keys)) is not { } meant)
+                throw new UsageException($"Unknown command '{resource}'.\n{newer}");
+            var typed = verb == "" ? resource : $"{resource} {verb}";
+            throw new UsageException($"Unknown command '{typed}'. Did you mean 'bspeak {Suggest(meant, verb)}'?");
+        }
         if (verbs.Contains(verb)) return;
         var named = verbs.Where(v => v != "").ToArray();
         var list = named.Length == 1 ? named[0] : $"{string.Join(", ", named[..^1])} or {named[^1]}";
         var takes = verbs.Contains("") ? $"{resource} takes {list}, or nothing after it." : $"{resource} takes {list}.";
         if (verb == "") throw new UsageException($"'{resource}' needs one more word. {takes}");
+        if (Closest(verb, named) is { } close)
+            throw new UsageException($"Unknown command '{resource} {verb}'. Did you mean 'bspeak {resource} {close}'?");
         throw new UsageException($"Unknown command '{resource} {verb}'. {takes}\n{newer}");
+    }
+
+    /// <summary>The command to suggest for a resource that was mistyped: with the verb as typed, or its closest match.</summary>
+    private static string Suggest(string resource, string verb)
+    {
+        if (NoVerb.Contains(resource) || verb == "") return resource;
+        var verbs = Verbs[resource];
+        if (verbs.Contains(verb)) return $"{resource} {verb}";
+        return Closest(verb, verbs.Where(v => v != "")) is { } close ? $"{resource} {close}" : resource;
+    }
+
+    /// <summary>The one candidate within a typo of <paramref name="word"/>, or null when none is, or two are equally close.</summary>
+    internal static string? Closest(string word, IEnumerable<string> candidates)
+    {
+        var lower = word.ToLowerInvariant();
+        var allowed = lower.Length <= 4 ? 1 : 2;
+        var ranked = candidates.Select(c => (Name: c, Distance: Distance(lower, c))).Where(c => c.Distance <= allowed).OrderBy(c => c.Distance).ToList();
+        if (ranked.Count == 0 || (ranked.Count > 1 && ranked[1].Distance == ranked[0].Distance)) return null;
+        return ranked[0].Name;
+    }
+
+    /// <summary>Edits between two words: insertions, deletions, substitutions, and swapping two neighbors.</summary>
+    internal static int Distance(string a, string b)
+    {
+        var d = new int[a.Length + 1, b.Length + 1];
+        for (var i = 0; i <= a.Length; i++) d[i, 0] = i;
+        for (var j = 0; j <= b.Length; j++) d[0, j] = j;
+        for (var i = 1; i <= a.Length; i++)
+            for (var j = 1; j <= b.Length; j++)
+            {
+                var cost = a[i - 1] == b[j - 1] ? 0 : 1;
+                d[i, j] = Math.Min(Math.Min(d[i - 1, j] + 1, d[i, j - 1] + 1), d[i - 1, j - 1] + cost);
+                if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) d[i, j] = Math.Min(d[i, j], d[i - 2, j - 2] + 1);
+            }
+        return d[a.Length, b.Length];
     }
 }
 
