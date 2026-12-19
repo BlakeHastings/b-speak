@@ -34,6 +34,29 @@
     <_EspeakBinary>espeak-ng-$(_NativeRid.Replace('-x64', '-amd64')).dll</_EspeakBinary>
   </PropertyGroup>
 
+  <!--
+    A publish for one runtime is also trimmed: the .NET runtime, ASP.NET Core and the packages lose the code b-speak
+    never calls, which is most of them. b-speak's own JSON and HTTP endpoints are generated at compile time (no
+    reflection), so trimming leaves them whole. KokoroSharp and NumSharp (its tensors), which look things up by
+    reflection, are kept whole. The two warnings left, both in NumSharp, are suppressed on their own members, with the
+    reason, in ILLink.Suppressions.xml. Every other package, NAudio included, trims with no warning.
+  -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>full</TrimMode>
+    <!--
+      Trimming rewrites the runtime's assemblies and drops their precompiled code, which made every command start
+      about 2.5 times slower (everything was compiled on the fly). ReadyToRun compiles them ahead again: a little
+      larger, and faster to start than the untrimmed build.
+    -->
+    <PublishReadyToRun>true</PublishReadyToRun>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <TrimmerRootAssembly Include="KokoroSharp" />
+    <TrimmerRootAssembly Include="NumSharp" />
+    <_ILLinkSuppressions Include="ILLink.Suppressions.xml" />
+  </ItemGroup>
+
   <Target Name="KeepOnlyTargetPlatformNativeFiles" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(RuntimeIdentifier)' != ''">
     <ItemGroup>
       <_OtherPlatformNative Include="@(ResolvedFileToPublish)"
