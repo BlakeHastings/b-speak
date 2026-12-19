@@ -90,7 +90,7 @@ public static class Help
             [
                 new("bspeak host post [--network] [--no-audio] [--port <n>] [--foreground]", "Start the host in the background and print its status, or run it live in this terminal with --foreground."),
                 new("bspeak host patch --network on|off [--port <n>]", "Share the running room on the network, or stop sharing it."),
-                new("bspeak host get", "Status: audio, devices, models, the room, and whether it is shared."),
+                new("bspeak host get", "Status: audio, devices, models, the room, and whether it is shared. At a terminal it does not start a host that is not running."),
                 new("bspeak host delete", "Stop it."),
             ],
             ["bspeak host post --network", "bspeak host patch --network off"],
@@ -212,7 +212,7 @@ public static class Help
         rows.Add(new Line(new Seg("  ")).Add(ExitCode(0, "ok")).Add(ExitCode(1, "refused by a rule")).Add(ExitCode(2, "usage")).Add(ExitCode(3, "wait timed out")));
         rows.Add(new Line(new Seg("  ")).Add(ExitCode(4, "not found")).Add(ExitCode(5, "host unavailable")));
         rows.Add(new Line());
-        foreach (var line in Wrap.Lines("Commands print JSON. Any command starts the host in the background when it is not running. A room stays on this machine until you share it with bspeak host post --network.", width))
+        foreach (var line in Wrap.Lines("Commands print JSON. At a terminal, the commands you run show a readable screen instead; add --json for the JSON. Any command starts the host in the background when it is not running. A room stays on this machine until you share it with bspeak host post --network.", width))
             rows.Add(new Line(new Seg(line, Theme.Muted)));
         rows.Add(new Line(new Seg("More on one command: ", Theme.Muted), new Seg("bspeak help ", Theme.Command), new Seg("<command>", Theme.Placeholder)));
         return rows;

@@ -177,6 +177,187 @@ exit 0
   }
 }
 
+$ bspeak host get
+exit 0
+{
+  "version": "<version>",
+  "pid": <n>,
+  "startedAt": "<time>",
+  "profile": "<home>",
+  "update": null,
+  "audio": {
+    "state": "off",
+    "error": null,
+    "input": null,
+    "output": null,
+    "stt": "whisper small.en",
+    "tts": "not started (will try phonon-server, then phonon, then kokoro)",
+    "ttsSkipped": [],
+    "recording": null,
+    "floor": "typed only: the floor opens 300 ms after each typed utterance"
+  },
+  "room": {
+    "participants": [],
+    "listening": true,
+    "mode": "always",
+    "wakeWord": null,
+    "focus": null,
+    "userSpeaking": false,
+    "floor": null,
+    "queue": [],
+    "utterances": 0,
+    "turns": "open",
+    "hands": []
+  },
+  "turnTaking": {
+    "commits": 0,
+    "bargeIns": 0,
+    "probableCutOffs": 0,
+    "probableTalkedOver": 0,
+    "cutOffWindowSeconds": <n>,
+    "talkedOverWindowSeconds": <n>,
+    "floorReleases": {
+      "smartTurn": 0,
+      "cap": 0,
+      "fallback": 0
+    },
+    "noiseBargeIns": 0
+  },
+  "network": {
+    "enabled": false,
+    "name": "Compat",
+    "port": <n>,
+    "addresses": []
+  }
+}
+
+$ bspeak version
+exit 0
+{
+  "version": "<version>",
+  "platform": "<platform>",
+  "method": "source",
+  "path": "<path>"
+}
+
+$ bspeak config get
+exit 0
+{
+  "path": "<path>",
+  "config": {
+    "port": <n>,
+    "host": {
+      "network": false,
+      "discoveryPort": 47474
+    },
+    "client": {
+      "room": null,
+      "discoveryPort": 47474
+    },
+    "room": {
+      "name": "Compat",
+      "userGapMs": <n>,
+      "continuationWindowMs": <n>,
+      "idleTimeoutMinutes": 30,
+      "shutdownWhenEmptySeconds": <n>,
+      "maxSpeechLength": 600,
+      "pausePhrases": [
+        "stop listening",
+        "pause listening"
+      ],
+      "resumePhrases": [
+        "start listening",
+        "resume listening"
+      ]
+    },
+    "audio": {
+      "enabled": false,
+      "inputDevice": "default",
+      "outputDevice": "default",
+      "deviceSampleRate": 48000,
+      "muteMicWhilePlaying": false,
+      "onsetThreshold": 0.5,
+      "offsetThreshold": 0.3,
+      "onsetMs": <n>,
+      "minSpeechMs": <n>,
+      "bargeInDuckDb": -12,
+      "endOfTurnSilenceMs": <n>,
+      "preRollMs": <n>,
+      "maxUtteranceSeconds": <n>,
+      "keepAliveDb": -80,
+      "renderPrerollMs": <n>,
+      "recordSessionsDir": null
+    },
+    "stt": {
+      "provider": "whisper",
+      "model": "small.en",
+      "language": "en",
+      "endpoint": null,
+      "apiKey": null,
+      "remoteModel": "whisper-1"
+    },
+    "tts": {
+      "providers": [
+        "phonon-server",
+        "phonon",
+        "kokoro"
+      ],
+      "phononServer": {
+        "image": "ghcr.io/gradium-ai/ptts-openai-server",
+        "container": "bspeak-phonon",
+        "port": <n>,
+        "quant": "q8",
+        "startTimeoutSeconds": <n>
+      },
+      "phonon": {
+        "voices": [],
+        "path": null,
+        "temperature": 0.3,
+        "threads": 0
+      },
+      "kokoro": {
+        "voices": [],
+        "variant": "fp32",
+        "device": "cpu",
+        "speed": 1.1
+      },
+      "openAi": {
+        "voices": [],
+        "endpoint": null,
+        "apiKey": null,
+        "model": "tts-1",
+        "speed": 1,
+        "streaming": false,
+        "sampleRate": 24000
+      }
+    },
+    "turn": {
+      "smartTurn": true,
+      "floorMinSilenceMs": <n>,
+      "floorThreshold": 0.7,
+      "floorRecheckMs": <n>,
+      "floorCapMs": <n>,
+      "floorFallbackGapMs": <n>
+    },
+    "updates": {
+      "check": false,
+      "channel": "stable",
+      "auto": true,
+      "repo": "BlakeHastings/b-speak",
+      "api": "http://127.0.0.1:<port>"
+    }
+  }
+}
+
+$ bspeak turns call
+exit 1
+{
+  "error": {
+    "code": "no-hands",
+    "message": "Nobody has a hand up."
+  }
+}
+
 $ bspeak participant post --name Atlas
 exit 0
 {
@@ -1117,5 +1298,19 @@ exit 1
     "code": "installed-from-source",
     "message": "This copy was built from source. Update the clone (git pull) and rerun scripts/install-from-source.sh."
   }
+}
+
+$ bspeak host delete
+exit 0
+{
+  "stopping": true,
+  "pid": <n>
+}
+
+$ bspeak host delete
+exit 0
+{
+  "stopping": false,
+  "reason": "not running"
 }
 

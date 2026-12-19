@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="190" viewBox="0 0 700 190">
+<rect width="100%" height="100%" rx="8" fill="#fbfbf8"/>
+<g font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="14" xml:space="preserve">
+<text x="14" y="27.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">●</text>
+<text x="30.8" y="27.5" textLength="235.2" lengthAdjust="spacingAndGlyphs" fill="#1f2328" font-weight="700">Room running on this machine</text>
+<text x="30.8" y="45.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Running</text>
+<text x="140" y="45.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#1f2328">for 0 seconds</text>
+<text x="249.2" y="45.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">, since 23:14</text>
+<text x="30.8" y="63.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Host</text>
+<text x="140" y="63.5" textLength="193.2" lengthAdjust="spacingAndGlyphs" fill="#1f2328">b-speak 0.3.1-alpha.0.7</text>
+<text x="350" y="63.5" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">·  pid 7548</text>
+<text x="30.8" y="81.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Audio</text>
+<text x="140" y="81.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#1f2328">off</text>
+<text x="182" y="81.5" textLength="420" lengthAdjust="spacingAndGlyphs" fill="#7a828c">started with --no-audio, or audio.enabled is false</text>
+<text x="30.8" y="99.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Listening</text>
+<text x="140" y="99.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">●</text>
+<text x="156.8" y="99.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#1f2328" font-weight="700">on</text>
+<text x="30.8" y="117.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Turns</text>
+<text x="140" y="117.5" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#1f2328">open floor</text>
+<text x="30.8" y="135.5" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">In the room</text>
+<text x="140" y="135.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#4c7dd9">Atlas</text>
+<text x="190.4" y="135.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#1f2328">and</text>
+<text x="224" y="135.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9e7b0b">Nova</text>
+<text x="30.8" y="153.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Network</text>
+<text x="140" y="153.5" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#1f2328">not shared</text>
+<text x="140" y="171.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Let</text>
+<text x="173.6" y="171.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">agents</text>
+<text x="232.4" y="171.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">on</text>
+<text x="257.6" y="171.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">other</text>
+<text x="308" y="171.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">machines</text>
+<text x="383.6" y="171.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">join:</text>
+<text x="434" y="171.5" textLength="252" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">bspeak host patch --network on</text>
+</g>
+</svg>

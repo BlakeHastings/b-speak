@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="262" viewBox="0 0 700 262">
+<rect width="100%" height="100%" rx="8" fill="#15191d"/>
+<g font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="14" xml:space="preserve">
+<text x="14" y="27.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">Config</text>
+<text x="81.2" y="27.5" textLength="243.6" lengthAdjust="spacingAndGlyphs" fill="#059488">/home/you/.bspeak/config.json</text>
+<text x="14" y="63.5" textLength="294" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">7 settings differ from the defaults</text>
+<text x="30.8" y="81.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#059488">host.network</text>
+<text x="249.2" y="81.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">true</text>
+<text x="30.8" y="99.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#059488">room.name</text>
+<text x="249.2" y="99.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">&quot;Studio&quot;</text>
+<text x="30.8" y="117.5" textLength="142.8" lengthAdjust="spacingAndGlyphs" fill="#059488">audio.inputDevice</text>
+<text x="249.2" y="117.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">&quot;Yeti&quot;</text>
+<text x="30.8" y="135.5" textLength="201.6" lengthAdjust="spacingAndGlyphs" fill="#059488">audio.endOfTurnSilenceMs</text>
+<text x="249.2" y="135.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">900</text>
+<text x="30.8" y="153.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#059488">stt.provider</text>
+<text x="249.2" y="153.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">&quot;openai&quot;</text>
+<text x="30.8" y="171.5" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#059488">stt.apiKey</text>
+<text x="249.2" y="171.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">(set, not shown)</text>
+<text x="30.8" y="189.5" textLength="126" lengthAdjust="spacingAndGlyphs" fill="#059488">updates.channel</text>
+<text x="249.2" y="189.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">&quot;edge&quot;</text>
+<text x="14" y="225.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Edit</text>
+<text x="56" y="225.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">the</text>
+<text x="89.6" y="225.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">file,</text>
+<text x="140" y="225.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">then</text>
+<text x="182" y="225.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">restart</text>
+<text x="249.2" y="225.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">the</text>
+<text x="282.8" y="225.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">host:</text>
+<text x="333.2" y="225.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">bspeak host delete</text>
+<text x="484.4" y="225.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">.</text>
+<text x="501.2" y="225.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Every</text>
+<text x="551.6" y="225.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">setting</text>
+<text x="618.8" y="225.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">with</text>
+<text x="660.8" y="225.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">its</text>
+<text x="14" y="243.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">value:</text>
+<text x="72.8" y="243.5" textLength="201.6" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">bspeak config get --json</text>
+<text x="274.4" y="243.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">.</text>
+<text x="291.2" y="243.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">What</text>
+<text x="333.2" y="243.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">each</text>
+<text x="375.2" y="243.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">one</text>
+<text x="408.8" y="243.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">does:</text>
+<text x="459.2" y="243.5" textLength="184.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">docs/configuration.md.</text>
+</g>
+</svg>

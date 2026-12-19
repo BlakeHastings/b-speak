@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="406" viewBox="0 0 700 406">
+<rect width="100%" height="100%" rx="8" fill="#15191d"/>
+<g font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="14" xml:space="preserve">
+<text x="14" y="27.5" textLength="193.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">$ bspeak volume put 200</text>
+<text x="14" y="45.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#ca564d">✗</text>
+<text x="30.8" y="45.5" textLength="403.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">Volume is a number from 0 to 100, or up or down.</text>
+<text x="30.8" y="63.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Its</text>
+<text x="64.4" y="63.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">options</text>
+<text x="131.6" y="63.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">and</text>
+<text x="165.2" y="63.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">an</text>
+<text x="190.4" y="63.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">example:</text>
+<text x="266" y="63.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">bspeak help volume</text>
+<text x="14" y="99.5" textLength="159.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">$ bspeak turns call</text>
+<text x="14" y="117.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#ca564d">✗</text>
+<text x="30.8" y="117.5" textLength="176.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">Nobody has a hand up.</text>
+<text x="14" y="153.5" textLength="243.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">$ bspeak host post --no-audio</text>
+<text x="14" y="171.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#ca564d">✗</text>
+<text x="30.8" y="171.5" textLength="646.8" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">The host is already running with audio on, and --no-audio applies only when a</text>
+<text x="30.8" y="189.5" textLength="655.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">host starts. To restart it without audio: bspeak host delete, then bspeak host</text>
+<text x="30.8" y="207.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">post --no-audio.</text>
+<text x="14" y="243.5" textLength="260.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">$ bspeak --room Studio host get</text>
+<text x="14" y="261.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#ca564d">✗</text>
+<text x="30.8" y="261.5" textLength="621.6" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">No b-speak room answered for &apos;Studio&apos;. Tried: discovery: no rooms answered</text>
+<text x="30.8" y="279.5" textLength="621.6" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">within 2 s. Check that the room is shared on the network (on that machine:</text>
+<text x="30.8" y="297.5" textLength="630" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">bspeak host patch --network on) and that its firewall allows TCP 47474 (and</text>
+<text x="30.8" y="315.5" textLength="210" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">UDP 47474 for discovery).</text>
+<text x="14" y="351.5" textLength="260.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">$ bspeak skill install --claude</text>
+<text x="14" y="369.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#ca564d">✗</text>
+<text x="30.8" y="369.5" textLength="302.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">Could not install the b-speak skill.</text>
+<text x="30.8" y="387.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">This</text>
+<text x="72.8" y="387.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">build</text>
+<text x="123.2" y="387.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">has</text>
+<text x="156.8" y="387.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">no</text>
+<text x="182" y="387.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">bundled</text>
+<text x="249.2" y="387.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">skill</text>
+<text x="299.6" y="387.5" textLength="352.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">(/home/you/src/b-speak/bin/skill/b-speak).</text>
+</g>
+</svg>

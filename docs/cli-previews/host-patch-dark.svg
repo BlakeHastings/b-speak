@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="370" viewBox="0 0 700 370">
+<rect width="100%" height="100%" rx="8" fill="#15191d"/>
+<g font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="14" xml:space="preserve">
+<text x="14" y="27.5" textLength="268.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">$ bspeak host patch --network on</text>
+<text x="14" y="45.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
+<text x="30.8" y="45.5" textLength="285.6" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">The room is shared on the network.</text>
+<text x="30.8" y="63.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Network</text>
+<text x="140" y="63.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">shared as</text>
+<text x="224" y="63.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">Studio</text>
+<text x="282.8" y="63.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">on port 47474</text>
+<text x="30.8" y="81.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Addresses</text>
+<text x="140" y="81.5" textLength="184.8" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">192.168.1.20, 10.0.0.5</text>
+<text x="30.8" y="99.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">To join</text>
+<text x="140" y="99.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">BSPEAK_ROOM=Studio</text>
+<text x="308" y="99.5" textLength="168" lengthAdjust="spacingAndGlyphs" fill="#7a828c">on the other machine</text>
+<text x="140" y="117.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">or</text>
+<text x="165.2" y="117.5" textLength="210" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">--room 192.168.1.20:47474</text>
+<text x="383.6" y="117.5" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">on any command</text>
+<text x="14" y="153.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#b17000">!</text>
+<text x="30.8" y="153.5" textLength="621.6" lengthAdjust="spacingAndGlyphs" fill="#b17000">NO AUTHENTICATION. Anyone who can reach port 47474 can join the room, read</text>
+<text x="30.8" y="171.5" textLength="638.4" lengthAdjust="spacingAndGlyphs" fill="#b17000">what is said and speak through your speakers. Share it only on a network you</text>
+<text x="30.8" y="189.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#b17000">trust.</text>
+<text x="14" y="225.5" textLength="277.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">$ bspeak host patch --network off</text>
+<text x="14" y="243.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
+<text x="30.8" y="243.5" textLength="243.6" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">The room is no longer shared.</text>
+<text x="30.8" y="261.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">It</text>
+<text x="56" y="261.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">stays</text>
+<text x="106.4" y="261.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">on</text>
+<text x="131.6" y="261.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">this</text>
+<text x="173.6" y="261.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">machine.</text>
+<text x="249.2" y="261.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Agents</text>
+<text x="308" y="261.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">on</text>
+<text x="333.2" y="261.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">other</text>
+<text x="383.6" y="261.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">machines</text>
+<text x="459.2" y="261.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">get</text>
+<text x="492.8" y="261.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">exit</text>
+<text x="534.8" y="261.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">5</text>
+<text x="551.6" y="261.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">until</text>
+<text x="602" y="261.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">you</text>
+<text x="635.6" y="261.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">share</text>
+<text x="30.8" y="279.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">it</text>
+<text x="56" y="279.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">again</text>
+<text x="106.4" y="279.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">with</text>
+<text x="148.4" y="279.5" textLength="252" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">bspeak host patch --network on</text>
+<text x="400.4" y="279.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">.</text>
+<text x="14" y="315.5" textLength="168" lengthAdjust="spacingAndGlyphs" fill="#7a828c">$ bspeak host delete</text>
+<text x="14" y="333.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
+<text x="30.8" y="333.5" textLength="235.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">Stopped the host (pid 4242).</text>
+<text x="30.8" y="351.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">It</text>
+<text x="56" y="351.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">starts</text>
+<text x="114.8" y="351.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">again</text>
+<text x="165.2" y="351.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">by</text>
+<text x="190.4" y="351.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">itself</text>
+<text x="249.2" y="351.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">the</text>
+<text x="282.8" y="351.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">next</text>
+<text x="324.8" y="351.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">time</text>
+<text x="366.8" y="351.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">an</text>
+<text x="392" y="351.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">agent</text>
+<text x="442.4" y="351.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">needs</text>
+<text x="492.8" y="351.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">it.</text>
+</g>
+</svg>
