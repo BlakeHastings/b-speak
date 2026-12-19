@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Fixes go into the next release. Only the latest stable release (and the rolling `edge` build) gets them, so update with `bspeak update` or by rerunning the install line.
+Fixes go into the next release. Only the latest stable release (and the rolling `edge` and `nightly` builds) gets them, so update with `bspeak update` or by rerunning the install line.
 
 ## Reporting a vulnerability
 

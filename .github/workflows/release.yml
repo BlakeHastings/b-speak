@@ -1,19 +1,25 @@
 name: release
 
-# Three triggers, two things to publish.
-#   - Push to main: test, then release-please. When the push merged release-please's Release PR, release-please
-#     tags vX.Y.Z, writes CHANGELOG.md and creates a draft release; this run builds every platform, attaches the
-#     archives and SHA256SUMS and publishes it as latest. It happens in this same run because a tag or release
-#     created with GITHUB_TOKEN starts no other workflow. Any other push publishes nothing: build and publish are
-#     skipped and the run stays green. Stable releases stay manual: merge the Release PR when it's time.
-#   - Nightly (schedule) and workflow_dispatch: replace the rolling "edge" prerelease (never latest) with a build
-#     of the ref's HEAD (main, for the schedule). When the edge release already points at that commit (its
-#     target_commitish, which scripts/publish-release.sh sets), nothing changed: the run skips the tests, the
-#     build and the publish, so edge installs never see a pointless update.
-#     GitHub runs schedules only from the default branch, and turns them off in a repository with no activity
-#     for 60 days; re-enable the workflow under Actions if that happens. A dispatch from another branch builds
-#     that branch: give it a throwaway edge-tag, and delete that release and tag after.
-#   - A v* tag pushed by hand still publishes a stable release, as before.
+# Three channels, each published by this workflow after the tests pass.
+#   - Push to main (every merge): test, then release-please, then replace the rolling "edge" prerelease (never
+#     latest) with a build of the pushed commit.
+#     When the push merged release-please's Release PR, release-please tags vX.Y.Z, writes CHANGELOG.md and creates
+#     a draft release; this run builds every platform once, attaches the archives and SHA256SUMS to that release and
+#     publishes it as latest, then publishes the same archives as edge, so edge is never behind stable. It happens
+#     in this same run because a tag or release created with GITHUB_TOKEN starts no other workflow. Stable releases
+#     stay manual: merge the Release PR when it's time; nothing merges it automatically.
+#   - Nightly (schedule): replace the rolling "nightly" prerelease (never latest) with a build of main's HEAD. When
+#     the nightly release already points at that commit (its target_commitish, which scripts/publish-release.sh
+#     sets), nothing changed: the run skips the tests, the build and the publish, so nightly installs never see a
+#     pointless update. GitHub runs schedules only from the default branch, and turns them off in a repository with
+#     no activity for 60 days; re-enable the workflow under Actions if that happens.
+#   - workflow_dispatch: publish either rolling channel by hand. "channel" picks edge (always publishes) or nightly
+#     (skips when unchanged, like the schedule); "edge-tag" names the tag, empty meaning the channel's own tag. A
+#     dispatch from another branch builds that branch: give it a throwaway edge-tag, and delete that release and tag
+#     after.
+#   - A v* tag pushed by hand still publishes a stable release, as before (and does not touch edge).
+# Edge and nightly built from the same commit carry the same version (MinVer reads it from the commit), so an
+# install that switches between them sees no update until a newer build ships.
 on:
   push:
     branches: [main]
@@ -22,13 +28,21 @@ on:
     - cron: '0 8 * * *' # 08:00 UTC, the middle of the night in US time zones
   workflow_dispatch:
     inputs:
-      edge-tag:
-        description: Publish the edge build under this tag. Keep "edge"; use a throwaway name only to try the workflow, and delete it after.
+      channel:
+        description: The rolling channel to publish. edge always publishes; nightly skips when its release is already built from this commit.
+        type: choice
+        options: [edge, nightly]
         default: edge
+      edge-tag:
+        description: The tag to publish under. Leave empty for the channel's own tag (edge or nightly); use a throwaway name only to try the workflow, and delete it after.
+        default: ''
 
-# One run at a time per ref, never cancelled half way: a cancelled stable run would leave a draft without assets.
+# One run at a time per ref and rolling channel, never cancelled half way: a cancelled stable run would leave a draft
+# without assets, and two runs replacing the same rolling release would delete each other's staging drafts. Pushes
+# (and edge dispatches) queue behind each other, a newer queued one replacing an older one; the nightly (schedule or
+# nightly dispatch) queues on its own, so a burst of merges can't cancel it.
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.ref }}-${{ (github.event_name == 'schedule' || inputs.channel == 'nightly') && 'nightly' || 'edge' }}
   cancel-in-progress: false
 
 permissions:
@@ -36,9 +50,9 @@ permissions:
   pull-requests: write
 
 jobs:
-  # Nightly and dispatch only: is there anything new to publish on edge?
-  edge-changed:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+  # The nightly (schedule, or a dispatch of the nightly channel) only: is there anything new to publish?
+  nightly-changed:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.channel == 'nightly')
     runs-on: ubuntu-latest
     outputs:
       changed: ${{ steps.check.outputs.changed }}
@@ -46,22 +60,22 @@ jobs:
       - id: check
         env:
           GH_TOKEN: ${{ github.token }}
-          EDGE_TAG: ${{ inputs.edge-tag || 'edge' }}
+          TAG: ${{ inputs.edge-tag || 'nightly' }}
         run: |
-          # The commit the published edge release was built from, or nothing when there is no such release yet.
-          current=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$EDGE_TAG" --jq .target_commitish 2> /dev/null || true)
+          # The commit the published release was built from, or nothing when there is no such release yet.
+          current=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .target_commitish 2> /dev/null || true)
           if [ "$current" = "$GITHUB_SHA" ]; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "The $EDGE_TAG release is already built from $GITHUB_SHA. Nothing to publish."
+            echo "The $TAG release is already built from $GITHUB_SHA. Nothing to publish."
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
-            echo "The $EDGE_TAG release is built from ${current:-nothing}; publishing $GITHUB_SHA."
+            echo "The $TAG release is built from ${current:-nothing}; publishing $GITHUB_SHA."
           fi
 
   test:
-    needs: edge-changed
-    # Skipped (not failed) when edge is already up to date, and with it everything after.
-    if: ${{ !cancelled() && (needs.edge-changed.result == 'skipped' || needs.edge-changed.outputs.changed == 'true') }}
+    needs: nightly-changed
+    # Skipped (not failed) when nightly is already up to date, and with it everything after.
+    if: ${{ !cancelled() && (needs.nightly-changed.result == 'skipped' || needs.nightly-changed.outputs.changed == 'true') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -79,7 +93,7 @@ jobs:
   release-please:
     needs: test
     # The explicit status check matters: an if: without one gets an implicit success(), which is false whenever any
-    # job upstream was skipped, and edge-changed is skipped on every push. Every job below a skippable one needs it.
+    # job upstream was skipped, and nightly-changed is skipped on every push. Every job below a skippable one needs it.
     if: ${{ !cancelled() && needs.test.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     outputs:
@@ -101,28 +115,38 @@ jobs:
       channel: ${{ steps.plan.outputs.channel }}
       tag: ${{ steps.plan.outputs.tag }}
       sha: ${{ steps.plan.outputs.sha }}
+      also-edge: ${{ steps.plan.outputs.also-edge }}
     steps:
       - id: plan
         env:
           RELEASE_CREATED: ${{ needs.release-please.outputs.release_created }}
           RP_TAG: ${{ needs.release-please.outputs.tag_name }}
           RP_SHA: ${{ needs.release-please.outputs.sha }}
-          EDGE_TAG: ${{ inputs.edge-tag || 'edge' }}
+          DISPATCH_CHANNEL: ${{ inputs.channel }}
+          DISPATCH_TAG: ${{ inputs.edge-tag }}
         run: |
+          also_edge=
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             channel=stable; tag="$GITHUB_REF_NAME"; sha="$GITHUB_SHA"
           elif [ "$RELEASE_CREATED" = true ]; then
-            channel=stable; tag="$RP_TAG"; sha="$RP_SHA"
-          elif [ "$GITHUB_EVENT_NAME" = schedule ] || [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
-            channel=edge; tag="$EDGE_TAG"; sha="$GITHUB_SHA"
+            # The merge of the Release PR is a merge too: the same archives also become edge.
+            channel=stable; tag="$RP_TAG"; sha="$RP_SHA"; also_edge=edge
+          elif [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            channel=nightly; tag=nightly; sha="$GITHUB_SHA"
+          elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            channel="$DISPATCH_CHANNEL"; tag="${DISPATCH_TAG:-$DISPATCH_CHANNEL}"; sha="$GITHUB_SHA"
+          elif [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+            channel=edge; tag=edge; sha="$GITHUB_SHA"
           else
-            # A push that did not merge the Release PR. Edge is published nightly, so there is nothing to do.
             channel=none; tag=; sha=
           fi
-          echo "channel=$channel" >> "$GITHUB_OUTPUT"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          if [ "$channel" = none ]; then echo "Nothing to publish."; else echo "Publishing $channel as $tag from $sha"; fi
+          {
+            echo "channel=$channel"
+            echo "tag=$tag"
+            echo "sha=$sha"
+            echo "also-edge=$also_edge"
+          } >> "$GITHUB_OUTPUT"
+          if [ "$channel" = none ]; then echo "Nothing to publish."; else echo "Publishing $channel as $tag from $sha${also_edge:+, and as $also_edge}"; fi
 
   build:
     needs: plan
@@ -205,3 +229,12 @@ jobs:
           SHA: ${{ needs.plan.outputs.sha }}
           VERSION: ${{ steps.sums.outputs.version }}
         run: bash scripts/publish-release.sh "$CHANNEL" "$TAG" "$SHA" dist "$VERSION"
+      - name: Publish the same build as edge
+        # Only after the stable release is out: a merge of the Release PR refreshes edge with the stable build.
+        if: ${{ needs.plan.outputs.also-edge != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.also-edge }}
+          SHA: ${{ needs.plan.outputs.sha }}
+          VERSION: ${{ steps.sums.outputs.version }}
+        run: bash scripts/publish-release.sh edge "$TAG" "$SHA" dist "$VERSION"

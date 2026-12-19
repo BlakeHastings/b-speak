@@ -59,7 +59,7 @@ public sealed record UpdateNews(string From, string? Link)
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
     }
 
-    /// <summary>The release notes for a tagged release, or the commit history up to this build for an edge build.</summary>
+    /// <summary>The release notes for a tagged release, or the commit history up to this build for an edge or nightly build.</summary>
     public static string? LinkFor(string version, string repo)
     {
         if (!version.Contains('-')) return $"https://github.com/{repo}/releases/tag/v{version}";

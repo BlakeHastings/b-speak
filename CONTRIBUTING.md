@@ -56,7 +56,7 @@ Versions follow [Semantic Versioning](https://semver.org/). release-please picks
 - A `feat` still bumps the **minor**: 0.3.1 to 0.4.0.
 - A `fix` bumps the **patch**: 0.3.1 to 0.3.2.
 
-The tag is the version. release-please tags `vX.Y.Z` (no component in the tag) and MinVer reads the same tag when the release is built; the release workflow fails if they disagree. Builds between releases are `X.Y.(Z+1)-alpha.0.N` and go out on the edge channel.
+The tag is the version. release-please tags `vX.Y.Z` (no component in the tag) and MinVer reads the same tag when the release is built; the release workflow fails if they disagree. Builds between releases are `X.Y.(Z+1)-alpha.0.N` and go out on the edge and nightly channels.
 
 ## Everything you write may end up public
 
@@ -78,7 +78,10 @@ Write the two marker words (`BEGIN_COMMIT_OVERRIDE` and `END_COMMIT_OVERRIDE`) o
 ## Merging and releasing
 
 - **Merge method: squash merge, with the PR title as the commit title.** The repository allows squash merging only, uses the PR title as the default squash commit message, and deletes the branch after merge. The `main` ruleset requires a pull request, an approving review from a code owner ([.github/CODEOWNERS](.github/CODEOWNERS)), and passing `test` and `title` checks; it blocks force pushes and deleting the branch. Repository admins can bypass the review and checks on a pull request (needed for release-please's Release PR, whose checks GitHub does not run), but cannot push to `main` directly.
-- Every push to main runs `.github/workflows/release.yml`: tests, then release-please. A push publishes nothing else unless it merged the Release PR.
-  - release-please keeps a Release PR (`chore(main): release X.Y.Z`) open, with the version and changelog it would publish. Merge it when you want a stable release. That tags `vX.Y.Z`, commits CHANGELOG.md, and the same run publishes the stable release with archives for every platform and `SHA256SUMS`.
-  - Every night at 08:00 UTC the same workflow replaces the rolling `edge` prerelease with a build of main, after the tests pass. When the edge release already points at main's HEAD it does nothing. Installs with `updates.channel` set to `edge` pick it up. To publish edge sooner, run the workflow by hand (workflow_dispatch) on main.
+- b-speak has three channels, all published by `.github/workflows/release.yml` after the tests pass:
+  - **edge**: every push to main (every merge) runs the tests, then release-please, then replaces the rolling `edge` prerelease with a build of that commit. Installs with `updates.channel` set to `edge` pick it up.
+  - **nightly**: every night at 08:00 UTC the same workflow replaces the rolling `nightly` prerelease with a build of main. When the nightly release already points at main's HEAD it does nothing. Installs with `updates.channel` set to `nightly` pick it up.
+  - **stable**: release-please keeps a Release PR (`chore(main): release X.Y.Z`) open, with the version and changelog it would publish. Merge it when you want a stable release; nothing merges it automatically. That tags `vX.Y.Z`, commits CHANGELOG.md, and the same run publishes the stable release with archives for every platform and `SHA256SUMS`, then publishes the same archives as `edge`, so edge is never behind stable.
+  - Edge and nightly built from the same commit have the same version, so switching between them offers no update until a newer build ships.
+  - To publish a rolling channel by hand, run the workflow (workflow_dispatch) on main and pick `edge` or `nightly` as its channel. To try the workflow from a branch, also give it a throwaway `edge-tag` (any name not starting with `v`), and delete that release and tag afterwards.
 - Don't push `v*` tags or create releases by hand. release-please owns them.

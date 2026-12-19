@@ -37,12 +37,12 @@
 { "updates": { "channel": "stable", "auto": true } }
 ```
 
-- `channel`: `stable` (tagged releases, the default) or `edge` (a nightly build of main, published only on nights when main has changed and its tests pass).
+- `channel`: `stable` (tagged releases, the default), `edge` (a build of every merge to main, once its tests pass) or `nightly` (a build of main once a night, published only on nights when main has changed and its tests pass). On `edge` and `nightly` you also get a stable release when it is newer than the channel's build. Edge and nightly built from the same commit have the same version, so switching between them installs nothing until a newer build ships.
 - `auto`: `false` to be asked instead. The agent's first command (`bspeak brief get`) then tells it to ask you, and it runs `bspeak update` if you agree.
 
 The host checks for a new release once a day and downloads it in the background. It installs it only when nobody is using b-speak: when the host stops because the room is empty, or when you run `bspeak host delete`. Never in the middle of a conversation. The next time an agent joins, its brief says what changed. If anything goes wrong, b-speak stays on the version it had and says so. You can also run `bspeak update` yourself, or rerun the install line.
 
-Going from `edge` back to `stable` never installs an older version: you stay on the edge build until a newer stable release ships. Copies built from source never update themselves; use git.
+Switching channel never installs an older version: going from `edge` or `nightly` back to `stable`, you stay on your build until a newer stable release ships, and going from `edge` to `nightly` (usually a little behind it) you stay on the edge build until a newer nightly ships. Copies built from source never update themselves; use git.
 
 ## Diagnostics
 
