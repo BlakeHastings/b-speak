@@ -8,6 +8,14 @@
     <MinVerTagPrefix>v</MinVerTagPrefix>
     <MinVerMinimumMajorMinor>0.1</MinVerMinimumMajorMinor>
   </PropertyGroup>
+  <!--
+    No reflection-based JSON, in development and tests as in a trimmed release (where trimming turns it off anyway):
+    every type b-speak reads or writes as JSON has source-generated metadata, and a type that lacks it fails here,
+    in a test, rather than for a user. The turn-taking evaluation tool is not shipped and keeps reflection.
+  -->
+  <PropertyGroup Condition="!$(MSBuildProjectName.StartsWith('BSpeak.TurnEval'))">
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="MinVer" Version="8.0.0" PrivateAssets="all" />
   </ItemGroup>

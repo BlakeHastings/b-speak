@@ -71,7 +71,7 @@ internal static class PersonOutput
             Screens.Print(Screens.ConfigBroken(Term.Out, Profile.ConfigPath, ex.Message));
             return ExitCodes.Usage;
         }
-        var changed = Screens.Changed(JsonSerializer.SerializeToNode(config, Profile.Json), JsonSerializer.SerializeToNode(new BSpeakConfig(), Profile.Json));
+        var changed = Screens.Changed(JsonSerializer.SerializeToNode(config, Profile.Json.Info<BSpeakConfig>()), JsonSerializer.SerializeToNode(new BSpeakConfig(), Profile.Json.Info<BSpeakConfig>()));
         Screens.Print(Screens.Config(Term.Out, Path.GetFullPath(Profile.ConfigPath), changed));
         return ExitCodes.Ok;
     }

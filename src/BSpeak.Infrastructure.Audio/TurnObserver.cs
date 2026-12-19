@@ -30,34 +30,28 @@ public sealed class TurnObserver : ICaptureObserver, IDisposable
         if (recorder is null) return;
         var o = options ?? new AudioOptions();
         var stats = metrics.Snapshot();
-        recorder.Event(new
-        {
-            type = "session",
-            sample = 0L,
-            at = DateTimeOffset.UtcNow,
-            version = FormatVersion,
-            sampleRate = SessionRecorder.SampleRate,
-            windowSamples = Endpointer.WindowSamples,
-            wav = Path.GetFileName(recorder.WavPath),
-            audio = o.MuteMicWhilePlaying
+        recorder.Event(new SessionHeader(
+            "session",
+            0L,
+            DateTimeOffset.UtcNow,
+            FormatVersion,
+            SessionRecorder.SampleRate,
+            Endpointer.WindowSamples,
+            Path.GetFileName(recorder.WavPath),
+            o.MuteMicWhilePlaying
                 ? "endpointer input: 16 kHz mono float32, zeroed while agent audio plays (muteMicWhilePlaying)"
                 : "endpointer input: 16 kHz mono float32",
-            endpointer = new
-            {
+            new EndpointerSettings(
                 o.OnsetThreshold, o.OffsetThreshold, o.OnsetMs, o.MinSpeechMs, o.EndOfTurnSilenceMs,
-                o.PreRollMs, o.MaxUtteranceSeconds, o.MuteMicWhilePlaying, o.DeviceSampleRate,
-            },
-            heuristics = new { stats.CutOffWindowSeconds, stats.TalkedOverWindowSeconds },
-            bargeIn = new { duckDb = o.BargeInDuckDb },
-            floor = floor is null ? null : new
-            {
-                rule = floor.UsesSmartTurn ? "smart-turn" : "fallback",
+                o.PreRollMs, o.MaxUtteranceSeconds, o.MuteMicWhilePlaying, o.DeviceSampleRate),
+            new HeuristicSettings(stats.CutOffWindowSeconds, stats.TalkedOverWindowSeconds),
+            new BargeInSettings(o.BargeInDuckDb),
+            floor is null ? null : new FloorSettings(
+                floor.UsesSmartTurn ? "smart-turn" : "fallback",
                 floor.FallbackReason,
                 floor.Options.MinSilenceMs, floor.Options.Threshold, floor.Options.RecheckMs, floor.Options.CapMs,
-                capFrom = "ship",
-                floor.Options.FallbackGapMs,
-            },
-        });
+                "ship",
+                floor.Options.FallbackGapMs)));
     }
 
     public TurnMetrics Metrics => _metrics;
@@ -75,21 +69,21 @@ public sealed class TurnObserver : ICaptureObserver, IDisposable
         {
             case EndpointKind.Onset:
                 _metrics.Onset(Seconds(end));
-                _recorder?.Event(new { type = "onset", sample = end, at = DateTimeOffset.UtcNow });
+                _recorder?.Event(new SampleEvent("onset", end, DateTimeOffset.UtcNow));
                 break;
             case EndpointKind.Confirmed:
-                _recorder?.Event(new { type = "confirmed", sample = end, at = DateTimeOffset.UtcNow });
+                _recorder?.Event(new SampleEvent("confirmed", end, DateTimeOffset.UtcNow));
                 break;
             case EndpointKind.Committed:
                 var id = ++_utterances;
                 lock (_awaitingTranscript) _awaitingTranscript.Enqueue((id, end));
                 var verdict = _metrics.Committed(Seconds(end));
-                _recorder?.Event(new { type = "committed", sample = end, at = DateTimeOffset.UtcNow, utterance = id, startSample = end - result.Audio!.Length });
+                _recorder?.Event(new CommittedEvent("committed", end, DateTimeOffset.UtcNow, id, end - result.Audio!.Length));
                 if (verdict is not null) Report(verdict, end, id);
                 break;
             case EndpointKind.Abandoned:
                 _metrics.Abandoned(Seconds(end));
-                _recorder?.Event(new { type = "abandoned", sample = end, at = DateTimeOffset.UtcNow });
+                _recorder?.Event(new SampleEvent("abandoned", end, DateTimeOffset.UtcNow));
                 break;
         }
     }
@@ -100,12 +94,12 @@ public sealed class TurnObserver : ICaptureObserver, IDisposable
         if (verdict.Kind == TurnVerdictKind.ProbableCutOff)
         {
             _logger.LogInformation("[turns] probable cut-off: resumed {Seconds:F1} s after commit", verdict.SecondsAfterCommit);
-            _recorder?.Event(new { type = "probable-cut-off", sample, at = DateTimeOffset.UtcNow, utterance, resumedAfterSeconds = seconds });
+            _recorder?.Event(new CutOffEvent("probable-cut-off", sample, DateTimeOffset.UtcNow, utterance, seconds));
         }
         else
         {
             _logger.LogInformation("[turns] probable talked-over: an agent started {Seconds:F1} s after commit and you talked over it", verdict.SecondsAfterCommit);
-            _recorder?.Event(new { type = "probable-talked-over", sample, at = DateTimeOffset.UtcNow, utterance, agentStartedAfterSeconds = seconds });
+            _recorder?.Event(new TalkedOverEvent("probable-talked-over", sample, DateTimeOffset.UtcNow, utterance, seconds));
         }
     }
 
@@ -114,7 +108,7 @@ public sealed class TurnObserver : ICaptureObserver, IDisposable
         (int Utterance, long Sample) pending;
         lock (_awaitingTranscript)
             if (!_awaitingTranscript.TryDequeue(out pending)) return;
-        _recorder?.Event(new { type = "transcript", sample = pending.Sample, at = DateTimeOffset.UtcNow, utterance = pending.Utterance, text, arrivedAtSample = Samples });
+        _recorder?.Event(new TranscriptEvent("transcript", pending.Sample, DateTimeOffset.UtcNow, pending.Utterance, text, Samples));
     }
 
     /// <summary>
@@ -125,20 +119,18 @@ public sealed class TurnObserver : ICaptureObserver, IDisposable
     public void FloorReleased(FloorRelease release)
     {
         _metrics.FloorReleased(release.Reason);
-        _recorder?.Event(new
-        {
-            type = "floor-released",
-            sample = (release.Window + 1) * Endpointer.WindowSamples,
-            at = DateTimeOffset.UtcNow,
-            reason = release.Reason switch
+        _recorder?.Event(new FloorReleasedEvent(
+            "floor-released",
+            (release.Window + 1) * Endpointer.WindowSamples,
+            DateTimeOffset.UtcNow,
+            release.Reason switch
             {
                 FloorReleaseReason.SmartTurn => "smart-turn",
                 FloorReleaseReason.Cap => "cap",
                 _ => "fallback",
             },
-            probability = release.Probability is { } p ? Math.Round(p, 4) : (double?)null,
-            checkedAtSample = (release.CheckedWindow + 1) * Endpointer.WindowSamples,
-        });
+            release.Probability is { } p ? Math.Round(p, 4) : (double?)null,
+            (release.CheckedWindow + 1) * Endpointer.WindowSamples));
     }
 
     /// <summary>Agent playback from the room's event log, stamped with the capture clock when it is seen.</summary>
@@ -149,15 +141,15 @@ public sealed class TurnObserver : ICaptureObserver, IDisposable
         {
             case PlaybackStarted p:
                 _metrics.AgentStarted(Seconds(now));
-                _recorder?.Event(new { type = "playback-started", sample = now, at = DateTimeOffset.UtcNow, speechId = p.SpeechId, participant = p.Participant });
+                _recorder?.Event(new PlaybackEvent("playback-started", now, DateTimeOffset.UtcNow, p.SpeechId, p.Participant));
                 break;
             case PlaybackFinished f:
                 _metrics.AgentStopped(Seconds(now));
-                _recorder?.Event(new { type = "playback-finished", sample = now, at = DateTimeOffset.UtcNow, speechId = f.SpeechId, participant = f.Participant });
+                _recorder?.Event(new PlaybackEvent("playback-finished", now, DateTimeOffset.UtcNow, f.SpeechId, f.Participant));
                 break;
             case SpeechInterrupted i:
                 _metrics.AgentStopped(Seconds(now));
-                _recorder?.Event(new { type = "playback-interrupted", sample = now, at = DateTimeOffset.UtcNow, speechId = i.SpeechId, participant = i.Participant, heardThrough = i.HeardThrough });
+                _recorder?.Event(new PlaybackInterruptedEvent("playback-interrupted", now, DateTimeOffset.UtcNow, i.SpeechId, i.Participant, i.HeardThrough));
                 break;
         }
     }
@@ -188,7 +180,7 @@ public sealed class TurnObserver : ICaptureObserver, IDisposable
     {
         if (_recorder is null) return;
         var stats = _metrics.Snapshot();
-        _recorder.Event(new { type = "end", sample = Samples, at = DateTimeOffset.UtcNow, stats.Commits, stats.BargeIns, stats.ProbableCutOffs, stats.ProbableTalkedOver, stats.NoiseBargeIns, stats.FloorReleases });
+        _recorder.Event(new EndEvent("end", Samples, DateTimeOffset.UtcNow, stats.Commits, stats.BargeIns, stats.ProbableCutOffs, stats.ProbableTalkedOver, stats.NoiseBargeIns, stats.FloorReleases));
         _recorder.Dispose();
     }
 }

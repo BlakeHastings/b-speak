@@ -38,7 +38,7 @@ public sealed record RoomSummary(bool Running, string? Where = null, IReadOnlyLi
 /// <summary>b-speak changed version since the welcome last showed: from what, and where to read what changed.</summary>
 public sealed record UpdateNews(string From, string? Link)
 {
-    private sealed record Seen(string Version);
+    internal sealed record Seen(string Version);
 
     private static string SeenPath => Path.Combine(Profile.Home, "welcome.json");
 
@@ -50,10 +50,10 @@ public sealed record UpdateNews(string From, string? Link)
     {
         try
         {
-            var seen = File.Exists(SeenPath) ? JsonSerializer.Deserialize<Seen>(File.ReadAllText(SeenPath), Profile.Json)?.Version : null;
+            var seen = File.Exists(SeenPath) ? JsonSerializer.Deserialize(File.ReadAllText(SeenPath), Json.Options.Info<Seen>())?.Version : null;
             if (seen == current) return null;
             Directory.CreateDirectory(Profile.Home);
-            File.WriteAllText(SeenPath, JsonSerializer.Serialize(new Seen(current), Profile.Json));
+            File.WriteAllText(SeenPath, JsonSerializer.Serialize(new Seen(current), Json.Options.Info<Seen>()));
             return seen is not null && Updates.IsNewer(current, seen) ? new UpdateNews(seen, LinkFor(current, repo)) : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }

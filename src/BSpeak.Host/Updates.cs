@@ -79,14 +79,14 @@ public sealed class InstallInfo
 
     public static InstallInfo Load()
     {
-        try { return File.Exists(Path) ? JsonSerializer.Deserialize<InstallInfo>(File.ReadAllText(Path), Profile.Json) ?? new() : new(); }
+        try { return File.Exists(Path) ? Profile.FromJson<InstallInfo>(File.ReadAllText(Path)) ?? new() : new(); }
         catch { return new(); }
     }
 
     public void Save()
     {
         Directory.CreateDirectory(Profile.Home);
-        File.WriteAllText(Path, JsonSerializer.Serialize(this, Profile.Json));
+        File.WriteAllText(Path, Profile.ToJson(this));
     }
 }
 
@@ -177,7 +177,7 @@ public sealed record UpdateProgress(UpdateStage Stage, long Bytes = 0, long? Tot
 /// <summary>Finds newer releases on GitHub and installs them in place.</summary>
 public static class Updates
 {
-    private sealed record Cache(string Latest, string Url, DateTimeOffset CheckedAt, string? Channel = null);
+    internal sealed record Cache(string Latest, string Url, DateTimeOffset CheckedAt, string? Channel = null);
 
     private static string CachePath => Path.Combine(Profile.Home, "update.json");
     private static string StagingRoot => Path.Combine(Profile.Home, "staging");
@@ -315,7 +315,7 @@ public static class Updates
                 var release = await FindAsync(options, ct);
                 cache = new Cache(release.Version, release.NotesUrl(options.Repo), DateTimeOffset.UtcNow, channel);
                 Directory.CreateDirectory(Profile.Home);
-                File.WriteAllText(CachePath, JsonSerializer.Serialize(cache, Profile.Json));
+                File.WriteAllText(CachePath, Profile.ToJson(cache));
             }
             catch { /* offline, rate limited, or a release half published: keep what we had */ }
         }
@@ -363,7 +363,7 @@ public static class Updates
 
     private static Cache? ReadCache()
     {
-        try { return File.Exists(CachePath) ? JsonSerializer.Deserialize<Cache>(File.ReadAllText(CachePath), Profile.Json) : null; }
+        try { return File.Exists(CachePath) ? Profile.FromJson<Cache>(File.ReadAllText(CachePath)) : null; }
         catch { return null; }
     }
 
@@ -431,10 +431,13 @@ public static class Updates
         return ParseRelease(json);
     }
 
+    /// <summary>GitHub's own JSON: the serializer's defaults, with names as <see cref="Release"/> spells them.</summary>
+    private static readonly JsonSerializerOptions GitHubJson = new() { TypeInfoResolver = HostJson.Default };
+
     /// <summary>Reads a GitHub release response.</summary>
     public static Release ParseRelease(string json)
     {
-        var release = JsonSerializer.Deserialize<Release>(json) ?? throw new InvalidDataException("Empty release.");
+        var release = JsonSerializer.Deserialize(json, GitHubJson.Info<Release>()) ?? throw new InvalidDataException("Empty release.");
         return release with { Assets = release.Assets ?? [] };
     }
 
@@ -479,7 +482,7 @@ public static class Updates
         {
             if (!Directory.Exists(StagingRoot)) return null;
             return Directory.EnumerateFiles(StagingRoot, "staged.json", SearchOption.AllDirectories)
-                .Select(f => { try { return JsonSerializer.Deserialize<StagedUpdate>(File.ReadAllText(f), Profile.Json); } catch { return null; } })
+                .Select(f => { try { return Profile.FromJson<StagedUpdate>(File.ReadAllText(f)); } catch { return null; } })
                 .Where(s => s is not null && Directory.Exists(s.Files))
                 .OrderByDescending(s => s!.Version, Comparer<string>.Create(CompareVersions))
                 .FirstOrDefault();
@@ -557,7 +560,7 @@ public static class Updates
         progress?.Report(new UpdateProgress(UpdateStage.Unpacked, Count: Directory.EnumerateFiles(unpacked, "*", SearchOption.AllDirectories).Count()));
 
         var staged = new StagedUpdate(release.Version, UpdateChannel.Normalize(options.Channel), release.NotesUrl(options.Repo), unpacked, DateTimeOffset.UtcNow);
-        File.WriteAllText(Path.Combine(staging, "staged.json"), JsonSerializer.Serialize(staged, Profile.Json));
+        File.WriteAllText(Path.Combine(staging, "staged.json"), Profile.ToJson(staged));
         return staged;
     }
 
@@ -803,7 +806,7 @@ public static class Updates
         try
         {
             if (!File.Exists(RecordPath)) return null;
-            var record = JsonSerializer.Deserialize<AutoUpdateRecord>(File.ReadAllText(RecordPath), Profile.Json);
+            var record = Profile.FromJson<AutoUpdateRecord>(File.ReadAllText(RecordPath));
             File.Delete(RecordPath);
             return record;
         }
@@ -815,7 +818,7 @@ public static class Updates
         try
         {
             Directory.CreateDirectory(Profile.Home);
-            File.WriteAllText(RecordPath, JsonSerializer.Serialize(record, Profile.Json));
+            File.WriteAllText(RecordPath, Profile.ToJson(record));
         }
         catch { }
     }

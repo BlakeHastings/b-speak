@@ -6,6 +6,12 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <PropertyGroup>
+    <!-- Minimal API endpoints are generated at compile time, so they need no reflection and survive trimming. -->
+    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
+    <IsTrimmable>true</IsTrimmable>
+  </PropertyGroup>
+
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>

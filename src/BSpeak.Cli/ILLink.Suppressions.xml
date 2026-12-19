@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The trim warnings left in a release publish, each looked at and suppressed here, on the one member it is about.
+  NumSharp is kept whole (TrimmerRootAssembly in BSpeak.Cli.csproj), so trimming removes nothing from it.
+-->
+<linker>
+  <assembly fullname="NumSharp">
+    <!--
+      IL2075: Arrays.Create(Type, IEnumerable) finds a method on the runtime type of an object it is given. NumSharp is
+      kept whole, and KokoroSharp builds its tensors from typed arrays; the real Kokoro self-test of the trimmed build
+      runs through it.
+    -->
+    <type fullname="NumSharp.Utilities.Arrays">
+      <method name="Create">
+        <attribute fullname="System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessageAttribute">
+          <argument>ILLink</argument>
+          <argument>IL2075</argument>
+        </attribute>
+      </method>
+    </type>
+    <!-- IL2122: the debugger display proxy, named by a string. Only a debugger reads it. -->
+    <type fullname="NumSharp.NDArray">
+      <attribute fullname="System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessageAttribute">
+        <argument>ILLink</argument>
+        <argument>IL2122</argument>
+      </attribute>
+    </type>
+  </assembly>
+</linker>

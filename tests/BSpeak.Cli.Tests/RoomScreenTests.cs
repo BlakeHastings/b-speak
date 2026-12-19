@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using BSpeak.Cli.Tui;
 
 namespace BSpeak.Cli.Tests;
@@ -10,8 +11,14 @@ public sealed class RoomScreenTests
     private readonly RoomScreen _screen = new();
     private long _seq;
 
+    /// <summary>
+    /// The tests write events as anonymous objects, which only reflection can serialize; b-speak itself turns
+    /// reflection off, so the tests ask for it by name.
+    /// </summary>
+    internal static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web) { TypeInfoResolver = new DefaultJsonTypeInfoResolver() };
+
     private void On(string type, object data, int atSeconds = 0) =>
-        _screen.Apply(++_seq, T0.AddSeconds(atSeconds), type, JsonSerializer.SerializeToElement(data, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+        _screen.Apply(++_seq, T0.AddSeconds(atSeconds), type, JsonSerializer.SerializeToElement(data, Web));
 
     private string Row(string name) =>
         _screen.Render(T0.AddSeconds(30), 200, 40).Select(l => l.Plain).First(p => p.TrimStart('▶', ' ').StartsWith(name + " "));
@@ -74,7 +81,7 @@ public sealed class RoomScreenTests
                 userSpeaking = false,
                 participants = new[] { new { name = "Atlas", voice = "Harper", waiting = true }, new { name = "Nova", voice = "Maeve", waiting = false } },
             },
-        });
+        }, Web);
         _screen.Sync(host);
 
         Assert.Equal(["Atlas", "Nova"], _screen.Agents.Select(a => a.Name));
@@ -116,7 +123,7 @@ public sealed class RoomScreenTests
     [Fact]
     public void Replaying_the_same_events_twice_changes_nothing()
     {
-        var data = JsonSerializer.SerializeToElement(new { name = "Atlas", voice = "Miles" });
+        var data = JsonSerializer.SerializeToElement(new { name = "Atlas", voice = "Miles" }, Web);
         _screen.Apply(1, T0, "ParticipantJoined", data);
         _screen.Apply(1, T0, "ParticipantJoined", data);
         Assert.Single(_screen.Log);
@@ -199,7 +206,7 @@ public sealed class RoomDemoTests
     {
         var screen = RoomDemo.At(10, TimeZoneInfo.Utc);
         var kestrel = screen.ColorOf("Kestrel");
-        screen.Apply(screen.Cursor + 1, RoomDemo.Start, "ParticipantLeft", JsonSerializer.SerializeToElement(new { name = "Atlas" }));
+        screen.Apply(screen.Cursor + 1, RoomDemo.Start, "ParticipantLeft", JsonSerializer.SerializeToElement(new { name = "Atlas" }, RoomScreenTests.Web));
         Assert.Equal(kestrel, screen.ColorOf("Kestrel"));
     }
 }

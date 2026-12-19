@@ -25,12 +25,10 @@ public static class SelfTest
         try { return await check(); }
         catch (Exception ex)
         {
-            Console.WriteLine(Json.Of(new
-            {
-                ok = false,
-                error = ex.Message,
-                hint = "See the warnings above for which engine could not start. On Linux, b-speak needs libgomp1 (speech to text) and libasound2 (audio).",
-            }));
+            Console.WriteLine(Json.Of(new SelfTestFailed(
+                false,
+                ex.Message,
+                "See the warnings above for which engine could not start. On Linux, b-speak needs libgomp1 (speech to text) and libasound2 (audio).")));
             return ExitCodes.Rule;
         }
     }
@@ -52,7 +50,7 @@ public static class SelfTest
 
         var sentences = Domain.SpokenText.Sentences("Okay, I looked into it, and the flaky test was racing the session refresh. Want me to commit it?");
         var pieces = AudioPlayback.FirstAudioChunks(sentences[0]).Concat(sentences.Skip(1)).ToList();
-        var report = new List<object>();
+        var report = new List<DumpPiece>();
         for (var p = 0; p < pieces.Count; p++)
         {
             var raw = new List<float>();
@@ -73,16 +71,14 @@ public static class SelfTest
             while ((m = resampler.Drain(buffer)) > 0) rendered.AddRange(buffer[..m]);
             await File.WriteAllBytesAsync(Path.Combine(dir, $"piece{p}-raw.wav"), WavAudio.EncodePcm16(raw.ToArray(), 24_000));
             await File.WriteAllBytesAsync(Path.Combine(dir, $"piece{p}-rendered.wav"), WavAudio.EncodePcm16(rendered.ToArray(), config.Audio.DeviceSampleRate));
-            report.Add(new
-            {
-                text = pieces[p],
-                rawSpeechStartsMs = SpeechStartMs(raw, 24_000),
-                renderedSpeechStartsMs = SpeechStartMs(rendered, config.Audio.DeviceSampleRate),
-                rawSeconds = Math.Round(raw.Count / 24_000.0, 2),
-                renderedSeconds = Math.Round(rendered.Count / (double)config.Audio.DeviceSampleRate, 2),
-            });
+            report.Add(new DumpPiece(
+                pieces[p],
+                SpeechStartMs(raw, 24_000),
+                SpeechStartMs(rendered, config.Audio.DeviceSampleRate),
+                Math.Round(raw.Count / 24_000.0, 2),
+                Math.Round(rendered.Count / (double)config.Audio.DeviceSampleRate, 2)));
         }
-        Console.WriteLine(Json.Of(new { provider = tts.Active, dir, pieces = report }));
+        Console.WriteLine(Json.Of(new DumpOutput(tts.Active, dir, report)));
         return ExitCodes.Ok;
     }
 
@@ -208,19 +204,8 @@ public sealed record SelfTestResult(
     string? WhisperRuntime, string TtsProvider, IReadOnlyList<string> TtsSkipped, bool Played)
 {
     /// <summary>The JSON selftest and setup print: the same fields, in the same order, as they always have.</summary>
-    public object ToJson() => new
-    {
-        ok = Ok,
-        said = Said,
-        heard = Heard,
-        voice = Voice,
-        speechSeconds = SpeechSeconds,
-        voiceDetected = VoiceDetected,
-        turnDetected = TurnDetected,
-        loadMs = LoadMs, firstTtsMs = FirstTtsMs, ttsMs = TtsMs, shortTtsMs = ShortTtsMs, firstAudioMs = FirstAudioMs, firstSttMs = FirstSttMs, sttMs = SttMs,
-        whisperRuntime = WhisperRuntime,
-        ttsProvider = TtsProvider,
-        ttsSkipped = TtsSkipped,
-        played = Played,
-    };
+    internal SelfTestOutput ToJson() => new(
+        Ok, Said, Heard, Voice, SpeechSeconds, VoiceDetected, TurnDetected,
+        LoadMs, FirstTtsMs, TtsMs, ShortTtsMs, FirstAudioMs, FirstSttMs, SttMs,
+        WhisperRuntime, TtsProvider, TtsSkipped, Played);
 }
