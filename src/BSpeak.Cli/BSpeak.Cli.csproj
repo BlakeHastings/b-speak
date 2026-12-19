@@ -19,12 +19,56 @@
     <InternalsVisibleTo Include="BSpeak.Cli.Tests" />
   </ItemGroup>
 
+  <!--
+    Publishing for one runtime (dotnet publish -r <rid>) ships only that platform's native files. The packages
+    carry them for every platform and copy them all, which made a Windows download carry Linux and macOS
+    libraries it can never load. A publish without a runtime keeps everything.
+
+    _NativeRid is how Whisper.net names the folder it loads from: runtimes/<os>-<arch> for the CPU build and
+    runtimes/vulkan/<os>-<arch> for the GPU build, with "macos" where .NET says "osx".
+    _EspeakBinary is the espeak-ng executable KokoroSharp runs there: espeak/espeak-ng-<os>-<arch>.dll, with
+    "amd64" for x64. Where the package has none (linux-arm64) KokoroSharp runs a system espeak-ng instead.
+  -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <_NativeRid>$(RuntimeIdentifier.Replace('osx-', 'macos-'))</_NativeRid>
+    <_EspeakBinary>espeak-ng-$(_NativeRid.Replace('-x64', '-amd64')).dll</_EspeakBinary>
+  </PropertyGroup>
+
+  <Target Name="KeepOnlyTargetPlatformNativeFiles" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(RuntimeIdentifier)' != ''">
+    <ItemGroup>
+      <_OtherPlatformNative Include="@(ResolvedFileToPublish)"
+        Condition="$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\', '/').StartsWith('runtimes/'))
+          and !$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\', '/').StartsWith('runtimes/$(_NativeRid)/'))
+          and !$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\', '/').StartsWith('runtimes/vulkan/$(_NativeRid)/'))" />
+      <ResolvedFileToPublish Remove="@(_OtherPlatformNative)" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    The espeak-ng dictionaries Kokoro needs: one per language KokoroSharp maps a voice to (en-us and en-gb share
+    en, pt-br uses pt, Mandarin is cmn). Every bundled voice, and any blend of them, uses only these; the other
+    hundred or so dictionaries were most of the espeak folder. The language definitions, phoneme tables and
+    voice variants stay whole: they are small.
+  -->
+  <ItemGroup>
+    <EspeakDictionary Include="en;es;fr;hi;it;ja;pt;cmn" />
+  </ItemGroup>
+
   <!-- KokoroSharp copies its voices and espeak-ng folders into the build output only; carry them into publish too. -->
   <Target Name="CopyKokoroAssetsOnPublish" AfterTargets="Publish">
+    <PropertyGroup>
+      <!-- ";en_dict;es_dict;...;", so a dictionary can be looked up by its file name alone. -->
+      <_EspeakKeptDictionaries>;@(EspeakDictionary->'%(Identity)_dict');</_EspeakKeptDictionaries>
+    </PropertyGroup>
     <ItemGroup>
       <KokoroVoices Include="$(OutDir)voices\**\*" />
       <KokoroEspeak Include="$(OutDir)espeak\**\*" />
+      <!-- Matched by file name only, never by path, so the filter reads the same on every OS. -->
+      <_EspeakDropped Include="@(KokoroEspeak)" Condition="'%(Extension)' == '' and $([System.String]::Copy('%(Filename)').EndsWith('_dict')) and !$(_EspeakKeptDictionaries.Contains(';%(Filename);'))" />
+      <_EspeakDropped Include="@(KokoroEspeak)" Condition="'$(RuntimeIdentifier)' != '' and '%(Extension)' == '.dll' and $([System.String]::Copy('%(Filename)').StartsWith('espeak-ng-')) and '%(Filename)%(Extension)' != '$(_EspeakBinary)'" />
+      <KokoroEspeak Remove="@(_EspeakDropped)" />
     </ItemGroup>
+    <Error Condition="!Exists('$(OutDir)espeak\espeak-ng-data\%(EspeakDictionary.Identity)_dict')" Text="The espeak-ng dictionary %(EspeakDictionary.Identity)_dict is missing from $(OutDir)espeak. Has KokoroSharp changed its data layout?" />
     <Copy SourceFiles="@(KokoroVoices)" DestinationFiles="@(KokoroVoices->'$(PublishDir)voices\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(KokoroEspeak)" DestinationFiles="@(KokoroEspeak->'$(PublishDir)espeak\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>
