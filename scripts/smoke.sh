@@ -16,6 +16,10 @@ log_has() { local log="$1" text="$2"; for _ in $(seq 1 100); do grep -q "$text" 
 
 hostpid() { grep -o '"pid": [0-9]*' "$BSPEAK_HOME/host.json" 2>/dev/null | grep -o '[0-9]*$'; }
 
+# An unknown command is refused before anything runs: a typo, or a command from a newer release, never starts a host.
+"$B" host frob > /dev/null 2>&1; check 2 $? "an unknown verb is a usage error"
+"$B" frob > /dev/null 2>&1; check 2 $? "an unknown command is a usage error"
+[ ! -f "$BSPEAK_HOME/host.json" ] && [ ! -f "$BSPEAK_HOME/host.log" ]; check 0 $? "an unknown command starts no host"
 "$B" participant post --name Atlas > /dev/null; check 0 $? "join Atlas (auto-starts the host)"
 # host post on a running host reports it and starts nothing.
 posted=$(hostpid)
