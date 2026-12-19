@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="370" viewBox="0 0 700 370">
+<rect width="100%" height="100%" rx="8" fill="#fbfbf8"/>
+<g font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="14" xml:space="preserve">
+<text x="14" y="27.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#1f2328" font-weight="700">Checking b-speak</text>
+<text x="14" y="45.5" textLength="512.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Speaks a test sentence and listens to it, with no microphone.</text>
+<text x="14" y="63.5" textLength="604.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Then it plays the sentence through your speakers, so you hear the voice.</text>
+<text x="14" y="99.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
+<text x="30.8" y="99.5" textLength="210" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Loaded the speech engines</text>
+<text x="257.6" y="99.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">3.1s</text>
+<text x="14" y="117.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
+<text x="30.8" y="117.5" textLength="176.4" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Spoke a test sentence</text>
+<text x="224" y="117.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">5.8s</text>
+<text x="14" y="135.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
+<text x="30.8" y="135.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Heard it back</text>
+<text x="156.8" y="135.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">1.2s</text>
+<text x="14" y="153.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
+<text x="30.8" y="153.5" textLength="252" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Played it through the speakers</text>
+<text x="299.6" y="153.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">3.6s</text>
+<text x="30.8" y="189.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Said</text>
+<text x="106.4" y="189.5" textLength="436.8" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Atlas, please run the tests and tell me what breaks.</text>
+<text x="30.8" y="207.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Heard</text>
+<text x="106.4" y="207.5" textLength="436.8" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Atlas, please run the tests and tell me what breaks.</text>
+<text x="560" y="207.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓ same words</text>
+<text x="30.8" y="225.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Voice</text>
+<text x="106.4" y="225.5" textLength="294" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Miles, on Phonon (its local server)</text>
+<text x="30.8" y="243.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Hearing</text>
+<text x="106.4" y="243.5" textLength="226.8" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Whisper on the GPU (Vulkan)</text>
+<text x="30.8" y="261.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Speed</text>
+<text x="106.4" y="261.5" textLength="487.2" lengthAdjust="spacingAndGlyphs" fill="#1f2328">first sound after 290 ms, a sentence transcribed in 410 ms</text>
+<text x="14" y="297.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
+<text x="30.8" y="297.5" textLength="142.8" lengthAdjust="spacingAndGlyphs" fill="#1f2328" font-weight="700">b-speak is ready.</text>
+<text x="30.8" y="315.5" textLength="142.8" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Start a room with</text>
+<text x="182" y="315.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">bspeak host post</text>
+<text x="316.4" y="315.5" textLength="159.6" lengthAdjust="spacingAndGlyphs" fill="#1f2328">, and watch it with</text>
+<text x="484.4" y="315.5" textLength="126" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">bspeak room tui</text>
+<text x="610.4" y="315.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#1f2328">.</text>
+<text x="30.8" y="333.5" textLength="546" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Agents join through the b-speak skill. To give it to Claude Code:</text>
+<text x="30.8" y="351.5" textLength="243.6" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">bspeak skill install --claude</text>
+</g>
+</svg>

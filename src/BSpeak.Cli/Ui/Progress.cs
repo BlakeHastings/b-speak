@@ -85,14 +85,14 @@ public sealed class Progress : IDisposable
 
     /// <summary>The line for a step in progress.</summary>
     /// <param name="perSecond">The download speed in bytes a second, shown after the sizes when given.</param>
-    public static Line Frame(Caps caps, string label, string? detail, long bytes, long? total, long frame, double? perSecond = null)
+    public static Line Frame(Caps caps, string label, string? detail, long bytes, long? total, long frame, double? perSecond = null, int barWidth = 24)
     {
         var g = caps.Glyphs;
         var line = new Line(new Seg(Mark.Meter(Mark.SeedOf(label), frame, 4, g), Theme.Accent), new Seg(" "), new Seg(label));
         if (total is > 0 and var t)
         {
             var fraction = Math.Clamp(bytes / (double)t, 0, 1);
-            line.Add("  ").Add(Bar(caps, label, fraction, 24)).Add($"  {fraction * 100,3:0}%", Theme.Text).Add($"  {Size(bytes)} of {Size(t)}", Theme.Muted);
+            line.Add("  ").Add(Bar(caps, label, fraction, barWidth)).Add($"  {fraction * 100,3:0}%", Theme.Text).Add($"  {Size(bytes)} of {Size(t)}", Theme.Muted);
             if (perSecond is > 0 and var rate) line.Add($"  {Speed(rate)}", Theme.Muted);
         }
         else if (bytes > 0)
@@ -198,8 +198,9 @@ public sealed class Progress : IDisposable
             var seconds = (_clock.Elapsed - _stepStarted).TotalSeconds;
             double? rate = _bytes > 0 && seconds > 0.5 ? _bytes / seconds : null;
             var line = Frame(_caps, _label, _detail, _bytes, _total, _frame, rate);
-            // The speed is the first thing to go when the line does not fit.
-            if (line.Width > width) line = Frame(_caps, _label, _detail, _bytes, _total, _frame);
+            // When the line does not fit, the bar gets shorter first, then the speed goes.
+            if (line.Width > width) line = Frame(_caps, _label, _detail, _bytes, _total, _frame, rate, barWidth: 12);
+            if (line.Width > width) line = Frame(_caps, _label, _detail, _bytes, _total, _frame, barWidth: 12);
             _frame++;
             line = line.Fit(width, _caps.Glyphs);
             var text = Ansi.Render(line, _caps);

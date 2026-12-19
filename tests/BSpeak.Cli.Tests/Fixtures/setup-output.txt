@@ -1,0 +1,39 @@
+$ bspeak setup
+exit 1
+[
+  {
+    "name": "voice activity (Silero)",
+    "path": "<home>/models/silero_vad.onnx",
+    "source": "https://raw.githubusercontent.com/snakers4/silero-vad/master/src/silero_vad/data/silero_vad.onnx",
+    "present": true,
+    "bytes": 1
+  }
+]
+warn: bspeak[0] [tts] openai unavailable: tts.openAi.endpoint is not set.
+{
+  "ok": false,
+  "error": "No text to speech provider could start: openai: tts.openAi.endpoint is not set.",
+  "hint": "See the warnings above for which engine could not start. On Linux, b-speak needs libgomp1 (speech to text) and libasound2 (audio)."
+}
+
+$ bspeak selftest
+exit 1
+warn: bspeak[0] [tts] openai unavailable: tts.openAi.endpoint is not set.
+{
+  "ok": false,
+  "error": "No text to speech provider could start: openai: tts.openAi.endpoint is not set.",
+  "hint": "See the warnings above for which engine could not start. On Linux, b-speak needs libgomp1 (speech to text) and libasound2 (audio)."
+}
+
+$ bspeak model list
+exit 0
+[
+  {
+    "name": "voice activity (Silero)",
+    "path": "<home>/models/silero_vad.onnx",
+    "source": "https://raw.githubusercontent.com/snakers4/silero-vad/master/src/silero_vad/data/silero_vad.onnx",
+    "present": true,
+    "bytes": 1
+  }
+]
+

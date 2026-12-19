@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="316" viewBox="0 0 700 316">
+<rect width="100%" height="100%" rx="8" fill="#15191d"/>
+<g font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="14" xml:space="preserve">
+<text x="14" y="27.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">Checking b-speak</text>
+<text x="14" y="45.5" textLength="512.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Speaks a test sentence and listens to it, with no microphone.</text>
+<text x="14" y="81.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
+<text x="30.8" y="81.5" textLength="210" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Loaded the speech engines</text>
+<text x="257.6" y="81.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">3.1s</text>
+<text x="14" y="99.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
+<text x="30.8" y="99.5" textLength="176.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Spoke a test sentence</text>
+<text x="224" y="99.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">5.8s</text>
+<text x="14" y="117.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#ca564d">✗</text>
+<text x="30.8" y="117.5" textLength="168" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Heard something else</text>
+<text x="215.6" y="117.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">1.3s</text>
+<text x="30.8" y="153.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Said</text>
+<text x="106.4" y="153.5" textLength="436.8" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Atlas, please run the tests and tell me what breaks.</text>
+<text x="30.8" y="171.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Heard</text>
+<text x="106.4" y="171.5" textLength="428.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Alice, please run the test and tell me what breaks.</text>
+<text x="551.6" y="171.5" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#ca564d">✗ different</text>
+<text x="30.8" y="189.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Voice</text>
+<text x="106.4" y="189.5" textLength="294" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Miles, on Phonon (its local server)</text>
+<text x="30.8" y="207.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Hearing</text>
+<text x="106.4" y="207.5" textLength="226.8" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Whisper on the GPU (Vulkan)</text>
+<text x="30.8" y="225.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Speed</text>
+<text x="106.4" y="225.5" textLength="487.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">first sound after 290 ms, a sentence transcribed in 410 ms</text>
+<text x="14" y="261.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#ca564d">✗</text>
+<text x="30.8" y="261.5" textLength="562.8" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">b-speak heard different words than it said, so it is not ready yet.</text>
+<text x="30.8" y="279.5" textLength="159.6" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Hear the voice with</text>
+<text x="198.8" y="279.5" textLength="184.8" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">bspeak selftest --play</text>
+<text x="383.6" y="279.5" textLength="260.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">, and see which engines are set</text>
+<text x="30.8" y="297.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">with</text>
+<text x="72.8" y="297.5" textLength="142.8" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">bspeak config get</text>
+<text x="215.6" y="297.5" textLength="420" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">. A larger Whisper model (stt.model) hears better.</text>
+</g>
+</svg>

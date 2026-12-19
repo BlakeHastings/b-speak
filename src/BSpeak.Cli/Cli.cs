@@ -198,8 +198,14 @@ public static class Cli
                 return await UpdateJsonAsync(verb);
             case "skill" when verb == "install":
                 return SkillInstall(args);
+            case "setup" when args.Has("demo"):
+                return await SetupCommand.DemoAsync(args.Has("fail"));
+            case "setup" when SetupCommand.ForPerson(args):
+                return await SetupCommand.ForThisMachine(args.Has("play")).SetupAsync();
             case "setup":
-                return await SetupAsync();
+                return await SetupAsync(args.Has("play"));
+            case "selftest" when args.Get("dump") is null && SetupCommand.ForPerson(args):
+                return await SetupCommand.ForThisMachine(args.Has("play"), args.Get("provider")).SelfTestAsync();
             case "selftest":
                 return await SelfTest.ReportFailuresAsync(() => args.Get("dump") is { } dumpDir ? SelfTest.DumpAsync(dumpDir, args.Get("provider")) : SelfTest.RunAsync(args.Has("play"), args.Get("provider")));
             case "device" when verb == "list":
@@ -571,11 +577,11 @@ public static class Cli
     }
 
     /// <summary>First-run setup: download the models, then prove the engines work.</summary>
-    private static async Task<int> SetupAsync()
+    private static async Task<int> SetupAsync(bool play)
     {
         var model = await ModelAsync("pull");
         if (model != ExitCodes.Ok) return model;
-        return await SelfTest.ReportFailuresAsync(() => SelfTest.RunAsync(play: false));
+        return await SelfTest.ReportFailuresAsync(() => SelfTest.RunAsync(play));
     }
 
     internal static async Task StopHostQuietlyAsync()

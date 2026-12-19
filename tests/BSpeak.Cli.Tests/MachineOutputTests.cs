@@ -180,6 +180,59 @@ public sealed class MachineOutputTests
     }
 
     /// <summary>
+    /// setup and selftest piped print what they printed before the themed setup (Fixtures/setup-output.txt, recorded the
+    /// same way as machine-output.txt), and with --json at a terminal print the same again, with the same exit codes.
+    /// A profile with its one model already here and a speaking engine that cannot start, so nothing is downloaded and
+    /// both end in the self-test's JSON failure.
+    /// </summary>
+    [Fact]
+    public async Task Setup_and_selftest_print_the_same_json_as_before_the_themed_setup()
+    {
+        var exe = Environment.GetEnvironmentVariable("BSPEAK_COMPAT_EXE") is { Length: > 0 } e ? e : Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "bspeak.exe" : "bspeak");
+        var current = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "bspeak.exe" : "bspeak");
+        var home = Path.Combine(Path.GetTempPath(), $"bspeak-compat-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Path.Combine(home, "models"));
+        await File.WriteAllTextAsync(Path.Combine(home, "models", "silero_vad.onnx"), "x");
+        await File.WriteAllTextAsync(Path.Combine(home, "config.json"),
+            """{ "audio": { "enabled": false }, "updates": { "check": false }, "stt": { "provider": "openai" }, "tts": { "providers": ["openai"] }, "turn": { "smartTurn": false } }""");
+        var transcript = new StringBuilder();
+        try
+        {
+            foreach (var command in new[] { new[] { "setup" }, ["selftest"], ["model", "list"] })
+            {
+                var piped = await RunAsync(exe, home, command);
+                transcript.Append("$ bspeak ").AppendJoin(' ', command).Append('\n');
+                transcript.Append("exit ").Append(piped.Code).Append('\n');
+                // Paths read the same on every platform.
+                transcript.Append(Mask(piped.Stdout, home).Replace("\\\\", "/")).Append('\n');
+                if (command[0] == "model") continue;
+                // BSPEAK_TERMINAL makes both streams count as a terminal, as for a person, and --json still wins.
+                var json = await RunAsync(current, home, [.. command, "--json"], ("BSPEAK_TERMINAL", "1"));
+                // At a terminal the engines' log lines go to the progress on stderr, as they always have; the JSON is the same.
+                Assert.Equal(WithoutLog(Mask(piped.Stdout, home)), Mask(json.Stdout, home));
+                Assert.Equal(piped.Code, json.Code);
+                // And without --json a person gets the themed screen, with the same exit code.
+                var person = await RunAsync(current, home, command, ("BSPEAK_TERMINAL", "1"), ("NO_COLOR", "1"));
+                Assert.Equal(piped.Code, person.Code);
+                Assert.Contains("The speech engines did not start", person.Stdout);
+                Assert.DoesNotContain("\"ok\"", person.Stdout);
+            }
+        }
+        finally { try { Directory.Delete(home, recursive: true); } catch (IOException) { } }
+
+        var fixture = Path.Combine(FixturesDir(), "setup-output.txt");
+        if (Environment.GetEnvironmentVariable("BSPEAK_COMPAT_WRITE") == "1")
+        {
+            await File.WriteAllTextAsync(fixture, transcript.ToString());
+            return;
+        }
+        Assert.Equal((await File.ReadAllTextAsync(fixture)).ReplaceLineEndings("\n"), transcript.ToString());
+    }
+
+    /// <summary>The console logger's lines ("warn: bspeak[0] ..."), which a piped run prints among its JSON.</summary>
+    private static string WithoutLog(string text) => Regex.Replace(text, @"^(dbug|info|warn|fail): .*\n", "", RegexOptions.Multiline);
+
+    /// <summary>
     /// A stand-in for GitHub's API with one release, 9.9.9, complete for this platform. Enough for update check and
     /// for update to decide; nothing is ever downloaded, since a source install stops before that.
     /// </summary>
