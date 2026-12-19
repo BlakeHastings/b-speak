@@ -3,8 +3,8 @@
 <g font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="14" xml:space="preserve">
 <text x="14" y="27.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#1f2328" font-weight="700">b-speak</text>
 <text x="81.2" y="27.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">0.4.0</text>
-<text x="30.8" y="45.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Channel</text>
-<text x="140" y="45.5" textLength="193.2" lengthAdjust="spacingAndGlyphs" fill="#1f2328">stable, tagged releases</text>
+<text x="30.8" y="45.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Follows</text>
+<text x="140" y="45.5" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#1f2328">stable channel</text>
 <text x="30.8" y="63.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Installed</text>
 <text x="140" y="63.5" textLength="260.4" lengthAdjust="spacingAndGlyphs" fill="#1f2328">release install, updates itself</text>
 <text x="30.8" y="81.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Platform</text>

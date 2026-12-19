@@ -233,9 +233,7 @@ public static class Screens
     {
         var rows = new List<Line> { new(new Seg("b-speak ", Theme.Bold), new Seg(version, Theme.Accent.Strong)) };
         var card = new Card(caps);
-        card.Row("Channel", UpdateChannel.Normalize(channel) == UpdateChannel.Edge
-            ? UpdateScreen.IsPreview(version) ? "edge, a preview build made nightly from main" : "edge (this build is a stable release)"
-            : "stable, tagged releases", Theme.Text);
+        card.Row("Follows", UpdateScreen.ChannelText(channel, version), Theme.Text);
         card.Row("Installed", method == "source" ? "from source, so it does not update itself" : auto ? "release install, updates itself" : "release install, updates when you run bspeak update", Theme.Text);
         card.Row("Platform", platform, Theme.Text);
         card.Whole("Folder", path, Theme.Text);
