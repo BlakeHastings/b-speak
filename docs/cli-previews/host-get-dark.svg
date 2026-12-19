@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="370" viewBox="0 0 700 370">
+<rect width="100%" height="100%" rx="8" fill="#15191d"/>
+<g font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="14" xml:space="preserve">
+<text x="14" y="27.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">●</text>
+<text x="30.8" y="27.5" textLength="235.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">Room running on this machine</text>
+<text x="30.8" y="45.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Running</text>
+<text x="140" y="45.5" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">for 12 minutes</text>
+<text x="257.6" y="45.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">, since 10:30</text>
+<text x="30.8" y="63.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Host</text>
+<text x="140" y="63.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">b-speak 0.4.0</text>
+<text x="266" y="63.5" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">·  pid 4242</text>
+<text x="30.8" y="81.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Audio</text>
+<text x="140" y="81.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#2e9848">on</text>
+<text x="30.8" y="99.5" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Microphone</text>
+<text x="140" y="99.5" textLength="210" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Microphone (Yeti Classic)</text>
+<text x="30.8" y="117.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Speakers</text>
+<text x="140" y="117.5" textLength="495.6" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Headset Earphone (CORSAIR VIRTUOSO Wireless Gaming Headset)</text>
+<text x="30.8" y="135.5" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Hears with</text>
+<text x="140" y="135.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">whisper small.en</text>
+<text x="30.8" y="153.5" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Speaks with</text>
+<text x="140" y="153.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">phonon</text>
+<text x="30.8" y="171.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Listening</text>
+<text x="140" y="171.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">●</text>
+<text x="156.8" y="171.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">on</text>
+<text x="30.8" y="189.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Turns</text>
+<text x="140" y="189.5" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">open floor</text>
+<text x="30.8" y="207.5" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">In the room</text>
+<text x="140" y="207.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#4c7dd9">Atlas</text>
+<text x="182" y="207.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">,</text>
+<text x="198.8" y="207.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9e7b0b">Nova</text>
+<text x="240.8" y="207.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">and</text>
+<text x="274.4" y="207.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#a55fb9">Orion</text>
+<text x="30.8" y="225.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Network</text>
+<text x="140" y="225.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">shared as</text>
+<text x="224" y="225.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">Studio</text>
+<text x="282.8" y="225.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">on port 47474</text>
+<text x="30.8" y="243.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Addresses</text>
+<text x="140" y="243.5" textLength="184.8" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">192.168.1.20, 10.0.0.5</text>
+<text x="30.8" y="261.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">To join</text>
+<text x="140" y="261.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">BSPEAK_ROOM=Studio</text>
+<text x="308" y="261.5" textLength="168" lengthAdjust="spacingAndGlyphs" fill="#7a828c">on the other machine</text>
+<text x="140" y="279.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">or</text>
+<text x="165.2" y="279.5" textLength="210" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">--room 192.168.1.20:47474</text>
+<text x="383.6" y="279.5" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">on any command</text>
+<text x="14" y="315.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#b17000">!</text>
+<text x="30.8" y="315.5" textLength="621.6" lengthAdjust="spacingAndGlyphs" fill="#b17000">NO AUTHENTICATION. Anyone who can reach port 47474 can join the room, read</text>
+<text x="30.8" y="333.5" textLength="638.4" lengthAdjust="spacingAndGlyphs" fill="#b17000">what is said and speak through your speakers. Share it only on a network you</text>
+<text x="30.8" y="351.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#b17000">trust.</text>
+</g>
+</svg>

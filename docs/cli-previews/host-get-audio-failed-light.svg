@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="280" viewBox="0 0 700 280">
+<rect width="100%" height="100%" rx="8" fill="#fbfbf8"/>
+<g font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="14" xml:space="preserve">
+<text x="14" y="27.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#b17000">●</text>
+<text x="30.8" y="27.5" textLength="235.2" lengthAdjust="spacingAndGlyphs" fill="#1f2328" font-weight="700">Room running on this machine</text>
+<text x="30.8" y="45.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Running</text>
+<text x="140" y="45.5" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#1f2328">for 12 minutes</text>
+<text x="257.6" y="45.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">, since 10:30</text>
+<text x="30.8" y="63.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Host</text>
+<text x="140" y="63.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#1f2328">b-speak 0.4.0</text>
+<text x="266" y="63.5" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">·  pid 4242</text>
+<text x="30.8" y="81.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Audio</text>
+<text x="140" y="81.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#ca564d">failed</text>
+<text x="140" y="99.5" textLength="504" lengthAdjust="spacingAndGlyphs" fill="#1f2328">No input device matches &apos;Blue Yeti&apos;. Run: bspeak device list</text>
+<text x="140" y="117.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Agents&apos;</text>
+<text x="207.2" y="117.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">speech</text>
+<text x="266" y="117.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">is</text>
+<text x="291.2" y="117.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">printed</text>
+<text x="358.4" y="117.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">in</text>
+<text x="383.6" y="117.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">the</text>
+<text x="417.2" y="117.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">host</text>
+<text x="459.2" y="117.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">log</text>
+<text x="492.8" y="117.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">instead.</text>
+<text x="568.4" y="117.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Fix</text>
+<text x="602" y="117.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">it,</text>
+<text x="635.6" y="117.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">then</text>
+<text x="140" y="135.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">restart</text>
+<text x="207.2" y="135.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">the</text>
+<text x="240.8" y="135.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">host:</text>
+<text x="291.2" y="135.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">bspeak host delete</text>
+<text x="442.4" y="135.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">,</text>
+<text x="459.2" y="135.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">then</text>
+<text x="501.2" y="135.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">bspeak host post</text>
+<text x="635.6" y="135.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">.</text>
+<text x="30.8" y="153.5" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Hears with</text>
+<text x="140" y="153.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#1f2328">whisper small.en</text>
+<text x="30.8" y="171.5" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Speaks with</text>
+<text x="140" y="171.5" textLength="520.8" lengthAdjust="spacingAndGlyphs" fill="#1f2328">not started (will try phonon-server, then phonon, then kokoro)</text>
+<text x="30.8" y="189.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Listening</text>
+<text x="140" y="189.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">●</text>
+<text x="156.8" y="189.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#1f2328" font-weight="700">on</text>
+<text x="30.8" y="207.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Turns</text>
+<text x="140" y="207.5" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#1f2328">open floor</text>
+<text x="30.8" y="225.5" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">In the room</text>
+<text x="140" y="225.5" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#7a828c">nobody yet</text>
+<text x="30.8" y="243.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Network</text>
+<text x="140" y="243.5" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#1f2328">not shared</text>
+<text x="140" y="261.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Let</text>
+<text x="173.6" y="261.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">agents</text>
+<text x="232.4" y="261.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">on</text>
+<text x="257.6" y="261.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">other</text>
+<text x="308" y="261.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">machines</text>
+<text x="383.6" y="261.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">join:</text>
+<text x="434" y="261.5" textLength="252" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">bspeak host patch --network on</text>
+</g>
+</svg>

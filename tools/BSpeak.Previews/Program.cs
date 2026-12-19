@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security;
 using System.Text;
+using System.Text.Json.Nodes;
 using BSpeak.Cli;
 using BSpeak.Cli.Tui;
 using BSpeak.Host;
@@ -109,8 +110,106 @@ selftestFailed.Add(new Line());
 selftestFailed.AddRange(SelfTestSteps(heard: false).Skip(1));
 selftestFailed.AddRange([.. SetupScreen.Result(color, heardWrong), new Line(), .. SetupScreen.HeardFailure(color, heardWrong)]);
 
+// The commands a person runs, as they look at a terminal, with their empty and error cases.
+var now = DateTimeOffset.Parse("2026-12-18T10:42:00-06:00");
+JsonNode HostJson(bool shared, string audio, string? error, string listening, params string[] people) => JsonNode.Parse($$"""
+    {
+      "version": "0.4.0", "pid": 4242, "startedAt": "2026-12-18T10:30:00-06:00", "profile": "/home/you/.bspeak", "update": null,
+      "audio": { "state": "{{audio}}", "error": {{(error is null ? "null" : JsonValue.Create(error)!.ToJsonString())}}, "input": {{(audio == "ready" ? "\"Microphone (Yeti Classic)\"" : "null")}},
+                 "output": {{(audio == "ready" ? "\"Headset Earphone (CORSAIR VIRTUOSO Wireless Gaming Headset)\"" : "null")}},
+                 "stt": "whisper small.en", "tts": {{(audio == "ready" ? "\"phonon\"" : "\"not started (will try phonon-server, then phonon, then kokoro)\"")}}, "ttsSkipped": [], "recording": null, "floor": null },
+      "room": { "participants": [{{string.Join(",", people.Select(p => $$"""{ "name": "{{p}}", "voice": "Miles", "lastSeen": "2026-12-18T16:41:00Z", "waiting": true }"""))}}],
+                "listening": {{listening}}, "mode": "always", "wakeWord": null, "turns": "open", "hands": [] },
+      "network": { "enabled": {{(shared ? "true" : "false")}}, "name": "Studio", "port": {{(shared ? 47474 : 0)}}, "addresses": [{{(shared ? "\"192.168.1.20\", \"10.0.0.5\"" : "")}}] }
+    }
+    """)!;
+var hostShared = Screens.Host(color, HostJson(true, "ready", null, "true", "Atlas", "Nova", "Orion"), null, now);
+var hostLocal = Screens.Host(color, HostJson(false, "off", null, "true", "Atlas"), null, now);
+var hostFailed = Screens.Host(color, HostJson(false, "failed", "No input device matches 'Blue Yeti'. Run: bspeak device list", "true"), null, now);
+var hostPatched = new List<Line> { new(new Seg("$ bspeak host patch --network on", Theme.Muted)) };
+hostPatched.AddRange(Screens.HostPatched(color, HostJson(true, "ready", null, "true")));
+hostPatched.AddRange([new Line(), new(new Seg("$ bspeak host patch --network off", Theme.Muted))]);
+hostPatched.AddRange(Screens.HostPatched(color, HostJson(false, "ready", null, "true")));
+hostPatched.AddRange([new Line(), new(new Seg("$ bspeak host delete", Theme.Muted))]);
+hostPatched.AddRange(Screens.HostStopped(color, true, 4242));
+var hostNone = new List<Line> { new(new Seg("$ bspeak host get", Theme.Muted)) };
+hostNone.AddRange(Screens.HostNotRunning(color));
+hostNone.AddRange([new Line(), new(new Seg("$ bspeak host delete", Theme.Muted))]);
+hostNone.AddRange(Screens.HostStopped(color, false, null));
+
+var rooms = Screens.Rooms(color,
+[
+    new DiscoveredRoom("Studio", "192.168.1.20", 47474, "0.4.0", 3) { OtherAddresses = ["10.0.0.5"] },
+    new DiscoveredRoom("Desk", "192.168.1.31", 47474, "0.3.2", 0),
+], 2, 47474);
+var noRooms = Screens.Rooms(color, [], 2, 47474);
+var version = Screens.Version(color, "0.4.0", "stable", true, "release", "linux-x64", "/home/you/.local/share/bspeak/bin/", "0.5.0");
+var config = Screens.Config(color, "/home/you/.bspeak/config.json",
+[
+    ("host.network", "true"), ("room.name", "\"Studio\""), ("audio.inputDevice", "\"Yeti\""), ("audio.endOfTurnSilenceMs", "900"),
+    ("stt.provider", "\"openai\""), ("stt.apiKey", "(set, not shown)"), ("updates.channel", "\"edge\""),
+]);
+Screens.Device[] deviceList =
+[
+    new(1, "Microphone (Yeti Classic)", true, false, true, false),
+    new(2, "Headset Microphone (CORSAIR VIRTUOSO Wireless Gaming Headset)", true, false, false, false),
+    new(3, "Microphone (Steam Streaming Microphone)", true, false, false, false),
+    new(5, "Headset Earphone (CORSAIR VIRTUOSO Wireless Gaming Headset)", false, true, false, true),
+    new(6, "LG ULTRAGEAR (NVIDIA High Definition Audio)", false, true, false, false),
+    new(7, "Speakers (Yeti Classic)", false, true, false, false),
+];
+var devices = Screens.Devices(color, deviceList, true, "Yeti", 1, "default", 5);
+var devicesMissing = Screens.Devices(color, deviceList, true, "Blue Snowball", null, "default", 5);
+var models = Screens.Models(color,
+[
+    new("voice activity (Silero)", true, 2_327_524), new("speech to text (Whisper small.en)", true, 487_601_967),
+    new("text to speech runner (Gradium ptts 0.7.1)", false, 0), new("text to speech (Phonon 31M English)", false, 0),
+    new("text to speech (Kokoro fp32)", true, 325_532_232), new("end of turn (Smart Turn v3.2)", true, 8_757_193),
+], "/home/you/.bspeak/models");
+var voices = Screens.Voices(color, JsonNode.Parse("""
+    { "provider": "phonon", "voices": [ { "name": "Miles", "usedBy": "Atlas" }, { "name": "Harper", "usedBy": "Nova" }, { "name": "Easton", "usedBy": null },
+      { "name": "Maeve", "usedBy": null }, { "name": "Preston", "usedBy": null }, { "name": "Hadley", "usedBy": null } ] }
+    """)!);
+var states = new List<Line>();
+void Run(string command, List<Line> lines) { states.Add(new Line(new Seg($"$ {command}", Theme.Muted))); states.AddRange(lines); states.Add(new Line()); }
+Run("bspeak volume put 60", Screens.Volume(color, JsonNode.Parse("""{ "volume": 60 }""")!, changed: true));
+Run("bspeak listening get", Screens.Listening(color, JsonNode.Parse("""{ "listening": true, "mode": "always", "wakeWord": null }""")!, changed: false));
+Run("bspeak listening patch --mode wake-word --wake-word atlas", Screens.Listening(color, JsonNode.Parse("""{ "listening": true, "mode": "wake-word", "wakeWord": "atlas" }""")!, changed: true));
+Run("bspeak listening put off", Screens.Listening(color, JsonNode.Parse("""{ "listening": false, "mode": "always", "wakeWord": null }""")!, changed: true));
+Run("bspeak turns get", Screens.Turns(color, JsonNode.Parse("""
+    { "mode": "hands-up", "hands": [ { "speechId": "s3", "participant": "Nova", "text": "One thing on the schema before you merge." },
+                                     { "speechId": "s4", "participant": "Orion", "text": "The build is green on my side." } ] }
+    """)!, changed: false));
+Run("bspeak turns call", Screens.Called(color, JsonNode.Parse("""{ "id": "s3", "participant": "Nova", "text": "One thing on the schema before you merge." }""")!));
+states.RemoveAt(states.Count - 1);
+var skill = Screens.SkillInstalled(color, "/home/you/.claude/skills/b-speak", claude: true);
+var errors = new List<Line>();
+void Err(string command, List<Line> lines) { errors.Add(new Line(new Seg($"$ {command}", Theme.Muted))); errors.AddRange(lines); errors.Add(new Line()); }
+Err("bspeak volume put 200", Screens.UsageError(color, "Volume is a number from 0 to 100, or up or down.", "volume"));
+Err("bspeak turns call", Screens.HostError(color, JsonNode.Parse("""{ "error": { "code": "no-hands", "message": "Nobody has a hand up." } }""")));
+Err("bspeak host post --no-audio", Layout.Failed(color, "The host is already running with audio on, and --no-audio applies only when a host starts. To restart it without audio: bspeak host delete, then bspeak host post --no-audio."));
+Err("bspeak --room Studio host get", Layout.Failed(color, "No b-speak room answered for 'Studio'. Tried: discovery: no rooms answered within 2 s. Check that the room is shared on the network (on that machine: bspeak host patch --network on) and that its firewall allows TCP 47474 (and UDP 47474 for discovery)."));
+Err("bspeak skill install --claude", Screens.SkillFailed(color, "This build has no bundled skill (/home/you/src/b-speak/bin/skill/b-speak)."));
+errors.RemoveAt(errors.Count - 1);
+
 var surfaces = new (string Name, List<Line> Lines, int Columns)[]
 {
+    ("host-get", hostShared, 80),
+    ("host-get-local", hostLocal, 80),
+    ("host-get-audio-failed", hostFailed, 80),
+    ("host-patch", hostPatched, 80),
+    ("host-not-running", hostNone, 80),
+    ("room-list", rooms, 80),
+    ("room-list-empty", noRooms, 80),
+    ("version", version, 80),
+    ("config-get", config, 80),
+    ("device-list", devices, 80),
+    ("device-list-missing", devicesMissing, 80),
+    ("model-list", models, 80),
+    ("voice-list", voices, 80),
+    ("settings", states, 80),
+    ("skill-install", skill, 80),
+    ("errors", errors, 80),
     ("setup-ready", setupReady, 80),
     ("setup-downloading", setupDownloading, 80),
     ("setup-download-failed", setupFailed, 80),

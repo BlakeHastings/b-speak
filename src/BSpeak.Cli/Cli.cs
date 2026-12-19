@@ -179,14 +179,18 @@ public static class Cli
         var resource = args.Positional[0];
         var verb = args.Positional.Count > 1 ? args.Positional[1] : "";
         Commands.Check(resource, verb); // before anything can start the host
+        var person = Ui.Screens.ForPerson(args); // a screen instead of JSON
+        Ui.HostScreen? Show(Ui.HostScreen screen) => person ? screen : null;
         switch (resource)
         {
             case "serve": // the old name for host post --foreground, kept so habits and scripts keep working
                 return await HostPostAsync(args, foreground: true);
             case "host" when verb == "post":
-                return await HostPostAsync(args, foreground: args.Has("foreground"));
+                return await HostPostAsync(args, foreground: args.Has("foreground"), person ? PersonOutput.Host : null);
             case "model":
-                return await ModelAsync(verb);
+                return await ModelAsync(verb, person);
+            case "version" when person:
+                return PersonOutput.Version();
             case "version":
                 Console.WriteLine(Json.Of(new { version = Updates.CurrentVersion, platform = Updates.Platform, method = Updates.InstallMethod, path = AppContext.BaseDirectory }));
                 return ExitCodes.Ok;
@@ -197,7 +201,7 @@ public static class Cli
             case "update":
                 return await UpdateJsonAsync(verb);
             case "skill" when verb == "install":
-                return SkillInstall(args);
+                return SkillInstall(args, person);
             case "setup" when args.Has("demo"):
                 return await SetupCommand.DemoAsync(args.Has("fail"));
             case "setup" when SetupCommand.ForPerson(args):
@@ -208,14 +212,18 @@ public static class Cli
                 return await SetupCommand.ForThisMachine(args.Has("play"), args.Get("provider")).SelfTestAsync();
             case "selftest":
                 return await SelfTest.ReportFailuresAsync(() => args.Get("dump") is { } dumpDir ? SelfTest.DumpAsync(dumpDir, args.Get("provider")) : SelfTest.RunAsync(args.Has("play"), args.Get("provider")));
+            case "device" when verb == "list" && person:
+                return PersonOutput.Devices();
             case "device" when verb == "list":
                 Console.WriteLine(Json.Of(PortAudioSystem.List()));
                 return ExitCodes.Ok;
+            case "config" when verb == "get" && person:
+                return PersonOutput.Config();
             case "config" when verb == "get":
                 Console.WriteLine(Json.Of(new { path = Profile.ConfigPath, config = Profile.LoadConfig() }));
                 return ExitCodes.Ok;
             case "room" when verb == "list":
-                return await RoomListAsync(args);
+                return await RoomListAsync(args, person);
             case "room" when verb == "tui" && args.Has("demo"):
                 return args.Has("once") ? Tui.RoomTui.DemoOnce(double.TryParse(args.Get("at"), out var at) ? at : 38) : await Tui.RoomTui.DemoAsync();
         }
@@ -224,9 +232,11 @@ public static class Cli
         switch (resource)
         {
             case "host" when verb == "delete" && HostClient.Target is not null:
-                return await (await HostClient.ConnectAsync()).SendAsync(HttpMethod.Delete, "/api/host");
+                return await (await HostClient.ConnectAsync()).SendAsync(HttpMethod.Delete, "/api/host", null, Show((caps, _) => Ui.Screens.HostStopped(caps, true, null)));
             case "host" when verb == "delete":
-                return await StopHostAsync();
+                return await StopHostAsync(person);
+            case "host" when verb == "get" && person && HostClient.Target is null && await HostClient.TryExistingAsync() is null:
+                return PersonOutput.HostNotRunning(); // a person asking for the status does not start a host
             case "room" when verb == "tui":
                 return args.Has("once") ? await Tui.RoomTui.OnceAsync() : await Tui.RoomTui.RunAsync();
         }
@@ -237,9 +247,9 @@ public static class Cli
             ("brief", "get") => await client.TextAsync($"/api/brief{Query(("as", args.Get("as") ?? Environment.GetEnvironmentVariable("BSPEAK_AS")), ("client", Updates.CurrentVersion))}"),
             ("participant", "post") => await client.SendAsync(HttpMethod.Post, "/api/participants", new { name = args.Get("name") ?? (args.Positional.Count > 2 ? args.Positional[2] : null) }),
             ("participant", "patch") => await client.SendAsync(HttpMethod.Patch, $"/api/participants/{Uri.EscapeDataString(args.Require(2, "participant name"))}", new { voice = args.Get("voice") ?? throw new UsageException("Pass --voice <voice>. List them with: bspeak voice list") }),
-            ("voice", "list") => await client.SendAsync(HttpMethod.Get, "/api/voices"),
-            ("volume", "get") => await client.SendAsync(HttpMethod.Get, "/api/volume"),
-            ("volume", "put") => await client.SendAsync(HttpMethod.Put, "/api/volume", VolumeBody(args.Require(2, "a volume from 0 to 100, or up or down"))),
+            ("voice", "list") => await client.SendAsync(HttpMethod.Get, "/api/voices", null, Show(Ui.Screens.Voices)),
+            ("volume", "get") => await client.SendAsync(HttpMethod.Get, "/api/volume", null, Show((c, b) => Ui.Screens.Volume(c, b, changed: false))),
+            ("volume", "put") => await client.SendAsync(HttpMethod.Put, "/api/volume", VolumeBody(args.Require(2, "a volume from 0 to 100, or up or down")), Show((c, b) => Ui.Screens.Volume(c, b, changed: true))),
             ("participant", "list") => await client.SendAsync(HttpMethod.Get, "/api/participants"),
             ("participant", "delete") => await client.SendAsync(HttpMethod.Delete, $"/api/participants/{Uri.EscapeDataString(args.Require(2, "participant name"))}"),
             ("utterance", "list") => await UtterancesAsync(client, args),
@@ -248,13 +258,13 @@ public static class Cli
             ("speech", "get") => await SpeechGetAsync(client, args.Require(2, "speech id"), args),
             ("speech", "list") => await client.SendAsync(HttpMethod.Get, $"/api/speech{Query(("as", args.Get("as")))}"),
             ("speech", "patch") => await client.SendAsync(HttpMethod.Patch, $"/api/speech/{Uri.EscapeDataString(args.Require(2, "speech id"))}", new { @as = args.As, text = args.Require(3, "what to say instead, in quotes") }),
-            ("turns", "get") => await client.SendAsync(HttpMethod.Get, "/api/turns"),
-            ("turns", "put") => await client.SendAsync(HttpMethod.Put, "/api/turns", new { mode = TurnMode(args.Require(2, "open or hands-up")), @as = args.Get("as") }),
-            ("turns", "call") => await client.SendAsync(HttpMethod.Post, "/api/turns/call", new { name = args.Positional.Count > 2 ? args.Positional[2] : null, by = args.Get("as") }),
+            ("turns", "get") => await client.SendAsync(HttpMethod.Get, "/api/turns", null, Show((c, b) => Ui.Screens.Turns(c, b, changed: false))),
+            ("turns", "put") => await client.SendAsync(HttpMethod.Put, "/api/turns", new { mode = TurnMode(args.Require(2, "open or hands-up")), @as = args.Get("as") }, Show((c, b) => Ui.Screens.Turns(c, b, changed: true))),
+            ("turns", "call") => await client.SendAsync(HttpMethod.Post, "/api/turns/call", new { name = args.Positional.Count > 2 ? args.Positional[2] : null, by = args.Get("as") }, Show(Ui.Screens.Called)),
             ("speech", "delete") =>await client.SendAsync(HttpMethod.Delete, $"/api/speech/{Uri.EscapeDataString(args.Require(2, "speech id"))}{Query(("as", args.As))}"),
-            ("listening", "get") => await client.SendAsync(HttpMethod.Get, "/api/listening"),
-            ("listening", "put") => await client.SendAsync(HttpMethod.Put, "/api/listening", new { on = OnOff(args.Require(2, "on or off")), @as = args.Get("as") }),
-            ("listening", "patch") => await client.SendAsync(HttpMethod.Patch, "/api/listening", new { mode = args.Get("mode") ?? throw new UsageException("--mode is required."), wakeWord = args.Get("wake-word") }),
+            ("listening", "get") => await client.SendAsync(HttpMethod.Get, "/api/listening", null, Show((c, b) => Ui.Screens.Listening(c, b, changed: false))),
+            ("listening", "put") => await client.SendAsync(HttpMethod.Put, "/api/listening", new { on = OnOff(args.Require(2, "on or off")), @as = args.Get("as") }, Show((c, b) => Ui.Screens.Listening(c, b, changed: true))),
+            ("listening", "patch") => await client.SendAsync(HttpMethod.Patch, "/api/listening", new { mode = args.Get("mode") ?? throw new UsageException("--mode is required."), wakeWord = args.Get("wake-word") }, Show((c, b) => Ui.Screens.Listening(c, b, changed: true))),
             ("event", "list") => await EventsAsync(client, args),
             ("inbox", "list") => await InboxAsync(client, args),
             ("handoff", "post") => await client.SendAsync(HttpMethod.Post, "/api/handoffs", new { @as = args.As, text = args.Require(2, "what needs doing, in quotes"), utteranceId = args.Int("utterance") }),
@@ -262,8 +272,8 @@ public static class Cli
             ("handoff", "get") => await client.SendAsync(HttpMethod.Get, $"/api/handoffs/{Uri.EscapeDataString(args.Require(2, "handoff id"))}"),
             ("handoff", "patch") => await client.SendAsync(HttpMethod.Patch, $"/api/handoffs/{Uri.EscapeDataString(args.Require(2, "handoff id"))}",
                 new { status = args.Get("status") ?? throw new UsageException("--status working|done|failed is required."), note = args.Get("note"), by = args.Get("by") }),
-            ("host", "get") => await client.SendAsync(HttpMethod.Get, "/api/host"),
-            ("host", "patch") => await client.SendAsync(HttpMethod.Patch, "/api/host", HostPatchBody(args)),
+            ("host", "get") => await client.SendAsync(HttpMethod.Get, "/api/host", null, Show(PersonOutput.Host)),
+            ("host", "patch") => await client.SendAsync(HttpMethod.Patch, "/api/host", HostPatchBody(args), Show(Ui.Screens.HostPatched)),
             _ => throw new UsageException($"Unknown command '{resource} {verb}'."),
         };
     }
@@ -292,11 +302,13 @@ public static class Cli
         }
     }
 
-    private static async Task<int> RoomListAsync(Args args)
+    private static async Task<int> RoomListAsync(Args args, bool person)
     {
         var seconds = args.Int("timeout") ?? 2;
         if (seconds is < 1 or > 30) throw new UsageException("--timeout is in seconds, from 1 to 30.");
-        var rooms = await Discovery.QueryAsync(TimeSpan.FromSeconds(seconds), port: DiscoveryPortOf(args.Int("discovery-port"), ConfiguredDiscoveryPort));
+        var discoveryPort = DiscoveryPortOf(args.Int("discovery-port"), ConfiguredDiscoveryPort);
+        var rooms = await Discovery.QueryAsync(TimeSpan.FromSeconds(seconds), port: discoveryPort);
+        if (person) return PersonOutput.Rooms(rooms, seconds, discoveryPort);
         Console.WriteLine(Json.Of(rooms));
         return ExitCodes.Ok;
     }
@@ -344,38 +356,39 @@ public static class Cli
     /// as <c>host get</c> does. A host that is already running is left running: <c>--network</c> shares it, and an
     /// option it can no longer honor is refused rather than ignored. <c>serve</c> is the same with <c>--foreground</c>.
     /// </summary>
-    private static async Task<int> HostPostAsync(Args args, bool foreground)
+    private static async Task<int> HostPostAsync(Args args, bool foreground, Ui.HostScreen? screen = null)
     {
         var network = args.Get("network") is { } n && OnOff(n);
         var noAudio = args.Has("no-audio");
         var port = PortOf(args);
         if (Profile.ReadHostInfo() is { } info && await HostApp.IsAliveAsync(info.Port))
-            return await HostAlreadyRunningAsync(HostClient.Local(info.Port), info.Port, network, noAudio, port);
+            return await HostAlreadyRunningAsync(HostClient.Local(info.Port), info.Port, network, noAudio, port, screen);
         if (foreground) return await HostApp.RunAsync(noAudio, port, quiet: args.Has("background"), forceNetwork: network);
 
         var client = await HostClient.StartAsync(noAudio, port, network);
         var (status, body) = await client.RawAsync(HttpMethod.Get, "/api/host");
         // Two starts at once: the other one may have won, without --network.
         if (status == HttpStatusCode.OK && network && JsonNode.Parse(body)?["network"]?["enabled"]?.GetValue<bool>() != true)
-            return await client.SendAsync(HttpMethod.Patch, "/api/host", new { network = true, port });
-        return client.Print(status, body);
+            return await client.SendAsync(HttpMethod.Patch, "/api/host", new { network = true, port }, screen);
+        return client.Print(status, body, screen);
     }
 
-    private static async Task<int> HostAlreadyRunningAsync(HostClient client, int localPort, bool network, bool noAudio, int? port)
+    private static async Task<int> HostAlreadyRunningAsync(HostClient client, int localPort, bool network, bool noAudio, int? port, Ui.HostScreen? screen)
     {
         var (status, body) = await client.RawAsync(HttpMethod.Get, "/api/host");
-        if (status != HttpStatusCode.OK) return client.Print(status, body);
+        if (status != HttpStatusCode.OK) return client.Print(status, body, screen);
         var host = JsonNode.Parse(body)!;
         var shared = host["network"]?["enabled"]?.GetValue<bool>() == true;
         var sharedPort = host["network"]?["port"]?.GetValue<int>() ?? 0;
         var audioOff = host["audio"]?["state"]?.GetValue<string>() == "off";
         if (RunningHostConflict(audioOff, shared, sharedPort, localPort, network, noAudio, port) is { } conflict)
         {
+            if (screen is not null) return PersonOutput.Refused(conflict);
             Console.WriteLine(Json.Error("host-already-running", conflict));
             return ExitCodes.Rule;
         }
-        if (network && !shared) return await client.SendAsync(HttpMethod.Patch, "/api/host", new { network = true, port });
-        return client.Print(status, body);
+        if (network && !shared) return await client.SendAsync(HttpMethod.Patch, "/api/host", new { network = true, port }, screen);
+        return client.Print(status, body, screen);
     }
 
     /// <summary>
@@ -506,13 +519,15 @@ public static class Cli
         }
     }
 
-    private static async Task<int> ModelAsync(string verb)
+    private static async Task<int> ModelAsync(string verb, bool person = false)
     {
         var config = Profile.LoadConfig();
         using var factory = Ui.Progress.Loggers();
         var store = new ModelStore(Profile.ModelsDir, config.Stt, config.Tts, factory.CreateLogger("bspeak"), config.Turn);
         switch (verb)
         {
+            case "list" when person:
+                return PersonOutput.Models(store.List());
             case "list":
                 Console.WriteLine(Json.Of(store.List()));
                 return ExitCodes.Ok;
@@ -566,11 +581,12 @@ public static class Cli
         return ExitCodes.Ok;
     }
 
-    private static int SkillInstall(Args args)
+    private static int SkillInstall(Args args, bool person)
     {
         var dir = args.Get("dir") ?? (args.Has("claude")
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "skills")
             : throw new UsageException("Say where your harness loads skills: --dir <skills folder>, or --claude for Claude Code."));
+        if (person) return PersonOutput.Skill(dir, args.Get("dir") is null);
         var installed = Updates.InstallSkill(dir);
         Console.WriteLine(Json.Of(new { installed, updatesWith = "bspeak update" }));
         return ExitCodes.Ok;
@@ -593,16 +609,18 @@ public static class Cli
         try { Process.GetProcessById(info.Pid).WaitForExit(5000); } catch { }
     }
 
-    private static async Task<int> StopHostAsync()
+    private static async Task<int> StopHostAsync(bool person)
     {
         if (Profile.ReadHostInfo() is not { } info || !await HostApp.IsAliveAsync(info.Port))
         {
+            if (person) return PersonOutput.HostStopped(false, null);
             Console.WriteLine(Json.Of(new { stopping = false, reason = "not running" }));
             return ExitCodes.Ok;
         }
         using var http = new HttpClient();
         await http.DeleteAsync($"http://127.0.0.1:{info.Port}/api/host");
         for (var i = 0; i < 50 && await HostApp.IsAliveAsync(info.Port); i++) await Task.Delay(100);
+        if (person) return PersonOutput.HostStopped(true, info.Pid);
         Console.WriteLine(Json.Of(new { stopping = true, pid = info.Pid }));
         return ExitCodes.Ok;
     }
@@ -761,10 +779,11 @@ public sealed class HostClient
         }
     }
 
-    public async Task<int> SendAsync(HttpMethod method, string path, object? body = null)
+    /// <param name="screen">For a person at a terminal: draws the answer instead of printing its JSON.</param>
+    public async Task<int> SendAsync(HttpMethod method, string path, object? body = null, Ui.HostScreen? screen = null)
     {
         var (status, response) = await RawAsync(method, path, body);
-        return Print(status, response);
+        return Print(status, response, screen);
     }
 
     public async Task<int> TextAsync(string path)
@@ -775,9 +794,10 @@ public sealed class HostClient
         return ExitCodes.Ok;
     }
 
-    public int Print(HttpStatusCode status, string body)
+    public int Print(HttpStatusCode status, string body, Ui.HostScreen? screen = null)
     {
-        Console.WriteLine(Json.Pretty(body));
+        if (screen is null) Console.WriteLine(Json.Pretty(body));
+        else Ui.Screens.Print(PersonOutput.Answer(Ui.Term.Out, status, body, screen));
         return status switch
         {
             HttpStatusCode.OK => ExitCodes.Ok,

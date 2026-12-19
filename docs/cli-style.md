@@ -1,14 +1,40 @@
 # CLI style guide
 
-How b-speak looks in a terminal. Read this before changing anything a person sees: the help, the welcome, `room tui`, or progress. The code is in `src/BSpeak.Cli/Ui/` (`Theme.cs` owns every color and glyph) and `src/BSpeak.Cli/Tui/`.
+How b-speak looks in a terminal. Read this before changing anything a person sees: the help, the welcome, `room tui`, a command screen, or progress. The code is in `src/BSpeak.Cli/Ui/` (`Theme.cs` owns every color and glyph) and `src/BSpeak.Cli/Tui/`.
 
 ## The one rule that comes first
 
 **Machine output never changes.** Every command that prints JSON prints exactly the same JSON, with no color, spinner, banner or extra line, whatever the terminal. `bspeak brief get` is plain text for agents and is just as fixed. The skill, `scripts/smoke.sh` and agents in the wild parse these. `MachineOutputTests` compares them byte for byte with a recording made before the theme.
 
-Styling is for six places only: the help, the welcome (bare `bspeak`), `room tui`, `update` and `update check`, `setup` and `selftest`, and progress while a person waits. Progress goes to stderr, never stdout.
+Styling is for these places only: the help, the welcome (bare `bspeak`), `room tui`, `update` and `update check`, `setup` and `selftest`, the screens of the commands a person runs (below), and progress while a person waits. Progress goes to stderr, never stdout.
 
-`update`, `update check`, `setup` and `selftest` show their screens only when a person is watching (both streams are terminals) and `--json` is not given. Otherwise they print the JSON they always did, byte for byte.
+`update`, `update check`, `setup`, `selftest` and the command screens show only when a person is watching (both streams are terminals) and `--json` is not given. Otherwise they print the JSON they always did, byte for byte. Agent commands (`brief`, `participant`, `utterance`, `inbox`, `handoff`, `speech`, `event`) print JSON even at a terminal.
+
+## Command screens
+
+The commands help lists under "Commands you run" show a screen instead of JSON at a terminal: `host post`, `get`, `patch` and `delete`, `room list`, `version`, `config get`, `device list`, `model list`, `voice list`, `volume`, `listening`, `turns` and `skill install`, and their errors. (`setup`, `selftest`, `update` and `room tui` have screens of their own.) They are built from the pieces in `Ui/Layout.cs`, so they look like one product:
+
+- **A headline**: a glyph and a bold sentence. ✓ done, ✗ failed (the message from the JSON, not the JSON), ! attention, ● running or on, ○ not running or off.
+- **A card**: labelled rows under the headline, labels gray and padded so the values line up. Text values wrap under themselves; a path stays whole so it can be copied.
+- **A table**: a gray header row and columns two spaces apart. When it is too wide, the name column gives up space and its cells end in an ellipsis.
+- **A hint**: gray text under the screen saying what to do next, with commands in teal. A command is never split across lines.
+- **One-line states** for `volume`, `listening` and `turns`: the state as a sentence, with a ✓ when the command changed it.
+
+What each screen says:
+
+| Command | Shows |
+|---|---|
+| `host get`, `host post` | Running since when, the build and pid, audio (on, off, starting, or failed with the error), microphone and speakers, who is in the room in their agent colors, whether it is shared: the name, port, addresses, how another machine joins, and the NO AUTHENTICATION warning in amber. With no host running, `host get` says so and starts nothing. |
+| `host patch`, `host delete` | Shared or no longer shared; stopped, or nothing to stop. |
+| `room list` | A table of rooms (name, address:port, version, how many agents), or "No rooms found" with what to check: sharing, the firewall, `--discovery-port`, `--timeout`. |
+| `version` | Version, channel, install method, platform, folder, and whether a downloaded update is waiting. |
+| `config get` | Where the file is and only the settings that differ from the defaults. A setting whose name holds key, token or secret is shown as "(set, not shown)". `--json` gives every setting. |
+| `device list` | Microphones and speakers, ● on the one b-speak uses, the system default noted. A setting that matches no device is called out in amber. |
+| `model list` | Each model, here with its size or missing, and how to get what is missing. |
+| `voice list` | Each voice, the agent using it, and the one the next agent gets. |
+| `skill install` | Where it went, how it stays up to date, and what to do next. |
+
+`dotnet run --project tools/BSpeak.Previews` draws each of these, with their empty and error cases.
 
 ## When there is color, and when there is not
 
@@ -129,4 +155,4 @@ Plain, short, concrete. No em dashes or spaced en dashes; restructure the senten
 
 ## Previews
 
-`dotnet run --project tools/BSpeak.Previews -- docs/cli-previews` redraws the SVG previews in `docs/cli-previews/` (help, welcome, room view frames, progress, the update and setup screens; dark and light). `-- docs/cli-previews --capture <file> <name>` draws the final screen of a run captured with `BSPEAK_TERMINAL=1`. They are drawn from the same escape codes a terminal gets. Rerun it after a visual change and commit the result, so the change can be reviewed as pictures. `bspeak room tui --demo` shows the room view live with no host and no audio; `--demo --once --at <seconds>` prints one plain frame of it.
+`dotnet run --project tools/BSpeak.Previews -- docs/cli-previews` redraws the SVG previews in `docs/cli-previews/` (help, welcome, room view frames, progress, the update and setup screens, the command screens; dark and light). `-- docs/cli-previews --capture <file> <name>` draws the final screen of a run captured with `BSPEAK_TERMINAL=1`. They are drawn from the same escape codes a terminal gets. Rerun it after a visual change and commit the result, so the change can be reviewed as pictures. `bspeak room tui --demo` shows the room view live with no host and no audio; `--demo --once --at <seconds>` prints one plain frame of it.

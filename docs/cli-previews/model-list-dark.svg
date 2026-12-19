@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="208" viewBox="0 0 700 208">
+<rect width="100%" height="100%" rx="8" fill="#15191d"/>
+<g font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="14" xml:space="preserve">
+<text x="14" y="27.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">Models</text>
+<text x="81.2" y="27.5" textLength="201.6" lengthAdjust="spacingAndGlyphs" fill="#059488">/home/you/.bspeak/models</text>
+<text x="30.8" y="45.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
+<text x="56" y="45.5" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Voice activity</text>
+<text x="366.8" y="45.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">2 MB</text>
+<text x="30.8" y="63.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
+<text x="56" y="63.5" textLength="268.8" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Speech to text: Whisper small.en</text>
+<text x="350" y="63.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">465 MB</text>
+<text x="30.8" y="81.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">○</text>
+<text x="56" y="81.5" textLength="268.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Voice runner: Gradium ptts 0.7.1</text>
+<text x="341.6" y="81.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#b17000">missing</text>
+<text x="30.8" y="99.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">○</text>
+<text x="56" y="99.5" textLength="210" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Voice: Phonon 31M English</text>
+<text x="341.6" y="99.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#b17000">missing</text>
+<text x="30.8" y="117.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
+<text x="56" y="117.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Voice: Kokoro fp32</text>
+<text x="350" y="117.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">310 MB</text>
+<text x="30.8" y="135.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
+<text x="56" y="135.5" textLength="235.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">End of turn: Smart Turn v3.2</text>
+<text x="366.8" y="135.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">8 MB</text>
+<text x="14" y="171.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">2</text>
+<text x="30.8" y="171.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">are</text>
+<text x="64.4" y="171.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">missing.</text>
+<text x="140" y="171.5" textLength="142.8" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">bspeak model pull</text>
+<text x="291.2" y="171.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">downloads</text>
+<text x="375.2" y="171.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">them,</text>
+<text x="425.6" y="171.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">and</text>
+<text x="459.2" y="171.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">bspeak setup</text>
+<text x="568.4" y="171.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">also</text>
+<text x="610.4" y="171.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">checks</text>
+<text x="14" y="189.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">they</text>
+<text x="56" y="189.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">work.</text>
+</g>
+</svg>
