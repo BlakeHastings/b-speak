@@ -99,9 +99,48 @@ public sealed class UnknownCommandTests
     [InlineData("participant")]
     [InlineData("room", "frob")]
     [InlineData("update", "frob")]
-    public void An_unknown_command_exits_2_and_starts_no_host(params string[] args)
+    public void An_unknown_command_exits_2_and_starts_no_host(params string[] args) => RefusedBeforeTheHost.Check(args);
+}
+
+/// <summary>
+/// A value a command cannot use is refused the same way: checked before anything can start the host, so a typo in a
+/// volume or a missing --as never leaves a host running.
+/// </summary>
+[Collection("Processes")]
+public sealed class InvalidValueTests
+{
+    [Theory]
+    [InlineData("Volume is a number from 0 to 100, or up or down.", "volume", "put", "200")]
+    [InlineData("Volume is a number from 0 to 100, or up or down.", "volume", "put", "loud")]
+    [InlineData("Missing a volume from 0 to 100, or up or down.", "volume", "put")]
+    [InlineData("Use 'open' or 'hands-up'.", "turns", "put", "sideways")]
+    [InlineData("Use 'on' or 'off'.", "listening", "put", "maybe")]
+    [InlineData("--mode is required.", "listening", "patch")]
+    [InlineData("Use --mode always or --mode wake-word.", "listening", "patch", "--mode", "sometimes")]
+    [InlineData("Say what to change: --network on or --network off.", "host", "patch")]
+    [InlineData("--port must be a TCP port from 1 to 65535 (0 picks a free one).", "host", "patch", "--network", "on", "--port", "70000")]
+    [InlineData("Pass --voice <voice>.", "participant", "patch", "Atlas")]
+    [InlineData("Say who you are with --as <Name>", "speech", "post", "Hello.")]
+    [InlineData("--reply-to must be a number.", "speech", "post", "Hello.", "--as", "Atlas", "--reply-to", "first")]
+    [InlineData("--timeout must be a number.", "speech", "get", "s1", "--wait", "--timeout", "soon")]
+    [InlineData("--after must be a number.", "utterance", "list", "--as", "Atlas", "--after", "x")]
+    [InlineData("--after must be a number.", "inbox", "list", "--as", "Atlas", "--after", "x")]
+    [InlineData("--after must be a number.", "event", "list", "--after", "x")]
+    [InlineData("--status working|done|failed is required.", "handoff", "patch", "h1")]
+    [InlineData("--utterance must be a number.", "handoff", "post", "Fix it.", "--as", "Atlas", "--utterance", "two")]
+    public void An_invalid_value_exits_2_and_starts_no_host(string message, params string[] args)
     {
-        var home = Path.Combine(Path.GetTempPath(), $"bspeak-unknown-{Guid.NewGuid():N}");
+        var stderr = RefusedBeforeTheHost.Check(args);
+        Assert.Contains(message, stderr);
+    }
+}
+
+internal static class RefusedBeforeTheHost
+{
+    /// <summary>Runs bspeak piped in a throwaway profile with audio off and checks it was refused before the host. Returns stderr.</summary>
+    public static string Check(string[] args)
+    {
+        var home = Path.Combine(Path.GetTempPath(), $"bspeak-refused-{Guid.NewGuid():N}");
         Directory.CreateDirectory(home);
         File.WriteAllText(Path.Combine(home, "config.json"), """{ "audio": { "enabled": false }, "updates": { "check": false } }""");
         try
@@ -111,6 +150,8 @@ public sealed class UnknownCommandTests
             foreach (var a in args) psi.ArgumentList.Add(a);
             psi.Environment["BSPEAK_HOME"] = home;
             psi.Environment.Remove("BSPEAK_ROOM");
+            psi.Environment.Remove("BSPEAK_AS");
+            psi.Environment.Remove("BSPEAK_TERMINAL");
             using var p = Process.Start(psi)!;
             var stdout = p.StandardOutput.ReadToEndAsync();
             var stderr = p.StandardError.ReadToEnd();
@@ -120,8 +161,9 @@ public sealed class UnknownCommandTests
             Assert.Equal("", stdout.Result);
             Assert.Contains("bspeak help", stderr);
             Assert.DoesNotContain("Started the b-speak host", stderr);
-            Assert.False(File.Exists(Path.Combine(home, "host.json")), "an unknown command started the host");
-            Assert.False(File.Exists(Path.Combine(home, "host.log")), "an unknown command tried to start the host");
+            Assert.False(File.Exists(Path.Combine(home, "host.json")), "a refused command started the host");
+            Assert.False(File.Exists(Path.Combine(home, "host.log")), "a refused command tried to start the host");
+            return stderr;
         }
         finally { try { Directory.Delete(home, recursive: true); } catch (IOException) { } }
     }

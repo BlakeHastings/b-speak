@@ -241,42 +241,50 @@ public static class Cli
                 return args.Has("once") ? await Tui.RoomTui.OnceAsync() : await Tui.RoomTui.RunAsync();
         }
 
-        var client = await HostClient.ConnectAsync();
-        return (resource, verb) switch
+        // Every argument is read and checked here, before anything can start the host: a value the command cannot use
+        // (volume put 200, turns put sideways, a missing --as) is refused with no host left running.
+        HostCall call = (resource, verb) switch
         {
-            ("brief", "get") => await client.TextAsync($"/api/brief{Query(("as", args.Get("as") ?? Environment.GetEnvironmentVariable("BSPEAK_AS")), ("client", Updates.CurrentVersion))}"),
-            ("participant", "post") => await client.SendAsync(HttpMethod.Post, "/api/participants", new { name = args.Get("name") ?? (args.Positional.Count > 2 ? args.Positional[2] : null) }),
-            ("participant", "patch") => await client.SendAsync(HttpMethod.Patch, $"/api/participants/{Uri.EscapeDataString(args.Require(2, "participant name"))}", new { voice = args.Get("voice") ?? throw new UsageException("Pass --voice <voice>. List them with: bspeak voice list") }),
-            ("voice", "list") => await client.SendAsync(HttpMethod.Get, "/api/voices", null, Show(Ui.Screens.Voices)),
-            ("volume", "get") => await client.SendAsync(HttpMethod.Get, "/api/volume", null, Show((c, b) => Ui.Screens.Volume(c, b, changed: false))),
-            ("volume", "put") => await client.SendAsync(HttpMethod.Put, "/api/volume", VolumeBody(args.Require(2, "a volume from 0 to 100, or up or down")), Show((c, b) => Ui.Screens.Volume(c, b, changed: true))),
-            ("participant", "list") => await client.SendAsync(HttpMethod.Get, "/api/participants"),
-            ("participant", "delete") => await client.SendAsync(HttpMethod.Delete, $"/api/participants/{Uri.EscapeDataString(args.Require(2, "participant name"))}"),
-            ("utterance", "list") => await UtterancesAsync(client, args),
-            ("utterance", "post") => await client.SendAsync(HttpMethod.Post, "/api/utterances", new { text = args.Require(2, "what to say, in quotes") }),
-            ("speech", "post") => await SpeakAsync(client, args),
-            ("speech", "get") => await SpeechGetAsync(client, args.Require(2, "speech id"), args),
-            ("speech", "list") => await client.SendAsync(HttpMethod.Get, $"/api/speech{Query(("as", args.Get("as")))}"),
-            ("speech", "patch") => await client.SendAsync(HttpMethod.Patch, $"/api/speech/{Uri.EscapeDataString(args.Require(2, "speech id"))}", new { @as = args.As, text = args.Require(3, "what to say instead, in quotes") }),
-            ("turns", "get") => await client.SendAsync(HttpMethod.Get, "/api/turns", null, Show((c, b) => Ui.Screens.Turns(c, b, changed: false))),
-            ("turns", "put") => await client.SendAsync(HttpMethod.Put, "/api/turns", new { mode = TurnMode(args.Require(2, "open or hands-up")), @as = args.Get("as") }, Show((c, b) => Ui.Screens.Turns(c, b, changed: true))),
-            ("turns", "call") => await client.SendAsync(HttpMethod.Post, "/api/turns/call", new { name = args.Positional.Count > 2 ? args.Positional[2] : null, by = args.Get("as") }, Show(Ui.Screens.Called)),
-            ("speech", "delete") =>await client.SendAsync(HttpMethod.Delete, $"/api/speech/{Uri.EscapeDataString(args.Require(2, "speech id"))}{Query(("as", args.As))}"),
-            ("listening", "get") => await client.SendAsync(HttpMethod.Get, "/api/listening", null, Show((c, b) => Ui.Screens.Listening(c, b, changed: false))),
-            ("listening", "put") => await client.SendAsync(HttpMethod.Put, "/api/listening", new { on = OnOff(args.Require(2, "on or off")), @as = args.Get("as") }, Show((c, b) => Ui.Screens.Listening(c, b, changed: true))),
-            ("listening", "patch") => await client.SendAsync(HttpMethod.Patch, "/api/listening", new { mode = args.Get("mode") ?? throw new UsageException("--mode is required."), wakeWord = args.Get("wake-word") }, Show((c, b) => Ui.Screens.Listening(c, b, changed: true))),
-            ("event", "list") => await EventsAsync(client, args),
-            ("inbox", "list") => await InboxAsync(client, args),
-            ("handoff", "post") => await client.SendAsync(HttpMethod.Post, "/api/handoffs", new { @as = args.As, text = args.Require(2, "what needs doing, in quotes"), utteranceId = args.Int("utterance") }),
-            ("handoff", "list") => await HandoffsAsync(client, args),
-            ("handoff", "get") => await client.SendAsync(HttpMethod.Get, $"/api/handoffs/{Uri.EscapeDataString(args.Require(2, "handoff id"))}"),
-            ("handoff", "patch") => await client.SendAsync(HttpMethod.Patch, $"/api/handoffs/{Uri.EscapeDataString(args.Require(2, "handoff id"))}",
+            ("brief", "get") => c => c.TextAsync($"/api/brief{Query(("as", args.Get("as") ?? Environment.GetEnvironmentVariable("BSPEAK_AS")), ("client", Updates.CurrentVersion))}"),
+            ("participant", "post") => Send(HttpMethod.Post, "/api/participants", new { name = args.Get("name") ?? (args.Positional.Count > 2 ? args.Positional[2] : null) }),
+            ("participant", "patch") => Send(HttpMethod.Patch, $"/api/participants/{Uri.EscapeDataString(args.Require(2, "participant name"))}", new { voice = args.Get("voice") ?? throw new UsageException("Pass --voice <voice>. List them with: bspeak voice list") }),
+            ("voice", "list") => Send(HttpMethod.Get, "/api/voices", null, Show(Ui.Screens.Voices)),
+            ("volume", "get") => Send(HttpMethod.Get, "/api/volume", null, Show((c, b) => Ui.Screens.Volume(c, b, changed: false))),
+            ("volume", "put") => Send(HttpMethod.Put, "/api/volume", VolumeBody(args.Require(2, "a volume from 0 to 100, or up or down")), Show((c, b) => Ui.Screens.Volume(c, b, changed: true))),
+            ("participant", "list") => Send(HttpMethod.Get, "/api/participants"),
+            ("participant", "delete") => Send(HttpMethod.Delete, $"/api/participants/{Uri.EscapeDataString(args.Require(2, "participant name"))}"),
+            ("utterance", "list") => Utterances(args),
+            ("utterance", "post") => Send(HttpMethod.Post, "/api/utterances", new { text = args.Require(2, "what to say, in quotes") }),
+            ("speech", "post") => Speak(args),
+            ("speech", "get") => SpeechGet(args.Require(2, "speech id"), args),
+            ("speech", "list") => Send(HttpMethod.Get, $"/api/speech{Query(("as", args.Get("as")))}"),
+            ("speech", "patch") => Send(HttpMethod.Patch, $"/api/speech/{Uri.EscapeDataString(args.Require(2, "speech id"))}", new { @as = args.As, text = args.Require(3, "what to say instead, in quotes") }),
+            ("turns", "get") => Send(HttpMethod.Get, "/api/turns", null, Show((c, b) => Ui.Screens.Turns(c, b, changed: false))),
+            ("turns", "put") => Send(HttpMethod.Put, "/api/turns", new { mode = TurnMode(args.Require(2, "open or hands-up")), @as = args.Get("as") }, Show((c, b) => Ui.Screens.Turns(c, b, changed: true))),
+            ("turns", "call") => Send(HttpMethod.Post, "/api/turns/call", new { name = args.Positional.Count > 2 ? args.Positional[2] : null, by = args.Get("as") }, Show(Ui.Screens.Called)),
+            ("speech", "delete") => Send(HttpMethod.Delete, $"/api/speech/{Uri.EscapeDataString(args.Require(2, "speech id"))}{Query(("as", args.As))}"),
+            ("listening", "get") => Send(HttpMethod.Get, "/api/listening", null, Show((c, b) => Ui.Screens.Listening(c, b, changed: false))),
+            ("listening", "put") => Send(HttpMethod.Put, "/api/listening", new { on = OnOff(args.Require(2, "on or off")), @as = args.Get("as") }, Show((c, b) => Ui.Screens.Listening(c, b, changed: true))),
+            ("listening", "patch") => Send(HttpMethod.Patch, "/api/listening", new { mode = ListenMode(args.Get("mode") ?? throw new UsageException("--mode is required.")), wakeWord = args.Get("wake-word") }, Show((c, b) => Ui.Screens.Listening(c, b, changed: true))),
+            ("event", "list") => Events(args),
+            ("inbox", "list") => Inbox(args),
+            ("handoff", "post") => Send(HttpMethod.Post, "/api/handoffs", new { @as = args.As, text = args.Require(2, "what needs doing, in quotes"), utteranceId = args.Int("utterance") }),
+            ("handoff", "list") => Handoffs(args),
+            ("handoff", "get") => Send(HttpMethod.Get, $"/api/handoffs/{Uri.EscapeDataString(args.Require(2, "handoff id"))}"),
+            ("handoff", "patch") => Send(HttpMethod.Patch, $"/api/handoffs/{Uri.EscapeDataString(args.Require(2, "handoff id"))}",
                 new { status = args.Get("status") ?? throw new UsageException("--status working|done|failed is required."), note = args.Get("note"), by = args.Get("by") }),
-            ("host", "get") => await client.SendAsync(HttpMethod.Get, "/api/host", null, Show(PersonOutput.Host)),
-            ("host", "patch") => await client.SendAsync(HttpMethod.Patch, "/api/host", HostPatchBody(args), Show(Ui.Screens.HostPatched)),
+            ("host", "get") => Send(HttpMethod.Get, "/api/host", null, Show(PersonOutput.Host)),
+            ("host", "patch") => Send(HttpMethod.Patch, "/api/host", HostPatchBody(args), Show(Ui.Screens.HostPatched)),
             _ => throw new UsageException($"Unknown command '{resource} {verb}'."),
         };
+        return await call(await HostClient.ConnectAsync());
     }
+
+    /// <summary>A command for the host with its arguments already checked: all it needs is a host to send them to.</summary>
+    private delegate Task<int> HostCall(HostClient client);
+
+    private static HostCall Send(HttpMethod method, string path, object? body = null, Ui.HostScreen? screen = null) =>
+        client => client.SendAsync(method, path, body, screen);
 
     /// <summary>
     /// The room this command goes to: <c>--room</c>, then <c>BSPEAK_ROOM</c>, then <c>client.room</c> in config.json.
@@ -342,6 +350,13 @@ public static class Cli
         "open" or "open-floor" => "open",
         "hands-up" or "hands" or "handsup" => "hands-up",
         _ => throw new UsageException("Use 'open' or 'hands-up'."),
+    };
+
+    private static string ListenMode(string value) => value.ToLowerInvariant() switch
+    {
+        "always" => "always",
+        "wake-word" => "wake-word",
+        _ => throw new UsageException("Use --mode always or --mode wake-word."),
     };
 
     private static bool OnOff(string value) => value.ToLowerInvariant() switch
@@ -427,41 +442,56 @@ public static class Cli
         return parts.Count == 0 ? "" : "?" + string.Join("&", parts);
     }
 
-    private static async Task<int> UtterancesAsync(HostClient client, Args args)
+    /// <summary>How long a <c>--wait</c> may take, in seconds: <c>--timeout</c>, read only when the command waits.</summary>
+    private static int WaitSeconds(Args args, int fallback) => args.Has("wait") ? args.Int("timeout") ?? fallback : fallback;
+
+    private static HostCall Utterances(Args args)
     {
         var who = args.As;
         var after = args.Int("after") ?? 0;
         var forYou = args.Has("for-you") ? true : (bool?)null;
-        if (!args.Has("wait"))
-            return await client.SendAsync(HttpMethod.Get, $"/api/utterances{Query(("as", who), ("after", after), ("forYou", forYou))}");
-
-        var deadline = DateTime.UtcNow.AddSeconds(args.Int("timeout") ?? 1800);
-        while (true)
+        if (!args.Has("wait")) return Send(HttpMethod.Get, $"/api/utterances{Query(("as", who), ("after", after), ("forYou", forYou))}");
+        var seconds = WaitSeconds(args, 1800);
+        return async client =>
         {
-            var remaining = Math.Max(1, (deadline - DateTime.UtcNow).TotalSeconds);
-            var (status, body) = await client.RawAsync(HttpMethod.Get, $"/api/utterances{Query(("as", who), ("after", after), ("forYou", forYou), ("wait", Math.Min(remaining, HostApp.MaxWait.TotalSeconds)))}");
-            if (status != HttpStatusCode.OK) return client.Print(status, body);
-            var batch = JsonNode.Parse(body)!;
-            if (batch["utterances"]!.AsArray().Count > 0) return client.Print(status, body);
-            if (DateTime.UtcNow >= deadline) { client.Print(status, body); return ExitCodes.TimedOut; }
-        }
+            var deadline = DateTime.UtcNow.AddSeconds(seconds);
+            while (true)
+            {
+                var remaining = Math.Max(1, (deadline - DateTime.UtcNow).TotalSeconds);
+                var (status, body) = await client.RawAsync(HttpMethod.Get, $"/api/utterances{Query(("as", who), ("after", after), ("forYou", forYou), ("wait", Math.Min(remaining, HostApp.MaxWait.TotalSeconds)))}");
+                if (status != HttpStatusCode.OK) return client.Print(status, body);
+                var batch = JsonNode.Parse(body)!;
+                if (batch["utterances"]!.AsArray().Count > 0) return client.Print(status, body);
+                if (DateTime.UtcNow >= deadline) { client.Print(status, body); return ExitCodes.TimedOut; }
+            }
+        };
     }
 
-    private static async Task<int> SpeakAsync(HostClient client, Args args)
+    private static HostCall Speak(Args args)
     {
         var body = new { @as = args.As, text = args.Require(2, "what to say, in quotes"), replyTo = args.Int("reply-to") };
-        if (!args.Has("wait")) return await client.SendAsync(HttpMethod.Post, "/api/speech", body);
-        var (status, response) = await client.RawAsync(HttpMethod.Post, "/api/speech", body);
-        if (status != HttpStatusCode.OK) return client.Print(status, response);
-        // A raised hand waits for the user, maybe for minutes: return now rather than block the agent.
-        if (JsonNode.Parse(response)?["handUp"]?.GetValue<bool>() == true) return client.Print(status, response);
-        return await SpeechGetAsync(client, JsonNode.Parse(response)!["id"]!.GetValue<string>(), args, response);
+        if (!args.Has("wait")) return Send(HttpMethod.Post, "/api/speech", body);
+        var seconds = WaitSeconds(args, 300);
+        return async client =>
+        {
+            var (status, response) = await client.RawAsync(HttpMethod.Post, "/api/speech", body);
+            if (status != HttpStatusCode.OK) return client.Print(status, response);
+            // A raised hand waits for the user, maybe for minutes: return now rather than block the agent.
+            if (JsonNode.Parse(response)?["handUp"]?.GetValue<bool>() == true) return client.Print(status, response);
+            return await SpeechWaitAsync(client, JsonNode.Parse(response)!["id"]!.GetValue<string>(), seconds, response);
+        };
     }
 
-    private static async Task<int> SpeechGetAsync(HostClient client, string id, Args args, string? first = null)
+    private static HostCall SpeechGet(string id, Args args)
     {
-        if (!args.Has("wait") && first is null) return await client.SendAsync(HttpMethod.Get, $"/api/speech/{Uri.EscapeDataString(id)}");
-        var deadline = DateTime.UtcNow.AddSeconds(args.Int("timeout") ?? 300);
+        if (!args.Has("wait")) return Send(HttpMethod.Get, $"/api/speech/{Uri.EscapeDataString(id)}");
+        var seconds = WaitSeconds(args, 300);
+        return client => SpeechWaitAsync(client, id, seconds);
+    }
+
+    private static async Task<int> SpeechWaitAsync(HostClient client, string id, int seconds, string? first = null)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(seconds);
         var body = first;
         var status = HttpStatusCode.OK;
         while (true)
@@ -474,49 +504,61 @@ public static class Cli
         }
     }
 
-    private static async Task<int> InboxAsync(HostClient client, Args args)
+    private static HostCall Inbox(Args args)
     {
         var who = args.As;
-        var after = args.Get("after") is { } a ? long.TryParse(a, out var n) ? n : throw new UsageException("--after must be a number.") : 0;
-        if (!args.Has("wait")) return await client.SendAsync(HttpMethod.Get, $"/api/inbox{Query(("as", who), ("after", after))}");
-        var deadline = DateTime.UtcNow.AddSeconds(args.Int("timeout") ?? 1800);
-        while (true)
+        var start = args.Get("after") is { } a ? long.TryParse(a, out var n) ? n : throw new UsageException("--after must be a number.") : 0;
+        if (!args.Has("wait")) return Send(HttpMethod.Get, $"/api/inbox{Query(("as", who), ("after", start))}");
+        var seconds = WaitSeconds(args, 1800);
+        return async client =>
         {
-            var remaining = Math.Max(1, (deadline - DateTime.UtcNow).TotalSeconds);
-            var (status, body) = await client.RawAsync(HttpMethod.Get, $"/api/inbox{Query(("as", who), ("after", after), ("wait", Math.Min(remaining, HostApp.MaxWait.TotalSeconds)))}");
-            if (status != HttpStatusCode.OK) return client.Print(status, body);
-            var batch = JsonNode.Parse(body)!;
-            if (batch["items"]!.AsArray().Count > 0) return client.Print(status, body);
-            after = batch["next"]!.GetValue<long>();
-            if (DateTime.UtcNow >= deadline) { client.Print(status, body); return ExitCodes.TimedOut; }
-        }
+            var after = start;
+            var deadline = DateTime.UtcNow.AddSeconds(seconds);
+            while (true)
+            {
+                var remaining = Math.Max(1, (deadline - DateTime.UtcNow).TotalSeconds);
+                var (status, body) = await client.RawAsync(HttpMethod.Get, $"/api/inbox{Query(("as", who), ("after", after), ("wait", Math.Min(remaining, HostApp.MaxWait.TotalSeconds)))}");
+                if (status != HttpStatusCode.OK) return client.Print(status, body);
+                var batch = JsonNode.Parse(body)!;
+                if (batch["items"]!.AsArray().Count > 0) return client.Print(status, body);
+                after = batch["next"]!.GetValue<long>();
+                if (DateTime.UtcNow >= deadline) { client.Print(status, body); return ExitCodes.TimedOut; }
+            }
+        };
     }
 
-    private static async Task<int> HandoffsAsync(HostClient client, Args args)
+    private static HostCall Handoffs(Args args)
     {
-        var status = args.Get("status");
-        if (!args.Has("wait")) return await client.SendAsync(HttpMethod.Get, $"/api/handoffs{Query(("status", status))}");
-        var deadline = DateTime.UtcNow.AddSeconds(args.Int("timeout") ?? 1800);
-        while (true)
+        if (!args.Has("wait")) return Send(HttpMethod.Get, $"/api/handoffs{Query(("status", args.Get("status")))}");
+        var seconds = WaitSeconds(args, 1800);
+        return async client =>
         {
-            var remaining = Math.Max(1, (deadline - DateTime.UtcNow).TotalSeconds);
-            var (code, body) = await client.RawAsync(HttpMethod.Get, $"/api/handoffs{Query(("status", "open"), ("wait", Math.Min(remaining, HostApp.MaxWait.TotalSeconds)))}");
-            if (code != HttpStatusCode.OK || JsonNode.Parse(body)!.AsArray().Count > 0) return client.Print(code, body);
-            if (DateTime.UtcNow >= deadline) { client.Print(code, body); return ExitCodes.TimedOut; }
-        }
+            var deadline = DateTime.UtcNow.AddSeconds(seconds);
+            while (true)
+            {
+                var remaining = Math.Max(1, (deadline - DateTime.UtcNow).TotalSeconds);
+                var (code, body) = await client.RawAsync(HttpMethod.Get, $"/api/handoffs{Query(("status", "open"), ("wait", Math.Min(remaining, HostApp.MaxWait.TotalSeconds)))}");
+                if (code != HttpStatusCode.OK || JsonNode.Parse(body)!.AsArray().Count > 0) return client.Print(code, body);
+                if (DateTime.UtcNow >= deadline) { client.Print(code, body); return ExitCodes.TimedOut; }
+            }
+        };
     }
 
-    private static async Task<int> EventsAsync(HostClient client, Args args)
+    private static HostCall Events(Args args)
     {
         var after = args.Int("after") ?? 0;
-        if (!args.Has("wait")) return await client.SendAsync(HttpMethod.Get, $"/api/events{Query(("after", after))}");
-        var deadline = DateTime.UtcNow.AddSeconds(args.Int("timeout") ?? 1800);
-        while (true)
+        if (!args.Has("wait")) return Send(HttpMethod.Get, $"/api/events{Query(("after", after))}");
+        var seconds = WaitSeconds(args, 1800);
+        return async client =>
         {
-            var (status, body) = await client.RawAsync(HttpMethod.Get, $"/api/events{Query(("after", after), ("wait", HostApp.MaxWait.TotalSeconds))}");
-            if (status != HttpStatusCode.OK || JsonNode.Parse(body)!.AsArray().Count > 0) return client.Print(status, body);
-            if (DateTime.UtcNow >= deadline) { client.Print(status, body); return ExitCodes.TimedOut; }
-        }
+            var deadline = DateTime.UtcNow.AddSeconds(seconds);
+            while (true)
+            {
+                var (status, body) = await client.RawAsync(HttpMethod.Get, $"/api/events{Query(("after", after), ("wait", HostApp.MaxWait.TotalSeconds))}");
+                if (status != HttpStatusCode.OK || JsonNode.Parse(body)!.AsArray().Count > 0) return client.Print(status, body);
+                if (DateTime.UtcNow >= deadline) { client.Print(status, body); return ExitCodes.TimedOut; }
+            }
+        };
     }
 
     private static async Task<int> ModelAsync(string verb, bool person = false)

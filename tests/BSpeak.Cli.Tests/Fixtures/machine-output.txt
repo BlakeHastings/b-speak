@@ -15,6 +15,16 @@ exit 2
 stderr: Unknown command 'romm tui'. Did you mean 'bspeak room tui'?
 Run 'bspeak help' for the list of commands.
 
+$ bspeak volume put 200
+exit 2
+stderr: Volume is a number from 0 to 100, or up or down.
+Run 'bspeak help volume' for its options and an example.
+
+$ bspeak listening patch --mode sometimes
+exit 2
+stderr: Use --mode always or --mode wake-word.
+Run 'bspeak help listening' for its options and an example.
+
 $ bspeak host post
 exit 0
 {

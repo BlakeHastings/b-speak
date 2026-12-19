@@ -24,6 +24,9 @@ public sealed class MachineOutputTests
         ["host", "frob"],
         ["frob"],
         ["romm", "tui"],
+        // Added with checking values first: a value a command cannot use is refused before anything starts the host.
+        ["volume", "put", "200"],
+        ["listening", "patch", "--mode", "sometimes"],
         // Added with host post and host patch: start the host, find it running, and stop sharing a room that is not shared.
         ["host", "post"],
         ["host", "post"],
