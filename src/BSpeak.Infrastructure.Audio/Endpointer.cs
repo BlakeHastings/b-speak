@@ -55,6 +55,16 @@ public sealed class Endpointer
     /// <summary>After the last <see cref="Process"/>: windows in the current segment, pre-roll included; 0 when idle.</summary>
     public int SegmentWindows => _state == State.Idle ? 0 : _segment.Count;
 
+    /// <summary>After the last <see cref="Process"/>: you are in a pause, and the turn would commit (not be dropped as noise) if it lasted.</summary>
+    public bool WouldCommit => _state == State.Trailing && _announced && _speechFrames >= _minSpeechFrames;
+
+    /// <summary>The utterance so far, followed by silence up to the length it would commit at if this pause lasted.</summary>
+    public float[] AudioPaddedToCommit()
+    {
+        var frames = Math.Max(_segment.Count, Math.Min(_maxFrames, _segment.Count + _endFrames - _silenceFrames));
+        return Join(_segment, frames);
+    }
+
     public EndpointResult Process(float[] window, float probability)
     {
         switch (_state)
@@ -125,9 +135,13 @@ public sealed class Endpointer
         _confirmed = false;
         if (!announced) return EndpointResult.None;
         if (!enough) return new EndpointResult(EndpointKind.Abandoned);
-        var audio = new float[segment.Sum(s => s.Length)];
-        var offset = 0;
-        foreach (var s in segment) { s.CopyTo(audio, offset); offset += s.Length; }
-        return new EndpointResult(EndpointKind.Committed, audio);
+        return new EndpointResult(EndpointKind.Committed, Join(segment, segment.Count));
+    }
+
+    private static float[] Join(List<float[]> windows, int frames)
+    {
+        var audio = new float[frames * WindowSamples];
+        for (var i = 0; i < windows.Count; i++) windows[i].CopyTo(audio, i * WindowSamples);
+        return audio;
     }
 }

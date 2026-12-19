@@ -292,6 +292,7 @@ exit 0
       "minSpeechMs": <n>,
       "bargeInDuckDb": -12,
       "endOfTurnSilenceMs": <n>,
+      "transcribeAfterSilenceMs": <n>,
       "preRollMs": <n>,
       "maxUtteranceSeconds": <n>,
       "keepAliveDb": -80,

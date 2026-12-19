@@ -7,7 +7,8 @@ namespace BSpeak.Infrastructure.Audio;
 /// <summary>
 /// The capture side: mic frames at the device rate, resampled to 16 kHz, cut into 32 ms windows, scored
 /// by voice detection and segmented by the endpointer. Onset tells the room you started speaking; a
-/// committed turn goes to speech to text on its own worker so capture never stalls; an abandoned turn
+/// committed turn goes to speech to text on its own worker so capture never stalls (usually it has already started
+/// during the pause: <see cref="EarlyTranscription"/>); an abandoned turn
 /// closes the turn with an empty transcript. Each onset gets a sequence number that its transcript (or its
 /// abandonment) carries, so the room matches them exactly. With <see cref="AudioOptions.BargeInDuckDb"/> set
 /// (the default) the onset is provisional: the room ducks an agent's playback, and stops it only when the
@@ -17,6 +18,7 @@ namespace BSpeak.Infrastructure.Audio;
 /// <see cref="RoomService.ReleaseUserFloor"/>. An optional <see cref="ICaptureObserver"/> sees every window,
 /// result and release (session recording, turn metrics) without taking part.
 /// </summary>
+/// <param name="transcribeDuringPause">False never starts speech to text before a turn has ended, whatever the options say.</param>
 public sealed class CapturePipeline(
     ICaptureSource capture,
     RenderDevice render,
@@ -26,13 +28,19 @@ public sealed class CapturePipeline(
     AudioOptions options,
     ILogger logger,
     ICaptureObserver? observer = null,
-    UserFloor? floor = null)
+    UserFloor? floor = null,
+    bool transcribeDuringPause = true)
 {
-    private readonly Channel<(float[] Audio, int Seq)> _utterances = Channel.CreateUnbounded<(float[], int)>(new UnboundedChannelOptions { SingleReader = true });
+    private readonly Channel<Utterance> _utterances = Channel.CreateUnbounded<Utterance>(new UnboundedChannelOptions { SingleReader = true });
     private readonly UserFloor _floor = floor ?? new UserFloor(new FloorOptions(), options.OnsetThreshold, judge: null, "no end of turn model given", logger);
+    private EarlyTranscription? _early;
+    private int _waiting;
     private int _seq;
     private bool _confirmed = true;
     private int _lastShipped;
+
+    /// <param name="Early">The transcription already started during the pause, if one still holds for this audio.</param>
+    private readonly record struct Utterance(float[] Audio, int Seq, Task<string>? Early);
 
     /// <summary>The floor rule in use.</summary>
     public UserFloor Floor => _floor;
@@ -47,6 +55,7 @@ public sealed class CapturePipeline(
         var endpointer = new Endpointer(options);
         var pending = new List<float>(4096);
         var read = new float[8192];
+        _early = new EarlyTranscription(stt, options, transcribeDuringPause, logger, ct);
         try
         {
             await foreach (var frame in capture.Frames.ReadAllAsync(ct))
@@ -65,6 +74,7 @@ public sealed class CapturePipeline(
                     var probability = vad.Probability(window);
                     var result = endpointer.Process(window, probability);
                     observer?.Window(window, result);
+                    _early.Observe(probability, endpointer, busy: Volatile.Read(ref _waiting) > 0);
                     Handle(result);
                     if (_floor.Observe(window, probability, result, endpointer.Speaking, endpointer.SegmentWindows) is { } release)
                     {
@@ -96,7 +106,8 @@ public sealed class CapturePipeline(
                 Confirm();
                 logger.LogDebug("[capture] utterance {Seconds:F1}s", result.Audio!.Length / 16_000.0);
                 _lastShipped = _seq;
-                _utterances.Writer.TryWrite((result.Audio, _seq));
+                Interlocked.Increment(ref _waiting);
+                _utterances.Writer.TryWrite(new Utterance(result.Audio, _seq, _early!.Take()));
                 break;
             case EndpointKind.Abandoned:
                 logger.LogDebug("[capture] onset dropped as noise");
@@ -118,17 +129,31 @@ public sealed class CapturePipeline(
     {
         try
         {
-            await foreach (var (audio, seq) in _utterances.Reader.ReadAllAsync(ct))
+            await foreach (var (audio, seq, early) in _utterances.Reader.ReadAllAsync(ct))
             {
-                var text = "";
+                Interlocked.Decrement(ref _waiting);
                 var started = DateTime.UtcNow;
-                try { text = await stt.TranscribeAsync(audio, ct); }
+                var text = early is null ? null : await EarlyTextAsync(early, ct);
+                var during = text is not null;
+                try { text ??= await stt.TranscribeAsync(audio, ct); }
                 catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "[stt] transcription failed"); }
-                logger.LogInformation("[stt] \"{Text}\" ({Ms} ms)", text, (int)(DateTime.UtcNow - started).TotalMilliseconds);
+                text ??= "";
+                logger.LogInformation("[stt] \"{Text}\" ({Ms} ms{Early})", text, (int)(DateTime.UtcNow - started).TotalMilliseconds, during ? " after the turn ended, started during the pause" : "");
                 observer?.Transcribed(text);
                 room.Utterance(text, seq);
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+    }
+
+    /// <summary>The text of a run started during the pause, or null when it failed and the turn must be transcribed as usual.</summary>
+    private async Task<string?> EarlyTextAsync(Task<string> early, CancellationToken ct)
+    {
+        try { return await early; }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            logger.LogWarning("[stt] transcription during the pause failed ({Error}); transcribing again", ex.Message);
+            return null;
+        }
     }
 }

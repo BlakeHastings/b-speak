@@ -92,7 +92,9 @@ public sealed class AudioRuntime(BSpeakConfig config, RoomService room, Playback
             var playback = new AudioPlayback(_render, tts, logger);
             playback.Attach(room);
             var observer = new TurnObserver(Turns, logger, StartRecording(), config.Audio, floor);
-            var capture = new CapturePipeline(_capture, _render, vad, stt, room, config.Audio, logger, observer, floor);
+            var capture = new CapturePipeline(_capture, _render, vad, stt, room, config.Audio, logger, observer, floor,
+                // A remote endpoint would be sent (and may charge for) the audio of every pause, so it waits for the turn to end.
+                transcribeDuringPause: stt is WhisperSpeechToText);
             router.Use(playback);
             _state = "ready";
             logger.LogInformation("[audio] ready. Talk whenever you like.");

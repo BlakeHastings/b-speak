@@ -39,6 +39,8 @@ switch (command)
         return await Runner.RunAsync(opts, corpusDir);
     case "clip":
         return await Runner.ClipAsync(opts, corpusDir);
+    case "stt":
+        return await Runner.SttAsync(opts, corpusDir);
     default:
         Console.WriteLine("""
             bspeak-turneval: measure how often endpointing cuts people off and ships fragments.
@@ -55,6 +57,13 @@ switch (command)
                                                                --filler FILLER.wav adds a fourth turn: a sentence, then only
                                                                the filler after the commit
               run [options]                                    replay the corpus and score the commits
+              stt [options]                                    what transcribing during the pause does, with the real Whisper:
+                                                               runs thrown away, text against the whole utterance, Whisper
+                                                               times; --starts 200 (ms, comma separated), --limit N
+                                                               utterances per start (default 100), --cancellation,
+                                                               --real-time (the real pipeline fed in real time),
+                                                               --show-differences (prints transcripts), and run's --only,
+                                                               --exclude and --crosstalk
               clip --at ID@SECONDS [--at ...] --out DIR        cut the audio around each moment (--before 4, --after 4
                                                                seconds) into DIR and print what Whisper hears in it, with
                                                                '<<' marking the moment: for listening to a flagged
@@ -174,13 +183,7 @@ namespace BSpeak.TurnEval
                 Interlocked.Add(ref totalWindows, windows.Length);
                 var vadClock = Stopwatch.StartNew();
                 var probabilities = VadCache.Probabilities(recording, windows, model, Path.Combine(corpusDir, ".vad"));
-                if (excluded.TryGetValue(recording.Id, out var cut))
-                    foreach (var (from, to) in cut)
-                        for (var i = Math.Max(0, (int)(from / Replay.WindowSeconds)); i < windows.Length && i * Replay.WindowSeconds < to; i++)
-                        {
-                            windows[i] = new float[Endpointer.WindowSamples];
-                            probabilities[i] = 0f;
-                        }
+                if (excluded.TryGetValue(recording.Id, out var cut)) Silence(windows, probabilities, cut);
                 lock (crosstalk) vadSeconds += vadClock.Elapsed.TotalSeconds;
                 var mask = Replay.OthersOnlyMask(windows.Length, recording.Words, recording.Others);
                 var masked = probabilities.Select((p, i) => mask[i] ? 0f : p).ToArray();
@@ -344,6 +347,44 @@ namespace BSpeak.TurnEval
             Console.Error.WriteLine($"[turneval] {started.Elapsed.TotalSeconds:F1} s ({vadSeconds:F1} s in VAD, {smartTurnSeconds:F1} s replaying with " +
                                     $"{inferences} new Smart Turn inferences, across threads)");
             return 0;
+        }
+
+        public static async Task<int> SttAsync(Args opts, string corpusDir)
+        {
+            var model = await VadCache.EnsureModelAsync(opts.One("model") ?? VadCache.DefaultModelPath);
+            var only = opts.One("only")?.Split(',', StringSplitOptions.TrimEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var excluded = Exclusions(opts);
+            var masked = (opts.One("crosstalk") ?? "masked") != "raw";
+            var inputs = new List<SttLatency.Input>();
+            foreach (var recording in Corpus.LoadAll(corpusDir).Where(r => only is null || only.Contains(r.Id)))
+            {
+                var (samples, rate) = WavAudio.Decode(File.ReadAllBytes(recording.AudioPath));
+                if (rate != Replay.SampleRate) samples = Resampling.Resample(samples, rate, Replay.SampleRate);
+                var windows = Replay.Windows(samples);
+                var probabilities = VadCache.Probabilities(recording, windows, model, Path.Combine(corpusDir, ".vad"));
+                if (excluded.TryGetValue(recording.Id, out var cut)) Silence(windows, probabilities, cut);
+                if (masked)
+                {
+                    var mask = Replay.OthersOnlyMask(windows.Length, recording.Words, recording.Others);
+                    windows = [.. Replay.Fed(windows, mask)];
+                    for (var i = 0; i < windows.Length; i++) if (mask[i]) probabilities[i] = 0f;
+                }
+                inputs.Add(new SttLatency.Input(recording.Id, windows, probabilities));
+            }
+            var starts = (opts.One("starts") ?? "200").Split(',').Select(s => int.Parse(s, CultureInfo.InvariantCulture)).ToArray();
+            await SttLatency.RunAsync(inputs, starts, opts.One("whisper-model") ?? WhisperWordTranscriber.DefaultModelPath,
+                int.Parse(opts.One("limit") ?? "100", CultureInfo.InvariantCulture), opts.Has("cancellation"), opts.Has("real-time"), opts.Has("show-differences"));
+            return 0;
+        }
+
+        private static void Silence(float[][] windows, float[] probabilities, List<(double From, double To)> spans)
+        {
+            foreach (var (from, to) in spans)
+                for (var i = Math.Max(0, (int)(from / Replay.WindowSeconds)); i < windows.Length && i * Replay.WindowSeconds < to; i++)
+                {
+                    windows[i] = new float[Endpointer.WindowSamples];
+                    probabilities[i] = 0f;
+                }
         }
 
         /// <summary>

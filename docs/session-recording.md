@@ -49,7 +49,7 @@ One JSON object per line. Every line has `type`, `sample` (offset into the WAV, 
 | `confirmed` | the sound since that onset lasted `minSpeechMs`: it is speech, and a barge-in now stops the agent (older hosts did not write it; their header has no `bargeIn`) | |
 | `committed` | the endpointer ended your turn | `utterance` (1, 2, ...), `startSample` (first sample of the audio sent to speech to text, pre-roll included) |
 | `abandoned` | a turn was dropped as too short to be speech | |
-| `transcript` | speech to text returned, seconds later | `utterance`, `text`; `sample` is the commit's offset, `arrivedAtSample` when the text arrived |
+| `transcript` | the turn's text was ready: often at the commit, since speech to text starts during the pause (runs thrown away because you carried on are never recorded) | `utterance`, `text`; `sample` is the commit's offset, `arrivedAtSample` when the text arrived |
 | `floor-released` | the floor rule let an agent have the floor after your turn (the end of the window where it did) | `reason` (`smart-turn`, `cap` or `fallback`), `probability` (Smart Turn's answer, for `smart-turn` only), `checkedAtSample` (the end of the audio Smart Turn heard; earlier than `sample` when its answer came back a window or two later) |
 | `probable-cut-off` | a turn that began as a probable cut-off committed | `utterance`, `resumedAfterSeconds` |
 | `probable-talked-over` | a turn that began as a probable talked-over committed | `utterance`, `agentStartedAfterSeconds` |

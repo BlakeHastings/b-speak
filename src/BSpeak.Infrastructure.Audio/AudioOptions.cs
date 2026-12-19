@@ -43,6 +43,13 @@ public sealed class AudioOptions
     /// <summary>Silence that ends your turn. Pauses shorter than this stay in the same utterance.</summary>
     public int EndOfTurnSilenceMs { get; set; } = 750;
 
+    /// <summary>
+    /// Speech to text starts after this much quiet, while the pause that may end your turn is still running, so your words
+    /// reach the agents sooner. If you carry on, that run is thrown away. It never changes when a turn ends. 0 turns it
+    /// off. Local Whisper only: a remote endpoint would be sent audio for every pause.
+    /// </summary>
+    public int TranscribeAfterSilenceMs { get; set; } = 200;
+
     /// <summary>Audio kept from just before speech onset, so the first syllable is not clipped.</summary>
     public int PreRollMs { get; set; } = 250;
 
