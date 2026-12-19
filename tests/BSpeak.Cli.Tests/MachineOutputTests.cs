@@ -128,7 +128,7 @@ public sealed class MachineOutputTests
         text = Regex.Replace(text, @"""(version|current)"": ""[^""]*""", @"""$1"": ""<version>""");
         text = Regex.Replace(text, @"b-speak \d+\.\d+\.\d+\S*", "b-speak <version>"); // the brief names the build
         text = Regex.Replace(text, @"\b\d+ (seconds?|minutes?) ago\b", "<n> $1 ago");
-        text = Regex.Replace(text, @"""path"": ""[^""]*""", @"""path"": ""<path>"""); // version names the build's folder
+        text = Regex.Replace(text, @"""path"": ""(?!<home>[\\/]+models)[^""]*""", @"""path"": ""<path>"""); // version names the build's folder, config get the file; model paths stay
         text = Regex.Replace(text, @"127\.0\.0\.1:\d+", "127.0.0.1:<port>"); // config get shows the fake release source
         text = Regex.Replace(text, @"""platform"": ""[^""]*""", @"""platform"": ""<platform>"""); // version, on whichever machine runs the test
         return text;
