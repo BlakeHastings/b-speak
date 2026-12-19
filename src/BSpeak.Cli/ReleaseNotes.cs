@@ -67,7 +67,7 @@ public sealed record ReleaseNotes(IReadOnlyList<NoteGroup> Groups, string? Link)
 
     /// <summary>
     /// Groups commit titles (Conventional Commits, newest first) the way release-please would for a changelog: what
-    /// an edge build has that the running one lacks, when there is no release body to read.
+    /// an edge or nightly build has that the running one lacks, when there is no release body to read.
     /// </summary>
     public static List<NoteGroup> FromCommits(IEnumerable<string> titles)
     {
@@ -103,8 +103,8 @@ public sealed record ReleaseNotes(IReadOnlyList<NoteGroup> Groups, string? Link)
 
     /// <summary>
     /// The notes for the release <paramref name="status"/> offers: the release body for a tagged release, or for an
-    /// edge build the commits between this build and it. Null when they cannot be had (offline, rate limited); the
-    /// caller then shows the link alone. Never throws.
+    /// edge or nightly build the commits between this build and it. Null when they cannot be had (offline, rate
+    /// limited); the caller then shows the link alone. Never throws.
     /// </summary>
     public static async Task<ReleaseNotes?> FetchAsync(UpdateOptions options, UpdateStatus status, CancellationToken ct = default)
     {
@@ -125,9 +125,9 @@ public sealed record ReleaseNotes(IReadOnlyList<NoteGroup> Groups, string? Link)
             }
             else
             {
-                var edgeJson = await http.GetStringAsync($"{api}/releases/tags/{UpdateChannel.EdgeTag}", ct);
-                var edge = Updates.ParseRelease(edgeJson);
-                if (edge.Version != latest || edge.Target is not { Length: > 0 } toSha || fromSha is null)
+                var tag = UpdateChannel.RollingTag(status.Channel) ?? UpdateChannel.EdgeTag;
+                var rolling = Updates.ParseRelease(await http.GetStringAsync($"{api}/releases/tags/{tag}", ct));
+                if (rolling.Version != latest || rolling.Target is not { Length: > 0 } toSha || fromSha is null)
                     return new ReleaseNotes([], status.ReleaseUrl);
                 using var compare = JsonDocument.Parse(await http.GetStringAsync($"{api}/compare/{fromSha}...{toSha}", ct));
                 var titles = compare.RootElement.GetProperty("commits").EnumerateArray()

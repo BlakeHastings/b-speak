@@ -160,6 +160,54 @@ public sealed class UpdateTests
     private static readonly StagedUpdate Staged = new("0.3.0", "stable", "https://example/notes", "files", DateTimeOffset.UtcNow);
     private static UpdateOptions Auto(bool on = true, string channel = "stable") => new() { Auto = on, Channel = channel };
 
+    [Fact]
+    public void Three_channels_each_with_its_own_rolling_tag()
+    {
+        Assert.Equal("nightly", UpdateChannel.Normalize(" Nightly "));
+        Assert.Equal("edge", UpdateChannel.Normalize("EDGE"));
+        Assert.Equal("stable", UpdateChannel.Normalize("weekly"));
+        Assert.Equal("stable", UpdateChannel.Normalize(null));
+        Assert.Equal("edge", UpdateChannel.RollingTag("edge"));
+        Assert.Equal("nightly", UpdateChannel.RollingTag("nightly"));
+        Assert.Null(UpdateChannel.RollingTag("stable"));
+    }
+
+    [Fact]
+    public void The_nightly_release_links_its_commit_like_edge()
+    {
+        var nightly = Rel("nightly", "0.2.1-alpha.0.12", prerelease: true) with { Target = "def456" };
+        Assert.Equal("0.2.1-alpha.0.12", nightly.Version);
+        Assert.Equal("https://github.com/o/r/commits/def456", nightly.NotesUrl("o/r"));
+    }
+
+    [Fact]
+    public void The_nightly_channel_offers_whichever_is_newer_of_stable_and_nightly()
+    {
+        var stable = Rel("v0.2.0", "0.2.0");
+        var nightly = Rel("nightly", "0.2.1-alpha.0.28", prerelease: true);
+        Assert.Equal("0.2.1-alpha.0.28", Updates.Choose("nightly", stable, nightly, "win-x64")!.Version);
+        Assert.Equal("0.3.0", Updates.Choose("nightly", Rel("v0.3.0", "0.3.0"), nightly, "win-x64")!.Version);
+        // The night after a stable release, nightly is built from the release commit: the same version. The stable
+        // release is offered, for its release notes.
+        Assert.Equal("v0.3.0", Updates.Choose("nightly", Rel("v0.3.0", "0.3.0"), Rel("nightly", "0.3.0", prerelease: true), "win-x64")!.Tag);
+        Assert.Equal("v0.3.0", Updates.Choose("edge", Rel("v0.3.0", "0.3.0"), Rel("edge", "0.3.0", prerelease: true), "win-x64")!.Tag);
+    }
+
+    [Fact]
+    public void Switching_between_edge_and_nightly_never_offers_the_same_build_again()
+    {
+        // Edge and nightly built from the same commit carry the same version.
+        Assert.Equal((false, null), Updates.Assess("0.2.1-alpha.0.30", "0.2.1-alpha.0.30", "nightly"));
+        Assert.Equal((false, null), Updates.Assess("0.2.1-alpha.0.30", "0.2.1-alpha.0.30", "edge"));
+        // Edge is usually ahead of nightly: moving to nightly keeps the newer edge build.
+        Assert.False(Updates.Assess("0.2.1-alpha.0.31", "0.2.1-alpha.0.30", "nightly").Available);
+        Assert.True(Updates.Assess("0.2.1-alpha.0.30", "0.2.1-alpha.0.31", "nightly").Available);
+        // A build downloaded on edge is not swapped in after the channel became nightly.
+        var edgeBuild = Staged with { Version = "0.3.1-alpha.0.4", Channel = "edge" };
+        Assert.False(Updates.DecideAutoApply(Auto(channel: "nightly"), "release", edgeBuild, "0.3.0", StopReason.RoomEmpty).Apply);
+        Assert.True(Updates.DecideAutoApply(Auto(channel: "nightly"), "release", edgeBuild with { Channel = "nightly" }, "0.3.0", StopReason.RoomEmpty).Apply);
+    }
+
     [Theory]
     [InlineData(StopReason.RoomEmpty, true)]
     [InlineData(StopReason.Requested, true)]

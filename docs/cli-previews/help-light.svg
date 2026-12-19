@@ -40,7 +40,7 @@
 <text x="30.8" y="189.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">host post</text>
 <text x="140" y="189.5" textLength="470.4" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Start the host; --network shares the room on the network</text>
 <text x="30.8" y="207.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">update</text>
-<text x="140" y="207.5" textLength="403.2" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Install a newer release (stable or edge channel)</text>
+<text x="140" y="207.5" textLength="478.8" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Install a newer release (stable, edge or nightly channel)</text>
 <text x="30.8" y="225.5" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">config get</text>
 <text x="140" y="225.5" textLength="319.2" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Where config.json is, and what it says</text>
 <text x="30.8" y="243.5" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">device list</text>

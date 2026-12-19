@@ -284,8 +284,18 @@ public sealed class UpdateFlowTests
         Assert.Contains("git pull", text);
         Assert.Contains("bash scripts/install-from-source.sh", text);
         Assert.Contains("\"updates\": { \"channel\": \"edge\" }", text);
+        Assert.Contains("\"updates\": { \"channel\": \"nightly\" }", text);
         Assert.DoesNotContain("{\"error\"", text);
         Assert.Equal(0, fake.Applied);
+    }
+
+    [Fact]
+    public void The_header_names_each_channel()
+    {
+        Assert.Equal("stable channel", UpdateScreen.ChannelText("stable", "0.5.0"));
+        Assert.Equal("edge channel: a preview build of the latest merge to main", UpdateScreen.ChannelText("edge", "0.5.1-alpha.0.3"));
+        Assert.Equal("nightly channel: a preview build, made nightly from main", UpdateScreen.ChannelText("nightly", "0.5.1-alpha.0.3"));
+        Assert.Equal("nightly channel: this is a stable release", UpdateScreen.ChannelText("nightly", "0.5.0"));
     }
 
     [Fact]

@@ -18,7 +18,7 @@ public static class UpdateScreen
 
     private static int WidthOf(Caps caps) => Math.Min(Help.MaxWidth, caps.Width);
 
-    /// <summary>A prerelease version: an edge build.</summary>
+    /// <summary>A prerelease version: an edge or nightly build.</summary>
     public static bool IsPreview(string version) => version.Contains('-');
 
     public static string Pad(string label) => label.PadRight(LabelWidth);
@@ -34,10 +34,12 @@ public static class UpdateScreen
         ];
     }
 
-    public static string ChannelText(string channel, string version) =>
-        UpdateChannel.Normalize(channel) == UpdateChannel.Edge
-            ? IsPreview(version) ? "edge channel: a preview build, made nightly from main" : "edge channel: this is a stable release"
-            : "stable channel";
+    public static string ChannelText(string channel, string version) => UpdateChannel.Normalize(channel) switch
+    {
+        UpdateChannel.Edge => IsPreview(version) ? "edge channel: a preview build of the latest merge to main" : "edge channel: this is a stable release",
+        UpdateChannel.Nightly => IsPreview(version) ? "nightly channel: a preview build, made nightly from main" : "nightly channel: this is a stable release",
+        _ => "stable channel",
+    };
 
     /// <summary>
     /// What changed: the top few entries under their changelog headings, "and N more", and the link. With no entries
@@ -211,8 +213,9 @@ public static class UpdateScreen
             // The Windows line is 82 columns. It stays whole, unindented, so it copies as one command.
             new(new Seg(windows ? "" : "  "), new Seg(install, Theme.Command)),
             new(new Seg("  Then choose a channel in ", Theme.Text), new Seg(configPath, Theme.Accent), new Seg(":", Theme.Text)),
-            new(new Seg("  "), new Seg("\"updates\": { \"channel\": \"stable\" }", Theme.Option), new Seg("  tagged releases, the default", Theme.Muted)),
-            new(new Seg("  "), new Seg("\"updates\": { \"channel\": \"edge\" }  ", Theme.Option), new Seg("  a nightly build of main", Theme.Muted)),
+            new(new Seg("  "), new Seg("\"updates\": { \"channel\": \"stable\" } ", Theme.Option), new Seg("  tagged releases, the default", Theme.Muted)),
+            new(new Seg("  "), new Seg("\"updates\": { \"channel\": \"edge\" }   ", Theme.Option), new Seg("  a build of every merge to main", Theme.Muted)),
+            new(new Seg("  "), new Seg("\"updates\": { \"channel\": \"nightly\" }", Theme.Option), new Seg("  a build of main, once a night", Theme.Muted)),
         };
         return rows;
     }

@@ -18,7 +18,8 @@ public sealed class UpdateOptions
 
     /// <summary>
     /// <c>stable</c> (the default) follows tagged releases. <c>edge</c> also takes the rolling prerelease built from
-    /// main every night, whichever of the two is newer.
+    /// every merge to main, and <c>nightly</c> the one built from main every night; each takes whichever of that and
+    /// the latest stable release is newer.
     /// </summary>
     public string Channel { get; set; } = UpdateChannel.Stable;
 
@@ -35,18 +36,37 @@ public sealed class UpdateOptions
     public string Api { get; set; } = "https://api.github.com";
 }
 
-/// <summary>The two update channels.</summary>
+/// <summary>The three update channels.</summary>
 public static class UpdateChannel
 {
     public const string Stable = "stable";
     public const string Edge = "edge";
+    public const string Nightly = "nightly";
 
     /// <summary>The GitHub release tag the edge channel is published under. It never starts with "v", so MinVer and release-please ignore it.</summary>
     public const string EdgeTag = "edge";
 
+    /// <summary>The GitHub release tag the nightly channel is published under, likewise without a "v".</summary>
+    public const string NightlyTag = "nightly";
+
     /// <summary>The channel a setting names; anything unknown counts as stable.</summary>
-    public static string Normalize(string? channel) =>
-        string.Equals(channel?.Trim(), Edge, StringComparison.OrdinalIgnoreCase) ? Edge : Stable;
+    public static string Normalize(string? channel) => channel?.Trim().ToLowerInvariant() switch
+    {
+        Edge => Edge,
+        Nightly => Nightly,
+        _ => Stable,
+    };
+
+    /// <summary>The rolling prerelease tag a channel reads besides the latest stable release, or null for stable.</summary>
+    public static string? RollingTag(string? channel) => Normalize(channel) switch
+    {
+        Edge => EdgeTag,
+        Nightly => NightlyTag,
+        _ => null,
+    };
+
+    /// <summary>Whether a release tag is one of the rolling prereleases (edge or nightly).</summary>
+    public static bool IsRollingTag(string tag) => tag is EdgeTag or NightlyTag;
 }
 
 /// <summary>Where the skill was installed (~/.bspeak/install.json), so updates can refresh it.</summary>
@@ -82,8 +102,8 @@ public sealed record Release(
     [JsonPropertyName("target_commitish")] public string? Target { get; init; }
 
     /// <summary>
-    /// The version the release carries: from a <c>vX.Y.Z</c> tag, or, for the rolling edge release whose tag is just
-    /// "edge", from its archive names (<c>bspeak-0.2.1-alpha.0.5-win-x64.zip</c>).
+    /// The version the release carries: from a <c>vX.Y.Z</c> tag, or, for a rolling release whose tag is just "edge"
+    /// or "nightly", from its archive names (<c>bspeak-0.2.1-alpha.0.5-win-x64.zip</c>).
     /// </summary>
     public string Version =>
         Tag.Length > 1 && Tag[0] == 'v' && char.IsDigit(Tag[1]) ? Tag[1..]
@@ -91,10 +111,10 @@ public sealed record Release(
 
     /// <summary>
     /// Where to read what changed: the release notes for a tagged release, or the commit history up to the build
-    /// for edge (its release page is replaced by the next build).
+    /// for edge and nightly (their release pages are replaced by the next build).
     /// </summary>
     public string NotesUrl(string repo) =>
-        Tag == UpdateChannel.EdgeTag && Target is { Length: > 0 } sha ? $"https://github.com/{repo}/commits/{sha}" : Url;
+        UpdateChannel.IsRollingTag(Tag) && Target is { Length: > 0 } sha ? $"https://github.com/{repo}/commits/{sha}" : Url;
 }
 
 /// <param name="Note">Why no update is offered when that needs saying, such as an edge build on the stable channel.</param>
@@ -256,14 +276,15 @@ public static class Updates
         && release.Assets.Any(a => a.Name == "SHA256SUMS");
 
     /// <summary>
-    /// The release a channel offers: the latest stable release, or on edge whichever of that and the edge build is
-    /// newer (so an edge install still moves to a stable release that overtakes it). Incomplete releases are skipped.
+    /// The release a channel offers: the latest stable release, or on edge and nightly whichever of that and the
+    /// channel's rolling build is newer (so such an install still moves to a stable release that overtakes it). On a
+    /// tie the stable release wins, for its release notes. Incomplete releases are skipped.
     /// </summary>
-    public static Release? Choose(string channel, Release? stable, Release? edge, string platform)
+    public static Release? Choose(string channel, Release? stable, Release? rolling, string platform)
     {
         var candidates = new List<Release>();
         if (stable is not null && IsComplete(stable, platform)) candidates.Add(stable);
-        if (UpdateChannel.Normalize(channel) == UpdateChannel.Edge && edge is not null && IsComplete(edge, platform)) candidates.Add(edge);
+        if (UpdateChannel.Normalize(channel) != UpdateChannel.Stable && rolling is not null && IsComplete(rolling, platform)) candidates.Add(rolling);
         return candidates.OrderByDescending(r => r.Version, Comparer<string>.Create(CompareVersions)).FirstOrDefault();
     }
 
@@ -359,16 +380,16 @@ public static class Updates
     public static async Task<Release> FindAsync(UpdateOptions options, CancellationToken ct)
     {
         var channel = UpdateChannel.Normalize(options.Channel);
-        Release? stable = null, edge = null;
+        Release? stable = null, rolling = null;
         Exception? stableError = null;
         try { stable = await LatestReleaseAsync(options, ct); }
         catch (Exception ex) when (ex is not OperationCanceledException) { stableError = ex; }
-        if (channel == UpdateChannel.Edge)
+        if (UpdateChannel.RollingTag(channel) is { } tag)
         {
-            // An edge lookup that fails must not fall back to stable alone: the answer would be cached as "nothing newer".
-            edge = await EdgeReleaseAsync(options, ct);
+            // An edge or nightly lookup that fails must not fall back to stable alone: the answer would be cached as "nothing newer".
+            rolling = await RollingReleaseAsync(options, tag, ct);
         }
-        return Choose(channel, stable, edge, Platform)
+        return Choose(channel, stable, rolling, Platform)
             ?? throw new InvalidDataException($"No complete {channel} release for {Platform} was found.", stableError);
     }
 
@@ -399,11 +420,14 @@ public static class Updates
         }
     }
 
-    /// <summary>The rolling edge prerelease. Drafts are invisible here, so a build still uploading is never seen.</summary>
-    public static async Task<Release> EdgeReleaseAsync(UpdateOptions options, CancellationToken ct)
+    /// <summary>
+    /// A rolling prerelease (<paramref name="tag"/> is "edge" or "nightly"). Drafts are invisible here, so a build
+    /// still uploading is never seen.
+    /// </summary>
+    public static async Task<Release> RollingReleaseAsync(UpdateOptions options, string tag, CancellationToken ct)
     {
         using var http = Http(TimeSpan.FromSeconds(10));
-        var json = await http.GetStringAsync($"{options.Api.TrimEnd('/')}/repos/{options.Repo}/releases/tags/{UpdateChannel.EdgeTag}", ct);
+        var json = await http.GetStringAsync($"{options.Api.TrimEnd('/')}/repos/{options.Repo}/releases/tags/{tag}", ct);
         return ParseRelease(json);
     }
 

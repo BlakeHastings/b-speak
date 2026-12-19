@@ -53,7 +53,7 @@ bspeak room tui --demo           # see what a busy room looks like
 
 **Requirements:** a **headset**, so the microphone does not hear the agents. Windows, macOS (Apple silicon) or Linux (x64); Windows is the most tested. Docker is optional and gives the fastest voice.
 
-b-speak updates itself when nobody is using it, never mid-conversation. See [Updates](docs/configuration.md#updates) to pick the `stable` or `edge` channel, or turn it off.
+b-speak updates itself when nobody is using it, never mid-conversation. See [Updates](docs/configuration.md#updates) to pick the `stable`, `edge` or `nightly` channel, or turn it off.
 
 ## Use it
 
@@ -87,7 +87,7 @@ Settings live in `~/.bspeak/config.json`, written on first run. Edit it, then re
 | `tts.providers` | `["phonon-server", "phonon", "kokoro"]` | Tried in order; the first that runs here speaks |
 | `audio.inputDevice`, `audio.outputDevice` | `default` | A name fragment or index from `bspeak device list` |
 | `audio.endOfTurnSilenceMs` | `750` | How long a pause ends your turn |
-| `updates.channel`, `updates.auto` | `stable`, `true` | `edge` for a nightly build of main; `false` to be asked first |
+| `updates.channel`, `updates.auto` | `stable`, `true` | `edge` for a build of every merge to main, `nightly` for one build of main a night; `false` to be asked first |
 
 Every setting, and how to diagnose the host, is in [docs/configuration.md](docs/configuration.md).
 

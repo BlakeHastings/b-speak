@@ -102,7 +102,7 @@ The mark is the waveform of someone saying "b-speak", two rows tall: a short bur
 
 `bspeak update` at a terminal, top to bottom:
 
-1. A header: `Updating b-speak`, the old version (gray) `→` the new one (teal, bold), and the channel on the next line. An edge build says it is a preview build.
+1. A header: `Updating b-speak`, the old version (gray) `→` the new one (teal, bold), and the channel on the next line. An edge or nightly build says it is a preview build.
 2. What changed: up to five entries under the changelog's own headings (Features, Bug Fixes, ...), then "and N more" and the link. Without notes, just the link.
 3. With agents in the room, and no `--yes`: who is there, in their agent colors, and `Update now? [y/N]`. Anything but y is no. An agent who joins during the download is asked about before the host stops.
 4. One tick per step, labels padded so the notes line up: downloaded (with the waveform bar, sizes and speed while it runs), checksum verified, unpacked, stopped the host (and who was in the room), installed, skill refreshed, cleaned up old files.
