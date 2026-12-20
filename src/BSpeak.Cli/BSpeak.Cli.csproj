@@ -24,8 +24,8 @@
     carry them for every platform and copy them all, which made a Windows download carry Linux and macOS
     libraries it can never load. A publish without a runtime keeps everything.
 
-    _NativeRid is how Whisper.net names the folder it loads from: runtimes/<os>-<arch> for the CPU build and
-    runtimes/vulkan/<os>-<arch> for the GPU build, with "macos" where .NET says "osx".
+    _NativeRid is how Whisper.net names the folder it loads from: runtimes/<os>-<arch>, with "macos" where .NET says
+    "osx". Only the CPU build ships (on Apple silicon it includes Metal); the GPU build is a download (GpuBackend.cs).
     _EspeakBinary is the espeak-ng executable KokoroSharp runs there: espeak/espeak-ng-<os>-<arch>.dll, with
     "amd64" for x64. Where the package has none (linux-arm64) KokoroSharp runs a system espeak-ng instead.
   -->
@@ -61,8 +61,7 @@
     <ItemGroup>
       <_OtherPlatformNative Include="@(ResolvedFileToPublish)"
         Condition="$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\', '/').StartsWith('runtimes/'))
-          and !$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\', '/').StartsWith('runtimes/$(_NativeRid)/'))
-          and !$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\', '/').StartsWith('runtimes/vulkan/$(_NativeRid)/'))" />
+          and !$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\', '/').StartsWith('runtimes/$(_NativeRid)/'))" />
       <ResolvedFileToPublish Remove="@(_OtherPlatformNative)" />
     </ItemGroup>
   </Target>

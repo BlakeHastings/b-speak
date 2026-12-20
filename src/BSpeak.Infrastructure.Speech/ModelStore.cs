@@ -37,6 +37,9 @@ public sealed class ModelStore(string modelsDir, SttOptions stt, TtsOptions tts,
     public string PttsDir => Path.Combine(modelsDir, $"ptts-{PttsVersion}");
     public string SmartTurnPath => Path.Combine(modelsDir, SmartTurnFile);
 
+    /// <summary>The GPU backend for local Whisper, in the profile.</summary>
+    public GpuBackend Gpu { get; } = new(modelsDir, logger);
+
     private bool UsesWhisper => stt.Provider.Equals("whisper", StringComparison.OrdinalIgnoreCase);
     private bool UsesSmartTurn => turn?.SmartTurn == true;
     private bool Uses(string provider) => tts.Providers.Any(p => p.Equals(provider, StringComparison.OrdinalIgnoreCase));
@@ -45,6 +48,7 @@ public sealed class ModelStore(string modelsDir, SttOptions stt, TtsOptions tts,
     {
         var files = new List<ModelFile> { Describe("voice activity (Silero)", SileroPath, SileroUrl) };
         if (UsesWhisper) files.Add(Describe($"speech to text (Whisper {stt.Model})", WhisperPath, $"huggingface ggerganov/whisper.cpp ({stt.Model})"));
+        if (SttBackend.Wants(stt, Gpu)) files.Add(new ModelFile($"GPU backend ({Gpu.Name})", Gpu.Dir, Gpu.Package.Url, Gpu.Check() == GpuBackendState.Ready, Gpu.BytesOnDisk));
         if (Uses("phonon") && PhononTextToSpeech.CheckSupported(tts.Phonon) is null)
         {
             files.Add(Describe($"text to speech runner (Gradium ptts {PttsVersion})", FindPtts() ?? Path.Combine(PttsDir, "ptts.exe"), PttsWindowsZip));
@@ -65,6 +69,25 @@ public sealed class ModelStore(string modelsDir, SttOptions stt, TtsOptions tts,
         await EnsureAsync(SileroPath, "Silero VAD", ct => DownloadUrl(SileroUrl, ct), ct);
         if (UsesWhisper)
             await EnsureAsync(WhisperPath, $"Whisper {stt.Model}", async ct => (await WhisperGgmlDownloader.Default.GetGgmlModelAsync(GgmlTypeFor(stt.Model), QuantizationType.NoQuantization, ct), null), ct);
+    }
+
+    /// <summary>
+    /// Downloads the GPU backend when this machine can use it and the settings ask for it. It is never required: a
+    /// failure is a warning, and speech to text runs on the CPU. Returns why it failed, or null.
+    /// </summary>
+    public async Task<string?> EnsureGpuBackendAsync(CancellationToken ct = default)
+    {
+        if (!SttBackend.Wants(stt, Gpu)) return null;
+        try
+        {
+            await Gpu.EnsureAsync(ct);
+            return null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogWarning("[models] {What} did not download: {Error}. Speech to text runs on the CPU until it does", GpuBackend.What, ex.Message.TrimEnd('.'));
+            return ex.Message.TrimEnd('.');
+        }
     }
 
     public Task EnsureKokoroAsync(CancellationToken ct = default) =>
@@ -111,6 +134,7 @@ public sealed class ModelStore(string modelsDir, SttOptions stt, TtsOptions tts,
     public async Task EnsureAsync(CancellationToken ct = default)
     {
         await EnsureCoreAsync(ct);
+        await EnsureGpuBackendAsync(ct);
         if (Uses("phonon") && PhononTextToSpeech.CheckSupported(tts.Phonon) is null)
         {
             if (PhononTextToSpeech.CheckSupported(tts.Phonon) is { } why) logger.LogWarning("[models] skipping Phonon: {Why}", why);
@@ -119,48 +143,11 @@ public sealed class ModelStore(string modelsDir, SttOptions stt, TtsOptions tts,
         if (Uses("kokoro")) await EnsureKokoroAsync(ct);
         if (UsesSmartTurn) await EnsureSmartTurnAsync(ct);
     }
-    private async Task EnsureAsync(string path, string what, Func<CancellationToken, Task<(Stream Body, long? Length)>> open, CancellationToken ct, string? sha256 = null)
-    {
-        if (File.Exists(path) && new FileInfo(path).Length > 0) return;
-        logger.LogInformation("[models] downloading {What} to {Path}", what, path);
-        var tmp = path + ".part";
-        var (src, length) = await open(ct);
-        await using (src)
-        await using (var dst = File.Create(tmp))
-        {
-            var buffer = new byte[1 << 20];
-            long total = 0, nextLog = 50L << 20;
-            int read;
-            while ((read = await src.ReadAsync(buffer, ct)) > 0)
-            {
-                await dst.WriteAsync(buffer.AsMemory(0, read), ct);
-                total += read;
-                // Progress for a person watching (bspeak model pull at a terminal); below the console logger's level otherwise.
-                logger.LogDebug("[models] {What}: {Bytes} of {Total} bytes", what, total, length);
-                if (total >= nextLog) { logger.LogInformation("[models] {What}: {Mb} MB", what, total >> 20); nextLog += 50L << 20; }
-            }
-        }
-        if (sha256 is not null)
-        {
-            string hash;
-            await using (var written = File.OpenRead(tmp)) hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(written, ct));
-            if (hash != sha256)
-            {
-                File.Delete(tmp);
-                throw new InvalidDataException($"The {what} download failed its checksum ({hash}).");
-            }
-        }
-        File.Move(tmp, path, overwrite: true);
-        logger.LogInformation("[models] {What} ready", what);
-    }
 
-    private static async Task<(Stream Body, long? Length)> DownloadUrl(string url, CancellationToken ct)
-    {
-        var http = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
-        var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
-        response.EnsureSuccessStatusCode();
-        return (await response.Content.ReadAsStreamAsync(ct), response.Content.Headers.ContentLength);
-    }
+    private Task EnsureAsync(string path, string what, Func<CancellationToken, Task<(Stream Body, long? Length)>> open, CancellationToken ct, string? sha256 = null) =>
+        ModelDownload.EnsureAsync(path, what, open, logger, ct, sha256);
+
+    private static Task<(Stream Body, long? Length)> DownloadUrl(string url, CancellationToken ct) => ModelDownload.OpenUrl(url, ct);
 
     private static string KokoroAsset(string variant) => variant.ToLowerInvariant() switch
     {

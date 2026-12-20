@@ -36,8 +36,9 @@ public static class SpeechEngines
     public static Task<TextToSpeechChain> StartTtsAsync(TtsOptions options, ModelStore store, HttpClient http, ILogger logger, CancellationToken ct = default) =>
         TextToSpeechChain.StartAsync(TtsCandidates(options, store, http, logger), logger, ct);
 
-    public static ISpeechToText CreateStt(SttOptions options, ModelStore store, HttpClient http) =>
+    /// <param name="plan">Where local Whisper should run; worked out from the settings and this machine when not given.</param>
+    public static ISpeechToText CreateStt(SttOptions options, ModelStore store, HttpClient http, SttBackendStatus? plan = null) =>
         options.Provider.Equals("openai", StringComparison.OrdinalIgnoreCase)
             ? new OpenAiSpeechToText(options, http)
-            : new WhisperSpeechToText(store.WhisperPath, options.Language);
+            : new WhisperSpeechToText(store.WhisperPath, options.Language, plan ?? SttBackend.Plan(options, store.Gpu), store.Gpu);
 }

@@ -12,7 +12,8 @@ public static class Brief
     /// <param name="notice">Something the agent must raise first, such as an available update.</param>
     /// <param name="volume">Playback volume, 0 to 100, when known.</param>
     /// <param name="version">The host's version, and the caller's when they differ.</param>
-    public static string Render(RoomStatus room, string? you, string? notice = null, int? volume = null, string? version = null)
+    /// <param name="speechToText">What the agent should tell the user about speech to text, or null when there is nothing to say.</param>
+    public static string Render(RoomStatus room, string? you, string? notice = null, int? volume = null, string? version = null, string? speechToText = null)
     {
         var me = you is null ? null : room.Participants.FirstOrDefault(p => Words.Normalize(p.Name) == Words.Normalize(you));
         var sb = new StringBuilder();
@@ -36,6 +37,7 @@ public static class Brief
         if (volume is { } v) sb.AppendLine($"- Volume: {v}%");
         sb.AppendLine($"- Utterances so far: {room.Utterances}");
         if (version is not null) sb.AppendLine($"- Version: {version}");
+        if (speechToText is not null) sb.AppendLine($"- Speech to text: {speechToText}");
         sb.AppendLine();
         sb.AppendLine("""
             ## How this is usually set up

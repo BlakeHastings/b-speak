@@ -6,7 +6,9 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using BSpeak.Infrastructure.Speech;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BSpeak.Host;
 
@@ -758,12 +760,16 @@ public static class Updates
             if (backup is not null) try { File.Delete(backup); } catch { }
     }
 
-    /// <summary>Deletes files a previous update renamed aside, where nothing holds them any more. Skipped while an update runs.</summary>
+    /// <summary>
+    /// Deletes files a previous update renamed aside, where nothing holds them any more. Skipped while an update runs.
+    /// Keeps the GPU backend a build up to 0.3 had first: after an update from one, these files are the only copy.
+    /// </summary>
     public static void CleanUpOldFiles()
     {
         try
         {
             if (IsLocked()) return;
+            new GpuBackend(Profile.ModelsDir, NullLogger.Instance).Adopt(AppContext.BaseDirectory);
             foreach (var old in Directory.EnumerateFiles(AppContext.BaseDirectory, "*.old-*", SearchOption.AllDirectories))
                 try { File.Delete(old); } catch { }
         }
