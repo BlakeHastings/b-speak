@@ -93,10 +93,12 @@ List<Line> SelfTestSteps(bool heard) =>
     heard ? Progress.Finished(color, SetupScreen.Heard, "1.2s", ok: true) : Progress.Finished(color, SetupScreen.HeardWrong, "1.3s", ok: false),
     new(),
 ];
+List<Line> ReadyAfterSetup(SelfTestResult result) =>
+    SetupScreen.Ready(color, SetupScreen.Using([.. SetupCommand.DemoModels.Select(m => new ModelFile(m.Name, "", "", true, m.Bytes))], result));
 var setupReady = SetupTop(7);
 setupReady.AddRange([SetupScreen.Total(7, 7, 913L << 20), new Line()]);
 setupReady.AddRange(SelfTestSteps(heard: true));
-setupReady.AddRange([.. SetupScreen.Result(color, SetupCommand.DemoResult), new Line(), .. SetupScreen.Ready(color)]);
+setupReady.AddRange([.. SetupScreen.Result(color, SetupCommand.DemoResult), new Line(), .. ReadyAfterSetup(SetupCommand.DemoResult)]);
 var setupDownloading = SetupTop(5);
 setupDownloading.Add(Progress.Frame(color, setupModels[5].Name, null, 131L << 20, setupModels[5].Bytes, frame: 6, perSecond: 14.6 * (1 << 20), barWidth: 12));
 var setupFailed = SetupTop(5);
@@ -115,7 +117,30 @@ selftestFailed.AddRange([.. SetupScreen.Result(color, heardWrong), new Line(), .
 // The choice of models and backend, and the warning when the CPU is in use and nobody chose it.
 var onGpu = SetupCommand.DemoResult.SttBackend!;
 var noBackend = SttBackend.OnCpu(SttBackend.Auto, SttBackend.NotDownloaded);
-ModelChoices ChoicesWith(SttBackendStatus status, bool backendHere) => SetupCommand.DemoChoices(backendHere) with { Now = status, Running = true };
+// The choices on a machine with a GPU and without Docker.
+ModelChoices DemoChoices(bool backendHere) => new("whisper", "small.en",
+    [
+        new("tiny.en", "fastest, gets the most words wrong", false, false, "download", 74),
+        new("base.en", "quick even on a CPU, some words wrong", false, false, "download", 141),
+        new("small.en", "good; quick on a GPU, seconds on a CPU", true, true, null, 465),
+        new("medium.en", "better with accents and noise, for a GPU", false, false, "download", 1462),
+        new("large-v3-turbo", "nearly the best, for a GPU", false, true, null, 1549),
+        new("large-v3", "the best and the slowest, for a strong GPU", false, false, "download", 2951),
+    ],
+    SttBackend.Auto, backendHere ? SetupCommand.DemoResult.SttBackend : SttBackend.OnCpu(SttBackend.Auto, SttBackend.NotDownloaded), false,
+    [
+        new(SttBackend.Auto, "the GPU when there is one, else the CPU", true, true),
+        new(SttBackend.Vulkan, "as auto, but downloads the backend even with no GPU", false, backendHere, backendHere ? null : "download", 35),
+        new(SttBackend.Cpu, "never the GPU, which leaves it to other programs", false, true),
+    ],
+    ["phonon-server", "phonon", "kokoro"],
+    [
+        new("phonon-server", "Phonon in Docker, starts speaking soonest", true, false, "Docker"),
+        new("phonon", "Phonon without Docker, a little slower to start", true, backendHere, backendHere ? null : "download"),
+        new("kokoro", "runs on any machine, slowest to start speaking", true, backendHere, backendHere ? null : "download"),
+        new("openai", "an OpenAI-compatible speech server of yours", false, false, "tts.openAi.endpoint"),
+    ]);
+ModelChoices ChoicesWith(SttBackendStatus status, bool backendHere) => DemoChoices(backendHere) with { Now = status, Running = true };
 var modelGet = ModelScreen.Choices(color, ChoicesWith(onGpu, backendHere: true));
 var modelGetCpu = ModelScreen.Choices(color, ChoicesWith(noBackend, backendHere: false));
 List<Line> Questions(params string[] answers)
@@ -132,8 +157,6 @@ List<Line> Questions(params string[] answers)
     Ask("Voice", "The first engine that works speaks. Which one goes first?", c.Engines, c.Voices[0], answers[2], c.Voices);
     return rows;
 }
-var setupChoices = SetupScreen.Header(color, play: false);
-setupChoices.AddRange([.. SetupScreen.ChooseIntro(color), .. Questions("", "", "")]);
 var modelPatch = new List<Line> { new(new Seg("$ bspeak model patch", Theme.Muted)) };
 modelPatch.AddRange([.. Questions("5", "", "3"), new Line(), .. ModelScreen.Patched(color, new ModelPatched(
     [new("stt.model", "small.en", "large-v3-turbo"), new("tts.providers", "phonon-server, phonon, kokoro", "kokoro, phonon-server, phonon")], true, [],
@@ -141,7 +164,7 @@ modelPatch.AddRange([.. Questions("5", "", "3"), new Line(), .. ModelScreen.Patc
 var onCpu = SetupCommand.DemoResult with { WhisperRuntime = "Cpu", SttMs = 3660, SttBackend = SttBackend.OnCpu(SttBackend.Auto, SttBackend.DownloadFailed, "No such host is known. (api.nuget.org:443)") };
 var setupCpu = SetupTop(2);
 setupCpu.AddRange([SetupScreen.DownloadFailed(color, setupModels[2].Name), .. SetupTop(7).Skip(setupCpu.Count + 1), SetupScreen.Total(7, 6, 878L << 20), new Line(), .. SelfTestSteps(heard: true)]);
-setupCpu.AddRange([.. SetupScreen.Result(color, onCpu), .. SetupScreen.Backend(color, onCpu), new Line(), .. SetupScreen.Ready(color)]);
+setupCpu.AddRange([.. SetupScreen.Result(color, onCpu), .. SetupScreen.Backend(color, onCpu), new Line(), .. ReadyAfterSetup(onCpu)]);
 
 // The commands a person runs, as they look at a terminal, with their empty and error cases.
 var now = DateTimeOffset.Parse("2026-12-18T10:42:00-06:00");
@@ -250,7 +273,6 @@ var surfaces = new (string Name, List<Line> Lines, int Columns)[]
     ("settings", states, 80),
     ("skill-install", skill, 80),
     ("errors", errors, 80),
-    ("setup-choices", setupChoices, 80),
     ("setup-ready", setupReady, 80),
     ("setup-cpu", setupCpu, 80),
     ("setup-downloading", setupDownloading, 80),

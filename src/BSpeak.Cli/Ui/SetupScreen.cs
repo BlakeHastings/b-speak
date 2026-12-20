@@ -35,13 +35,6 @@ public static class SetupScreen
         return rows;
     }
 
-    /// <summary>Before the questions: that there are some, and that Enter is a fine answer to all of them.</summary>
-    public static List<Line> ChooseIntro(Caps caps) =>
-    [
-        new(),
-        .. Layout.Hint(caps, "First, which models to use. Press Enter at each question to keep what is set, which is right for most people.", "", Theme.Text),
-    ];
-
     /// <summary>"Checking b-speak" and what the self-test does.</summary>
     public static List<Line> SelfTestHeader(Caps caps, bool play)
     {
@@ -183,10 +176,22 @@ public static class SetupScreen
     /// <summary>The GPU is not in use and nobody chose that: why, and what to do, after a blank line. Nothing otherwise.</summary>
     public static List<Line> Backend(Caps caps, SelfTestResult r) => r.SttBackend is { Unexpected: true } backend ? [new Line(), .. ModelScreen.Warning(caps, backend)] : [];
 
+    /// <summary>What setup ended up using, and how to change it: "Using Whisper small.en (GPU) and Phonon."</summary>
+    public static string Using(IReadOnlyList<ModelFile> models, SelfTestResult r)
+    {
+        const string Stt = "speech to text (";
+        var whisper = models.FirstOrDefault(m => m.Name.StartsWith(Stt))?.Name[Stt.Length..^1];
+        var hearing = whisper is null ? HearingText(null) : r.SttBackend is { } backend ? $"{whisper} ({(backend.OnCpu ? "CPU" : "GPU")})" : whisper;
+        var voice = r.TtsProvider == "phonon-server" ? "Phonon" : EngineName(r.TtsProvider);
+        return $"Using {hearing} and {voice}. `bspeak model patch` changes it.";
+    }
+
     /// <summary>How it ended well: b-speak is ready, and what to do next.</summary>
-    public static List<Line> Ready(Caps caps) =>
+    /// <param name="using">After setup, what it uses (<see cref="Using"/>).</param>
+    public static List<Line> Ready(Caps caps, string? @using = null) =>
     [
         new(new Seg($"{caps.Glyphs.Ok} ", Theme.Ok), new Seg("b-speak is ready.", Theme.Bold)),
+        .. @using is null ? [] : Layout.Hint(caps, @using, style: Theme.Text),
         new(new Seg("  Start a room with ", Theme.Text), new Seg("bspeak host post", Theme.Command), new Seg(", and watch it with ", Theme.Text), new Seg("bspeak room tui", Theme.Command), new Seg(".", Theme.Text)),
         new(new Seg("  Agents join through the b-speak skill. To give it to Claude Code:", Theme.Text)),
         new(new Seg("  "), new Seg("bspeak skill install --claude", Theme.Command)),

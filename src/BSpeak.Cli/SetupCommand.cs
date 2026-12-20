@@ -26,9 +26,6 @@ public sealed class SetupCommand
     /// <summary>Runs the self-test, reporting its steps as progress lines, and downloads through the logger.</summary>
     public required Func<ILogger, Task<SelfTestResult>> Test { get; init; }
 
-    /// <summary>Asks which models and backend to use, and writes the answers. Null when there is nobody to ask.</summary>
-    public Func<Task<IReadOnlyList<SettingChange>>>? Choose { get; init; }
-
     /// <summary>The self-test also plays the sentence through the speakers.</summary>
     public bool Play { get; init; }
 
@@ -41,10 +38,8 @@ public sealed class SetupCommand
     public static bool ForPerson(Args args) => UpdateCommand.ForPerson(args);
 
     /// <summary>The real thing, against this machine's profile.</summary>
-    /// <param name="ask">Offer the choice of models and backend first.</param>
-    public static SetupCommand ForThisMachine(bool play, string? provider = null, bool ask = false)
+    public static SetupCommand ForThisMachine(bool play, string? provider = null)
     {
-        // The config is read again at each step: the answers change it.
         static ModelStore Store(ILogger logger)
         {
             var config = Profile.LoadConfig();
@@ -54,28 +49,16 @@ public sealed class SetupCommand
         {
             Caps = Term.Out,
             Play = play,
-            Choose = ask ? async () =>
-            {
-                var now = await ModelCommand.ChoicesAsync();
-                return ModelCommand.Apply(now, new Picker(Term.Out).Ask(now));
-            } : null,
             Models = () => Store(NullLogger.Instance).List(),
             Download = logger => Store(logger).EnsureAsync(),
             Test = logger => SelfTest.MeasureAsync(play, provider, logger),
         };
     }
 
-    /// <summary>The models, then the self-test.</summary>
+    /// <summary>The models, then the self-test. Asks nothing: it uses what config.json says, or the defaults.</summary>
     public async Task<int> SetupAsync()
     {
-        Print(SetupScreen.Header(Caps, Play));
-        if (Choose is not null)
-        {
-            Print(SetupScreen.ChooseIntro(Caps));
-            var changed = await Choose();
-            if (changed.Count > 0) Print([new Line(), Layout.Done(Caps, "Saved in config.json."), .. ModelScreen.Changes(Caps, changed)]);
-        }
-        Print([new Line()]);
+        Print([.. SetupScreen.Header(Caps, Play), new Line()]);
 
         var before = Models();
         foreach (var model in before.Where(m => m.Present)) Print([SetupScreen.Present(Caps, SetupScreen.PlainName(model.Name), model.Bytes)]);
@@ -104,7 +87,7 @@ public sealed class SetupCommand
         }
         var after = Models();
         Print([SetupScreen.Total(after.Count, after.Count(m => m.Present), after.Sum(m => m.Bytes)), new Line(), SetupScreen.SelfTestHeading()]);
-        return await TestAsync();
+        return await TestAsync(after);
     }
 
     /// <summary>The self-test on its own.</summary>
@@ -114,7 +97,8 @@ public sealed class SetupCommand
         return await TestAsync();
     }
 
-    private async Task<int> TestAsync()
+    /// <param name="models">After setup, its models, so the ending says which are in use.</param>
+    private async Task<int> TestAsync(IReadOnlyList<ModelFile>? models = null)
     {
         SelfTestResult result;
         var downloads = new Downloads();
@@ -134,7 +118,7 @@ public sealed class SetupCommand
             }
         }
         Print([new Line(), .. SetupScreen.Result(Caps, result), .. SetupScreen.Backend(Caps, result), new Line()]);
-        Print(result.Ok ? SetupScreen.Ready(Caps) : SetupScreen.HeardFailure(Caps, result));
+        Print(result.Ok ? SetupScreen.Ready(Caps, models is null ? null : SetupScreen.Using(models, result)) : SetupScreen.HeardFailure(Caps, result));
         return result.Ok ? ExitCodes.Ok : ExitCodes.Rule;
     }
 
@@ -228,7 +212,7 @@ public sealed class SetupCommand
     // ---- the demo: the same flow, against fake models and a fake self-test, touching nothing ----
 
     /// <summary>
-    /// <c>bspeak setup --demo</c>: a scripted setup of about fifteen seconds. The questions answer themselves with Enter. Two models are here, the GPU backend and the rest download, and the
+    /// <c>bspeak setup --demo</c>: a scripted setup of about fifteen seconds. Two models are here, the GPU backend and the rest download, and the
     /// self-test passes. Nothing is downloaded, played or written. <c>--fail</c> fails a download instead.
     /// </summary>
     public static Task<int> DemoAsync(bool fail) => Demo(Term.Out, fail, Progress.Interactive).SetupAsync();
@@ -255,30 +239,6 @@ public sealed class SetupCommand
         WhisperRuntime: "Vulkan", TtsProvider: "phonon-server", TtsSkipped: [], Played: false,
         SttBackend: new SttBackendStatus(SttBackend.Auto, SttBackend.Vulkan, "NVIDIA GeForce RTX 4070", null, null, null));
 
-    /// <summary>The demo's choices, for a machine with a GPU and without Docker.</summary>
-    public static ModelChoices DemoChoices(bool backendHere) => new("whisper", "small.en",
-        [
-            new("tiny.en", "fastest, gets the most words wrong", false, false, "download", 74),
-            new("base.en", "quick even on a CPU, some words wrong", false, false, "download", 141),
-            new("small.en", "good; quick on a GPU, seconds on a CPU", true, true, null, 465),
-            new("medium.en", "better with accents and noise, for a GPU", false, false, "download", 1462),
-            new("large-v3-turbo", "nearly the best, for a GPU", false, true, null, 1549),
-            new("large-v3", "the best and the slowest, for a strong GPU", false, false, "download", 2951),
-        ],
-        SttBackend.Auto, backendHere ? DemoResult.SttBackend : SttBackend.OnCpu(SttBackend.Auto, SttBackend.NotDownloaded), false,
-        [
-            new(SttBackend.Auto, "the GPU when there is one, else the CPU", true, true),
-            new(SttBackend.Vulkan, "as auto, but downloads the backend even with no GPU", false, backendHere, backendHere ? null : "download", 35),
-            new(SttBackend.Cpu, "never the GPU, which leaves it to other programs", false, true),
-        ],
-        ["phonon-server", "phonon", "kokoro"],
-        [
-            new("phonon-server", "Phonon in Docker, starts speaking soonest", true, false, "Docker"),
-            new("phonon", "Phonon without Docker, a little slower to start", true, backendHere, backendHere ? null : "download"),
-            new("kokoro", "runs on any machine, slowest to start speaking", true, backendHere, backendHere ? null : "download"),
-            new("openai", "an OpenAI-compatible speech server of yours", false, false, "tts.openAi.endpoint"),
-        ]);
-
     public static SetupCommand Demo(Caps caps, bool fail, bool paced, TextWriter? output = null)
     {
         async Task Wait(double seconds) { if (paced) await Task.Delay(TimeSpan.FromSeconds(seconds)); }
@@ -287,16 +247,6 @@ public sealed class SetupCommand
         {
             Caps = caps,
             Output = output,
-            Choose = () =>
-            {
-                new Picker(caps, output, () =>
-                {
-                    if (paced) Thread.Sleep(1500);
-                    (output ?? Console.Out).WriteLine(); // the Enter a person would press
-                    return "";
-                }).Ask(DemoChoices(backendHere: false));
-                return Task.FromResult<IReadOnlyList<SettingChange>>([]);
-            },
             Models = () => [.. DemoModels.Select(m => new ModelFile(m.Name, $"models/{m.Files[^1]}", "demo", here.Contains(m.Name), here.Contains(m.Name) ? m.Bytes : 0))],
             Download = async logger =>
             {

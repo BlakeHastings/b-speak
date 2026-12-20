@@ -78,7 +78,7 @@ public sealed class ModelCommandTests
     [InlineData(true, "", "CI", false)]
     [InlineData(true, "", "BSPEAK_AS", false)]
     public void Asks_only_a_person_at_a_terminal(bool terminal, string flag, string variable, bool asks) =>
-        Assert.Equal(asks, Picker.CanAsk(Args.Parse(flag == "" ? ["setup"] : ["setup", flag]), terminal, name => name == variable ? "1" : null));
+        Assert.Equal(asks, Picker.CanAsk(Args.Parse(flag == "" ? ["model", "patch"] : ["model", "patch", flag]), terminal, name => name == variable ? "1" : null));
 
     // ---- the options ----
 
@@ -181,13 +181,11 @@ public sealed class SetupWithoutTheBackendTests
         var plain = Caps.Plain(80, unicode: false);
         var output = new StringWriter();
         var err = new StringWriter();
-        var order = new List<string>();
         var command = new SetupCommand
         {
             Caps = plain,
             Output = output,
-            Choose = () => { order.Add("choose"); return Task.FromResult<IReadOnlyList<SettingChange>>([new("stt.model", "small.en", "base.en")]); },
-            Models = () => { order.Add("models"); return [new("voice activity (Silero)", "m", "x", true, 2L << 20), new("GPU backend (Whisper Vulkan 1.9.1)", "g", "x", false, 0)]; },
+            Models = () => [new("voice activity (Silero)", "m", "x", true, 2L << 20), new("GPU backend (Whisper Vulkan 1.9.1)", "g", "x", false, 0)],
             Download = logger =>
             {
                 logger.LogInformation("[models] downloading {What} to {Path}", GpuBackend.What, "g");
@@ -200,8 +198,6 @@ public sealed class SetupWithoutTheBackendTests
         using (Progress.BeginFor(plain with { Live = true }, err)) code = await command.SetupAsync();
 
         Assert.Equal(ExitCodes.Ok, code);
-        Assert.Equal(["choose", "models"], order.Take(2)); // the answers decide what is downloaded
-        Assert.Contains("base.en (was small.en)", output.ToString());
         Assert.Contains("x GPU backend: Whisper Vulkan 1.9.1", err.ToString());
         Assert.DoesNotContain("+ GPU backend", err.ToString());
         Assert.Contains("no network", err.ToString());

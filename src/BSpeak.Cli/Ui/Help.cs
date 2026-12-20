@@ -26,11 +26,11 @@ public static class Help
     [
         new("setup", Audience.You, "First run: download the models, then check that b-speak can speak and hear.",
             [
-                new("bspeak setup [--play] [--yes] [--json]", "--play also plays the test sentence, so you hear the voice. --yes keeps the models that are set, without asking."),
+                new("bspeak setup [--play] [--json]", "--play also plays the test sentence, so you hear the voice."),
                 new("bspeak setup --demo [--fail]", "Plays a scripted setup with fake downloads, touching nothing. --fail shows a failed download."),
             ],
             ["bspeak setup", "bspeak setup --demo"],
-            ["At a terminal it first asks which models to use (Enter keeps what is set, and bspeak model patch changes it later), then shows each model, the self-test and whether b-speak is ready. Piped, or with --json, it prints JSON for agents and scripts: the model list, then the self-test result."]),
+            ["It uses the models config.json says, or the defaults, and asks nothing: bspeak model patch changes them later. At a terminal it shows each model, the self-test and whether b-speak is ready. Piped, or with --json, it prints JSON for agents and scripts: the model list, then the self-test result."]),
         new("room", Audience.You, "Watch the room live, or find rooms on the local network.",
             [
                 new("bspeak room tui [--once] [--demo]", "A live view: who is here, who is talking, the floor, what was said. --once prints one plain-text frame. --demo plays a scripted room with no host and no audio."),

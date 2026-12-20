@@ -3,7 +3,7 @@ using BSpeak.Infrastructure.Speech;
 namespace BSpeak.Cli.Ui;
 
 /// <summary>
-/// What <c>model get</c>, <c>model patch</c> and the questions in <c>setup</c> show, and the one way every screen says
+/// What <c>model get</c> and <c>model patch</c> with its questions show, and the one way every screen says
 /// where speech to text runs. Pure, so tests and previews can draw them.
 /// </summary>
 public static class ModelScreen

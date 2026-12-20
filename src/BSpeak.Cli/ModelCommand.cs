@@ -10,7 +10,7 @@ namespace BSpeak.Cli;
 /// <summary>
 /// <c>bspeak model get</c> and <c>bspeak model patch</c>: see and change the speech to text model, where it runs and
 /// the voice engines, without editing config.json. Every choice is an option (<c>--stt</c>, <c>--backend</c>,
-/// <c>--tts</c>); at a terminal, patch with none of them asks instead, and so does <c>bspeak setup</c>.
+/// <c>--tts</c>); at a terminal, patch with none of them asks instead.
 /// </summary>
 internal static class ModelCommand
 {

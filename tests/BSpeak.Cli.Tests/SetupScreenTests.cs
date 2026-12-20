@@ -86,6 +86,43 @@ public sealed class SetupFlowTests
         Assert.DoesNotContain("m/silero", text + err);
     }
 
+    /// <summary>Fails the test if anything reads it.</summary>
+    private sealed class NobodyThere : TextReader
+    {
+        public override int Peek() => throw new InvalidOperationException("setup read the input");
+        public override int Read() => throw new InvalidOperationException("setup read the input");
+        public override string? ReadLine() => throw new InvalidOperationException("setup read the input");
+    }
+
+    [Fact]
+    public async Task Setup_reads_nothing_and_says_what_it_uses_and_how_to_change_it()
+    {
+        var input = Console.In;
+        Console.SetIn(new NobodyThere());
+        try
+        {
+            var (code, text, _) = await RunAsync(new Fake(), c => c.SetupAsync());
+            Assert.Equal(ExitCodes.Ok, code);
+            Assert.DoesNotContain("press Enter", text);
+
+            var demo = new StringWriter();
+            Assert.Equal(ExitCodes.Ok, await SetupCommand.Demo(Plain, fail: false, paced: false, demo).SetupAsync());
+            Assert.DoesNotContain("press Enter", demo.ToString());
+            Assert.Contains("  Using Whisper small.en (GPU) and Phonon. bspeak model patch changes it.", demo.ToString().ReplaceLineEndings("\n").Split('\n'));
+        }
+        finally { Console.SetIn(input); }
+    }
+
+    [Fact]
+    public void What_setup_uses_names_the_model_where_it_runs_and_the_voice()
+    {
+        ModelFile[] models = [new("speech to text (Whisper large-v3-turbo)", "m", "x", true, 1)];
+        var result = SetupCommand.DemoResult;
+        Assert.StartsWith("Using Whisper large-v3-turbo (GPU) and Phonon.", SetupScreen.Using(models, result));
+        Assert.StartsWith("Using Whisper large-v3-turbo (CPU) and Kokoro.", SetupScreen.Using(models, result with { TtsProvider = "kokoro", SttBackend = SttBackend.OnCpu("cpu", SttBackend.Chosen) }));
+        Assert.StartsWith("Using speech to text on an OpenAI-compatible server and Phonon.", SetupScreen.Using([], result with { SttBackend = null }));
+    }
+
     [Fact]
     public async Task Nothing_is_downloaded_when_every_model_is_here()
     {
