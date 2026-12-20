@@ -110,7 +110,7 @@ public sealed class ModelCommandTests
     [Fact]
     public void The_cpu_is_explained_only_when_nobody_chose_it()
     {
-        var host = JsonNode.Parse("""{ "version": "1", "audio": { "state": "ready", "stt": "whisper small.en" }, "room": {}, "network": {} }""")!;
+        var host = JsonNode.Parse("""{ "version": "1", "audio": { "state": "ready", "stt": "whisper small.en on Cpu" }, "room": {}, "network": {} }""")!;
         string Host(SttBackendStatus? status)
         {
             host["audio"]!["sttBackend"] = JsonSerializer.SerializeToNode(status, Json.Options.Info<SttBackendStatus?>());
@@ -132,7 +132,8 @@ public sealed class ModelCommandTests
             Assert.Contains("on the CPU", screen(Chosen));
             Assert.DoesNotContain("slower than a GPU", screen(Chosen));
         });
-        Assert.Contains("Hears with   whisper small.en\n", Host(null));
+        Assert.Contains("Hears with   whisper small.en on Cpu\n", Host(null));
+        Assert.Contains("Hears with   whisper small.en, on the CPU\n", Host(Chosen));
     }
 
     [Fact]
@@ -148,6 +149,7 @@ public sealed class ModelCommandTests
         }
         Assert.Contains("hearing on the GPU", Render(Gpu));
         Assert.Contains("! The GPU backend is not downloaded. What to do: bspeak host get", Render(NoBackend));
+        Assert.Contains("! The GPU backend did not download. What to do: bspeak host get", Render(SttBackend.OnCpu("auto", SttBackend.DownloadFailed, "No such host is known.")));
         Assert.Contains("hearing on the CPU", Render(Chosen));
         Assert.DoesNotContain("What to do", Render(Chosen));
     }

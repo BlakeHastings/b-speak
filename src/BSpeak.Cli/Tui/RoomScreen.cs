@@ -364,8 +364,9 @@ public sealed class RoomScreen
         height = Math.Max(4, height);
         var rows = new List<Line> { Header(now, width, g), Connection(width, g) };
         // Why it is slow, and where the fix is: gone as soon as the CPU is chosen or the GPU is in use.
+        // An error in parentheses is left to host get, so the line fits.
         if (Disconnected is null && Hearing is { Unexpected: true, Detail: { } reason })
-            rows.Add(new Line(new Seg($"       {g.Warn} ", Theme.Warn), new Seg(reason, Theme.Warn), new Seg(" What to do: ", Theme.Muted), new Seg("bspeak host get", Theme.Command)));
+            rows.Add(new Line(new Seg($"       {g.Warn} ", Theme.Warn), new Seg(reason.Split(" (")[0].TrimEnd('.') + ".", Theme.Warn), new Seg(" What to do: ", Theme.Muted), new Seg("bspeak host get", Theme.Command)));
         rows.Add(new());
 
         if (Disconnected is { } why)

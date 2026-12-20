@@ -105,7 +105,7 @@ public static class Screens
             if (Str(audio, "stt") is { } stt)
             {
                 var backend = audio?["sttBackend"]?.Deserialize(Json.Options.Info<SttBackendStatus>());
-                card.Row("Hears with", backend is null ? stt : $"{stt}, {ModelScreen.Where(backend)}", backend is { Unexpected: true } ? Theme.Warn : Theme.Text);
+                card.Row("Hears with", backend is null ? stt : $"{stt.Split(" on ")[0]}, {ModelScreen.Where(backend)}", backend is { Unexpected: true } ? Theme.Warn : Theme.Text);
                 if (backend is { Unexpected: true }) card.Note($"{backend.Detail} {backend.Fix}".Trim());
             }
             if (Str(audio, "tts") is { } tts) card.Row("Speaks with", tts, Theme.Text);

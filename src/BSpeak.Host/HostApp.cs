@@ -454,7 +454,7 @@ public static class HostApp
     /// can tell the user once. Null otherwise.
     /// </summary>
     internal static string? SpeechToTextNote(SttBackendStatus? backend) => backend is { Unexpected: true }
-        ? $"on the CPU, so the user waits seconds longer for every reply. {backend.Detail} {backend.Fix} Tell the user once, in one short sentence. If they are fine with the CPU, `bspeak model patch --backend cpu` stops this line."
+        ? $"on the CPU, so the user waits seconds longer for every reply. {backend.Detail} {backend.Fix} Tell the user once, in one short sentence, and leave the fix to them: restarting the host ends this room. If they are fine with the CPU, `bspeak model patch --backend cpu` stops this line."
         : null;
 
     /// <summary>
