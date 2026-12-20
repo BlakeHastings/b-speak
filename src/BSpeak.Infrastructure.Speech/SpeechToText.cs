@@ -137,7 +137,7 @@ public sealed class WhisperSpeechToText : ISpeechToText, IAsyncDisposable
             if (Text is not null || message is null) return;
             foreach (var marker in new[] { "Received: ", "Error: " })
                 if (message.StartsWith("Couldn't load dependency") || message.StartsWith("Failed to load whisper library"))
-                    if (message.IndexOf(marker, StringComparison.Ordinal) is >= 0 and var at) { Text = message[(at + marker.Length)..].Trim().TrimEnd('.'); return; }
+                    if (message.IndexOf(marker, StringComparison.Ordinal) is >= 0 and var at) { Text = message[(at + marker.Length)..].Split(". PInvokeError")[0].Trim().TrimEnd('.'); return; }
         }
     }
 
