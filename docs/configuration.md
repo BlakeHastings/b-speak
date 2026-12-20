@@ -47,7 +47,7 @@ bspeak model patch --stt base.en --backend cpu      # or say it
 bspeak model patch --tts kokoro,phonon              # the voice engines to try, in order
 ```
 
-It changes only those settings in `config.json` and keeps your comments. A running host keeps its old settings until it restarts. `bspeak setup` asks the same questions at a terminal (`--yes` skips them).
+It changes only those settings in `config.json` and keeps your comments. A running host keeps its old settings until it restarts. `bspeak setup` asks nothing: it uses what is set here, or the defaults.
 
 **The GPU backend.** On Windows and Linux (x64), Whisper uses a GPU from any maker through Vulkan. That needs an extra 35 MB download, which `bspeak setup`, `bspeak model pull` and the host's first start fetch when Vulkan offers a GPU. It is the official [Whisper.net.Runtime.Vulkan](https://www.nuget.org/packages/Whisper.net.Runtime.Vulkan) package from nuget.org, checked against a checksum built into b-speak, and kept in `~/.bspeak/models/whisper-vulkan-<version>`. On Apple silicon Whisper uses Metal, with nothing to download.
 

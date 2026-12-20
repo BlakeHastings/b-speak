@@ -42,7 +42,7 @@ What each screen says:
 
 ## The questions
 
-`setup` and `model patch` ask at most three: the speech to text model, where it runs, and which voice engine goes first. Each is a bold title, one gray line, the choices numbered with the current one in bold, and `Pick 1-6, or press Enter for small.en:`. Enter keeps what is set, so Enter alone is always a fine way through. A name works as well as a number; anything else asks again.
+`model patch` with no options asks at most three: the speech to text model, where it runs, and which voice engine goes first. Each is a bold title, one gray line, the choices numbered with the current one in bold, and `Pick 1-6, or press Enter for small.en:`. Enter keeps what is set, so Enter alone is always a fine way through. A name works as well as a number; anything else asks again.
 
 Nothing ever prompts unless a person can answer: the input and both outputs are terminals, without `--json` or `--yes`, and no agent harness or CI runner is driving (`Picker.CanAsk` lists the variables it looks for). Every answer can also be given as an option.
 
@@ -151,13 +151,13 @@ The mark is the waveform of someone saying "b-speak", two rows tall: a short bur
 
 `bspeak setup` at a terminal, top to bottom:
 
-1. A header: `Setting up b-speak`, and one muted line on what it does (downloads the models once, then checks b-speak can speak and hear). With `--play`, a line saying the sentence will play through the speakers. Then the questions, unless `--yes`, and what they changed.
+1. A header: `Setting up b-speak`, and one muted line on what it does (downloads the models once, then checks b-speak can speak and hear). With `--play`, a line saying the sentence will play through the speakers. It asks nothing: it uses what config.json says, or the defaults.
 2. One line per model, with a plain name ("Voice activity", "Speech to text: Whisper small.en", "GPU backend: Whisper Vulkan 1.9.1", "Voice: Phonon 31M English"), names padded so the sizes line up: a tick and "already here", or, while it downloads, the waveform bar with sizes and speed, then a tick and "downloaded in 4.1s", or a cross and "did not download". A model made of several files is one line. Paths and sources are left to `--json` and `model list`. The GPU backend is optional: if it does not download, its line gets a cross, a warning says why, and setup goes on. Then the total: "7 models, 913 MB, all here".
 3. The self-test, one tick per step: loaded the speech engines, spoke a test sentence, heard it back (played it, with `--play`).
 4. A short result: what it said, what it heard and whether they match, the voice and its engine, where Whisper ran ("Whisper on the GPU (NVIDIA GeForce RTX 4070, Vulkan)"), and two timings: time to first sound and time to transcribe a sentence. On the CPU when nobody chose it, the warning follows.
-5. The ending: "b-speak is ready." with the next steps (`bspeak host post`, `bspeak room tui`, and the skill for agents), or a failure in one sentence, the error in gray, and what to try next.
+5. The ending: "b-speak is ready.", after `setup` one line on what it uses and that `bspeak model patch` changes it ("Using Whisper small.en (GPU) and Phonon."), and the next steps (`bspeak host post`, `bspeak room tui`, and the skill for agents), or a failure in one sentence, the error in gray, and what to try next.
 
-`bspeak selftest` at a terminal shows a `Checking b-speak` header, then steps 3 to 5. Exit codes are the JSON commands' own: 0 when b-speak is ready, 1 otherwise. `bspeak setup --demo` plays a scripted setup of about fifteen seconds, questions included, with fake downloads, touching nothing; `--demo --fail` fails a download.
+`bspeak selftest` at a terminal shows a `Checking b-speak` header, then steps 3 to 5. Exit codes are the JSON commands' own: 0 when b-speak is ready, 1 otherwise. `bspeak setup --demo` plays a scripted setup of about fifteen seconds with fake downloads, touching nothing; `--demo --fail` fails a download.
 
 ## Writing
 

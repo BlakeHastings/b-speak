@@ -213,7 +213,7 @@ public static class Cli
             case "setup" when args.Has("demo"):
                 return await SetupCommand.DemoAsync(args.Has("fail"));
             case "setup" when SetupCommand.ForPerson(args):
-                return await SetupCommand.ForThisMachine(args.Has("play"), ask: Picker.CanAsk(args)).SetupAsync();
+                return await SetupCommand.ForThisMachine(args.Has("play")).SetupAsync();
             case "setup":
                 return await SetupAsync(args);
             case "selftest" when args.Get("dump") is null && SetupCommand.ForPerson(args):
