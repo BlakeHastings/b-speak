@@ -103,7 +103,7 @@ public static class Commands
         ["volume"] = ["get", "put"],
         ["listening"] = ["get", "put", "patch"],
         ["turns"] = ["get", "put", "call"],
-        ["model"] = ["list", "pull"],
+        ["model"] = ["list", "get", "patch", "pull"],
         ["voice"] = ["list"],
         ["skill"] = ["install"],
         ["brief"] = ["get"],
@@ -196,7 +196,7 @@ public static class Cli
             case "host" when verb == "post":
                 return await HostPostAsync(args, foreground: args.Has("foreground"), person ? PersonOutput.Host : null);
             case "model":
-                return await ModelAsync(verb, person);
+                return await ModelAsync(verb, args, person);
             case "version" when person:
                 return PersonOutput.Version();
             case "version":
@@ -213,9 +213,9 @@ public static class Cli
             case "setup" when args.Has("demo"):
                 return await SetupCommand.DemoAsync(args.Has("fail"));
             case "setup" when SetupCommand.ForPerson(args):
-                return await SetupCommand.ForThisMachine(args.Has("play")).SetupAsync();
+                return await SetupCommand.ForThisMachine(args.Has("play"), ask: Picker.CanAsk(args)).SetupAsync();
             case "setup":
-                return await SetupAsync(args.Has("play"));
+                return await SetupAsync(args);
             case "selftest" when args.Get("dump") is null && SetupCommand.ForPerson(args):
                 return await SetupCommand.ForThisMachine(args.Has("play"), args.Get("provider")).SelfTestAsync();
             case "selftest":
@@ -569,15 +569,17 @@ public static class Cli
         };
     }
 
-    private static async Task<int> ModelAsync(string verb, bool person = false)
+    private static async Task<int> ModelAsync(string verb, Args args, bool person = false)
     {
+        if (verb == "get") return await ModelCommand.GetAsync(person);
+        if (verb == "patch") return await ModelCommand.PatchAsync(args, person);
         var config = Profile.LoadConfig();
         using var factory = Ui.Progress.Loggers();
         var store = new ModelStore(Profile.ModelsDir, config.Stt, config.Tts, factory.CreateLogger("bspeak"), config.Turn);
         switch (verb)
         {
             case "list" when person:
-                return PersonOutput.Models(store.List());
+                return PersonOutput.Models(store.List(), (await ModelCommand.RunningAsync()).Backend ?? SttBackend.Plan(config.Stt, store.Gpu));
             case "list":
                 Console.WriteLine(Json.Of(store.List()));
                 return ExitCodes.Ok;
@@ -586,7 +588,7 @@ public static class Cli
                 Console.WriteLine(Json.Of(store.List()));
                 return ExitCodes.Ok;
             default:
-                throw new UsageException("Use 'model list' or 'model pull'.");
+                throw new UsageException("Use 'model list', 'model get', 'model patch' or 'model pull'.");
         }
     }
 
@@ -641,9 +643,10 @@ public static class Cli
     }
 
     /// <summary>First-run setup: download the models, then prove the engines work.</summary>
-    private static async Task<int> SetupAsync(bool play)
+    private static async Task<int> SetupAsync(Args args)
     {
-        var model = await ModelAsync("pull");
+        var play = args.Has("play");
+        var model = await ModelAsync("pull", args);
         if (model != ExitCodes.Ok) return model;
         return await SelfTest.ReportFailuresAsync(() => SelfTest.RunAsync(play));
     }

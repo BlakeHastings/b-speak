@@ -21,11 +21,11 @@ internal sealed record SelfTestFailed(bool Ok, string Error, string Hint);
 internal sealed record DumpOutput(string Provider, string Dir, List<DumpPiece> Pieces);
 internal sealed record DumpPiece(string Text, int RawSpeechStartsMs, int RenderedSpeechStartsMs, double RawSeconds, double RenderedSeconds);
 
-/// <summary>What selftest and setup print: the same fields, in the same order, as they always have.</summary>
+/// <summary>What selftest and setup print: the fields they always had, in the same order, then where speech to text ran and why.</summary>
 internal sealed record SelfTestOutput(
     bool Ok, string Said, string Heard, string Voice, double SpeechSeconds, bool VoiceDetected, bool TurnDetected,
     long LoadMs, long FirstTtsMs, long TtsMs, long ShortTtsMs, long FirstAudioMs, long FirstSttMs, long SttMs,
-    string? WhisperRuntime, string TtsProvider, IReadOnlyList<string> TtsSkipped, bool Played);
+    string? WhisperRuntime, string TtsProvider, IReadOnlyList<string> TtsSkipped, bool Played, SttBackendStatus? SttBackend);
 
 // Request bodies the host's own request records do not match exactly (the CLI sends names where the host reads enums).
 internal sealed record TurnsBody(string Mode, string? As);
@@ -49,6 +49,8 @@ internal sealed record NetworkPatchBody(bool Network, int? Port);
 [JsonSerializable(typeof(SelfTestFailed))]
 [JsonSerializable(typeof(DumpOutput))]
 [JsonSerializable(typeof(SelfTestOutput))]
+[JsonSerializable(typeof(ModelChoices))]
+[JsonSerializable(typeof(ModelPatched))]
 [JsonSerializable(typeof(TurnsBody))]
 [JsonSerializable(typeof(TurnsModeBody))]
 [JsonSerializable(typeof(CallNextBody))]

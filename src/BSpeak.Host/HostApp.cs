@@ -339,10 +339,11 @@ public static class HostApp
         {
             if (config.Updates.Check && _updateCheck.IsCompleted && (_update?.CheckedAt is not { } at || DateTimeOffset.UtcNow - at > TimeSpan.FromDays(1)))
                 StartUpdateCheck(config, logger, CancellationToken.None); // long-running hosts recheck daily
-            await Task.WhenAny(_updateCheck, Task.Delay(3000)); // the first brief after a start waits briefly for the check
+            // The first brief after a start waits briefly for the check, and for what speech to text runs on.
+            await Task.WhenAny(Task.WhenAll(_updateCheck, audio.SttDecided), Task.Delay(3000));
             var notices = new[] { Updates.Notice(_autoUpdate), _update is { } u ? Updates.Notice(u) : null }.Where(n => n is not null);
             var notice = string.Join("\n\n", notices.Select(n => n!.Trim()));
-            return Results.Text(Brief.Render(room.Status(), @as, notice.Length == 0 ? null : notice, Preferences.Load().Volume, Versions(client)), "text/markdown; charset=utf-8");
+            return Results.Text(Brief.Render(room.Status(), @as, notice.Length == 0 ? null : notice, Preferences.Load().Volume, Versions(client), SpeechToTextNote(audio.Status.SttBackend)), "text/markdown; charset=utf-8");
         });
 
         api.MapPost("/participants", (JoinRequest? body) => room.Join(body?.Name, name => Preferences.Load().Voices.GetValueOrDefault(name)));
@@ -447,6 +448,14 @@ public static class HostApp
         api.MapGet("/devices", () => PortAudioSystem.List());
         api.MapGet("/models", () => new ModelStore(Profile.ModelsDir, config.Stt, config.Tts, logger, config.Turn).List());
     }
+
+    /// <summary>
+    /// The brief's line about speech to text, only when it runs on the CPU and nobody chose that: one line, so an agent
+    /// can tell the user once. Null otherwise.
+    /// </summary>
+    internal static string? SpeechToTextNote(SttBackendStatus? backend) => backend is { Unexpected: true }
+        ? $"on the CPU, so the user waits seconds longer for every reply. {backend.Detail} {backend.Fix} Tell the user once, in one short sentence, and leave the fix to them: restarting the host ends this room. If they are fine with the CPU, `bspeak model patch --backend cpu` stops this line."
+        : null;
 
     /// <summary>
     /// The host's version for the brief, and the caller's when it differs: a room host on another machine may run a

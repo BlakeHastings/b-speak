@@ -8,7 +8,8 @@
 <text x="257.6" y="45.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">, since 10:30</text>
 <text x="30.8" y="63.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Host</text>
 <text x="140" y="63.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">b-speak 0.4.0</text>
-<text x="266" y="63.5" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">·  pid 4242</text>
+<text x="266" y="63.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">·</text>
+<text x="291.2" y="63.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">pid 4242</text>
 <text x="30.8" y="81.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Audio</text>
 <text x="140" y="81.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">off</text>
 <text x="182" y="81.5" textLength="420" lengthAdjust="spacingAndGlyphs" fill="#7a828c">started with --no-audio, or audio.enabled is false</text>

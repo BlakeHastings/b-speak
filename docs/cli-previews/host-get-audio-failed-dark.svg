@@ -8,7 +8,8 @@
 <text x="257.6" y="45.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">, since 10:30</text>
 <text x="30.8" y="63.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Host</text>
 <text x="140" y="63.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">b-speak 0.4.0</text>
-<text x="266" y="63.5" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">·  pid 4242</text>
+<text x="266" y="63.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">·</text>
+<text x="291.2" y="63.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">pid 4242</text>
 <text x="30.8" y="81.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Audio</text>
 <text x="140" y="81.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#ca564d">failed</text>
 <text x="140" y="99.5" textLength="504" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">No input device matches &apos;Blue Yeti&apos;. Run: bspeak device list</text>
@@ -33,7 +34,7 @@
 <text x="501.2" y="135.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">bspeak host post</text>
 <text x="635.6" y="135.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">.</text>
 <text x="30.8" y="153.5" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Hears with</text>
-<text x="140" y="153.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">whisper small.en</text>
+<text x="140" y="153.5" textLength="520.8" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">whisper small.en, on the GPU (NVIDIA GeForce RTX 4070, Vulkan)</text>
 <text x="30.8" y="171.5" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Speaks with</text>
 <text x="140" y="171.5" textLength="520.8" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">not started (will try phonon-server, then phonon, then kokoro)</text>
 <text x="30.8" y="189.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Listening</text>

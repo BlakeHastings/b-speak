@@ -1,11 +1,13 @@
 using System.Globalization;
 using System.Security;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using BSpeak.Cli;
 using BSpeak.Cli.Tui;
 using BSpeak.Host;
 using BSpeak.Cli.Ui;
+using BSpeak.Infrastructure.Speech;
 
 // Renders the CLI's human-facing surfaces to SVG, on a dark and a light terminal background, so the look can be
 // reviewed without a terminal. Each surface goes through the same ANSI writer the terminal gets, and the SVG is drawn
@@ -80,7 +82,7 @@ List<Line> SetupTop(int downloaded)
     for (var i = 0; i < downloaded; i++)
         top.Add(SetupCommand.DemoModels[i].Present
             ? SetupScreen.Present(color, setupModels[i].Name, setupModels[i].Bytes)
-            : SetupScreen.Downloaded(color, setupModels[i].Name, setupModels[i].Bytes, TimeSpan.FromSeconds(new[] { 0, 0, 3.8, 2.9, 21.6, 0.7 }[i])));
+            : SetupScreen.Downloaded(color, setupModels[i].Name, setupModels[i].Bytes, TimeSpan.FromSeconds(new[] { 0, 0, 2.6, 3.8, 2.9, 21.6, 0.7 }[i])));
     return top;
 }
 List<Line> SelfTestSteps(bool heard) =>
@@ -91,15 +93,15 @@ List<Line> SelfTestSteps(bool heard) =>
     heard ? Progress.Finished(color, SetupScreen.Heard, "1.2s", ok: true) : Progress.Finished(color, SetupScreen.HeardWrong, "1.3s", ok: false),
     new(),
 ];
-var setupReady = SetupTop(6);
-setupReady.AddRange([SetupScreen.Total(6, 6, 878L << 20), new Line()]);
+var setupReady = SetupTop(7);
+setupReady.AddRange([SetupScreen.Total(7, 7, 913L << 20), new Line()]);
 setupReady.AddRange(SelfTestSteps(heard: true));
 setupReady.AddRange([.. SetupScreen.Result(color, SetupCommand.DemoResult), new Line(), .. SetupScreen.Ready(color)]);
-var setupDownloading = SetupTop(4);
-setupDownloading.Add(Progress.Frame(color, setupModels[4].Name, null, 131L << 20, setupModels[4].Bytes, frame: 6, perSecond: 14.6 * (1 << 20), barWidth: 12));
-var setupFailed = SetupTop(4);
-setupFailed.AddRange([SetupScreen.DownloadFailed(color, setupModels[4].Name), new Line()]);
-setupFailed.AddRange(SetupScreen.DownloadFailure(color, setupModels[4].Name, SetupCommand.DemoDownloadError));
+var setupDownloading = SetupTop(5);
+setupDownloading.Add(Progress.Frame(color, setupModels[5].Name, null, 131L << 20, setupModels[5].Bytes, frame: 6, perSecond: 14.6 * (1 << 20), barWidth: 12));
+var setupFailed = SetupTop(5);
+setupFailed.AddRange([SetupScreen.DownloadFailed(color, setupModels[5].Name), new Line()]);
+setupFailed.AddRange(SetupScreen.DownloadFailure(color, setupModels[5].Name, SetupCommand.DemoDownloadError));
 var heardWrong = SetupCommand.DemoResult with { Ok = false, Heard = " Alice, please run the test and tell me what breaks." };
 var selftestDone = SetupScreen.SelfTestHeader(color, play: true);
 selftestDone.Add(new Line());
@@ -110,14 +112,47 @@ selftestFailed.Add(new Line());
 selftestFailed.AddRange(SelfTestSteps(heard: false).Skip(1));
 selftestFailed.AddRange([.. SetupScreen.Result(color, heardWrong), new Line(), .. SetupScreen.HeardFailure(color, heardWrong)]);
 
+// The choice of models and backend, and the warning when the CPU is in use and nobody chose it.
+var onGpu = SetupCommand.DemoResult.SttBackend!;
+var noBackend = SttBackend.OnCpu(SttBackend.Auto, SttBackend.NotDownloaded);
+ModelChoices ChoicesWith(SttBackendStatus status, bool backendHere) => SetupCommand.DemoChoices(backendHere) with { Now = status, Running = true };
+var modelGet = ModelScreen.Choices(color, ChoicesWith(onGpu, backendHere: true));
+var modelGetCpu = ModelScreen.Choices(color, ChoicesWith(noBackend, backendHere: false));
+List<Line> Questions(params string[] answers)
+{
+    var c = ChoicesWith(onGpu, backendHere: true);
+    var rows = new List<Line>();
+    void Ask(string title, string about, IReadOnlyList<Choice> choices, string current, string answer, IReadOnlyList<string>? order = null)
+    {
+        rows.AddRange([new Line(), .. ModelScreen.Question(color, title, about, choices, current, order)]);
+        rows.Add(ModelScreen.Prompt(choices.Count, current).Add(answer));
+    }
+    Ask("Speech to text model", "Bigger models get more words right and take longer.", c.Models, c.Model, answers[0]);
+    Ask("Where it runs", ModelScreen.NowText(onGpu, running: false), c.Backends, c.Backend, answers[1]);
+    Ask("Voice", "The first engine that works speaks. Which one goes first?", c.Engines, c.Voices[0], answers[2], c.Voices);
+    return rows;
+}
+var setupChoices = SetupScreen.Header(color, play: false);
+setupChoices.AddRange([.. SetupScreen.ChooseIntro(color), .. Questions("", "", "")]);
+var modelPatch = new List<Line> { new(new Seg("$ bspeak model patch", Theme.Muted)) };
+modelPatch.AddRange([.. Questions("5", "", "3"), new Line(), .. ModelScreen.Patched(color, new ModelPatched(
+    [new("stt.model", "small.en", "large-v3-turbo"), new("tts.providers", "phonon-server, phonon, kokoro", "kokoro, phonon-server, phonon")], true, [],
+    "The running host keeps its old settings until it restarts: `bspeak host delete`.", ChoicesWith(onGpu, true)))]);
+var onCpu = SetupCommand.DemoResult with { WhisperRuntime = "Cpu", SttMs = 3660, SttBackend = SttBackend.OnCpu(SttBackend.Auto, SttBackend.DownloadFailed, "No such host is known. (api.nuget.org:443)") };
+var setupCpu = SetupTop(2);
+setupCpu.AddRange([SetupScreen.DownloadFailed(color, setupModels[2].Name), .. SetupTop(7).Skip(setupCpu.Count + 1), SetupScreen.Total(7, 6, 878L << 20), new Line(), .. SelfTestSteps(heard: true)]);
+setupCpu.AddRange([.. SetupScreen.Result(color, onCpu), .. SetupScreen.Backend(color, onCpu), new Line(), .. SetupScreen.Ready(color)]);
+
 // The commands a person runs, as they look at a terminal, with their empty and error cases.
 var now = DateTimeOffset.Parse("2026-12-18T10:42:00-06:00");
-JsonNode HostJson(bool shared, string audio, string? error, string listening, params string[] people) => JsonNode.Parse($$"""
+JsonNode HostJson(bool shared, string audio, string? error, string listening, params string[] people) => HostOn(onGpu, shared, audio, error, listening, people);
+JsonNode HostOn(SttBackendStatus stt, bool shared, string audio, string? error, string listening, params string[] people) => JsonNode.Parse($$"""
     {
       "version": "0.4.0", "pid": 4242, "startedAt": "2026-12-18T10:30:00-06:00", "profile": "/home/you/.bspeak", "update": null,
       "audio": { "state": "{{audio}}", "error": {{(error is null ? "null" : JsonValue.Create(error)!.ToJsonString())}}, "input": {{(audio == "ready" ? "\"Microphone (Yeti Classic)\"" : "null")}},
                  "output": {{(audio == "ready" ? "\"Headset Earphone (CORSAIR VIRTUOSO Wireless Gaming Headset)\"" : "null")}},
-                 "stt": "whisper small.en", "tts": {{(audio == "ready" ? "\"phonon\"" : "\"not started (will try phonon-server, then phonon, then kokoro)\"")}}, "ttsSkipped": [], "recording": null, "floor": null },
+                 "stt": "whisper small.en", "tts": {{(audio == "ready" ? "\"phonon\"" : "\"not started (will try phonon-server, then phonon, then kokoro)\"")}}, "ttsSkipped": [], "recording": null, "floor": null,
+                 "sttBackend": {{(audio == "off" ? "null" : Profile.ToJson(stt))}} },
       "room": { "participants": [{{string.Join(",", people.Select(p => $$"""{ "name": "{{p}}", "voice": "Miles", "lastSeen": "2026-12-18T16:41:00Z", "waiting": true }"""))}}],
                 "listening": {{listening}}, "mode": "always", "wakeWord": null, "turns": "open", "hands": [] },
       "network": { "enabled": {{(shared ? "true" : "false")}}, "name": "Studio", "port": {{(shared ? 47474 : 0)}}, "addresses": [{{(shared ? "\"192.168.1.20\", \"10.0.0.5\"" : "")}}] }
@@ -126,6 +161,7 @@ JsonNode HostJson(bool shared, string audio, string? error, string listening, pa
 var hostShared = Screens.Host(color, HostJson(true, "ready", null, "true", "Atlas", "Nova", "Orion"), null, now);
 var hostLocal = Screens.Host(color, HostJson(false, "off", null, "true", "Atlas"), null, now);
 var hostFailed = Screens.Host(color, HostJson(false, "failed", "No input device matches 'Blue Yeti'. Run: bspeak device list", "true"), null, now);
+var hostCpu = Screens.Host(color, HostOn(noBackend, false, "ready", null, "true", "Atlas"), null, now);
 var hostPatched = new List<Line> { new(new Seg("$ bspeak host patch --network on", Theme.Muted)) };
 hostPatched.AddRange(Screens.HostPatched(color, HostJson(true, "ready", null, "true")));
 hostPatched.AddRange([new Line(), new(new Seg("$ bspeak host patch --network off", Theme.Muted))]);
@@ -162,10 +198,10 @@ var devices = Screens.Devices(color, deviceList, true, "Yeti", 1, "default", 5);
 var devicesMissing = Screens.Devices(color, deviceList, true, "Blue Snowball", null, "default", 5);
 var models = Screens.Models(color,
 [
-    new("voice activity (Silero)", true, 2_327_524), new("speech to text (Whisper small.en)", true, 487_601_967),
+    new("voice activity (Silero)", true, 2_327_524), new("speech to text (Whisper small.en)", true, 487_601_967), new("GPU backend (Whisper Vulkan 1.9.1)", true, 59_985_408),
     new("text to speech runner (Gradium ptts 0.7.1)", false, 0), new("text to speech (Phonon 31M English)", false, 0),
     new("text to speech (Kokoro fp32)", true, 325_532_232), new("end of turn (Smart Turn v3.2)", true, 8_757_193),
-], "/home/you/.bspeak/models");
+], "/home/you/.bspeak/models", onGpu);
 var voices = Screens.Voices(color, JsonNode.Parse("""
     { "provider": "phonon", "voices": [ { "name": "Miles", "usedBy": "Atlas" }, { "name": "Harper", "usedBy": "Nova" }, { "name": "Easton", "usedBy": null },
       { "name": "Maeve", "usedBy": null }, { "name": "Preston", "usedBy": null }, { "name": "Hadley", "usedBy": null } ] }
@@ -197,6 +233,7 @@ var surfaces = new (string Name, List<Line> Lines, int Columns)[]
     ("host-get", hostShared, 80),
     ("host-get-local", hostLocal, 80),
     ("host-get-audio-failed", hostFailed, 80),
+    ("host-get-cpu", hostCpu, 80),
     ("host-patch", hostPatched, 80),
     ("host-not-running", hostNone, 80),
     ("room-list", rooms, 80),
@@ -206,11 +243,16 @@ var surfaces = new (string Name, List<Line> Lines, int Columns)[]
     ("device-list", devices, 80),
     ("device-list-missing", devicesMissing, 80),
     ("model-list", models, 80),
+    ("model-get", modelGet, 80),
+    ("model-get-cpu", modelGetCpu, 80),
+    ("model-patch", modelPatch, 80),
     ("voice-list", voices, 80),
     ("settings", states, 80),
     ("skill-install", skill, 80),
     ("errors", errors, 80),
+    ("setup-choices", setupChoices, 80),
     ("setup-ready", setupReady, 80),
+    ("setup-cpu", setupCpu, 80),
     ("setup-downloading", setupDownloading, 80),
     ("setup-download-failed", setupFailed, 80),
     ("selftest-done", selftestDone, 80),
@@ -228,6 +270,7 @@ var surfaces = new (string Name, List<Line> Lines, int Columns)[]
     ("room-tui", Frame(38, 100, 30), 100),
     ("room-tui-interrupted", Frame(17.4, 100, 24), 100),
     ("room-tui-remote", Frame(61, 100, 24), 100),
+    ("room-tui-cpu", RoomOnCpu(), 100),
     ("room-tui-narrow", Frame(36, 60, 24), 60),
     ("progress", progress, 80),
 };
@@ -239,6 +282,15 @@ foreach (var (name, lines, columns) in surfaces)
 // The ASCII fallback, as the classic Windows console shows it.
 File.WriteAllText(Path.Combine(dir, "room-tui-ascii-dark.svg"), Svg.Render(Frame(38, 100, 30, Glyphs.Ascii).Select(l => Ansi.Render(l, ascii)), 100, Palette.Dark));
 Console.WriteLine($"Wrote previews to {Path.GetFullPath(dir)}");
+
+static List<Line> RoomOnCpu()
+{
+    var screen = RoomDemo.At(38, TimeZoneInfo.Utc);
+    var status = new JsonObject { ["audio"] = new JsonObject { ["state"] = "ready", ["sttBackend"] = JsonNode.Parse(Profile.ToJson(SttBackend.OnCpu(SttBackend.Auto, SttBackend.NotDownloaded))) } };
+    using var doc = JsonDocument.Parse(status.ToJsonString());
+    screen.Sync(doc.RootElement);
+    return screen.Render(RoomDemo.Start.AddSeconds(38), 100, 24, Glyphs.Unicode);
+}
 
 static List<Line> Frame(double at, int width, int height, Glyphs? glyphs = null) =>
     RoomDemo.At(at, TimeZoneInfo.Utc).Render(RoomDemo.Start.AddSeconds(at), width, height, glyphs ?? Glyphs.Unicode);
@@ -287,11 +339,10 @@ static class Svg
             void Flush()
             {
                 var text = run.ToString();
-                var lead = text.Length - text.TrimStart().Length;
-                var trimmed = text.Trim();
-                // Spaces are left out and each run is pinned to its cells, so the font's own width cannot drift it.
-                if (trimmed.Length > 0)
-                    svg.Append(CultureInfo.InvariantCulture, $"<text x=\"{Pad + (runStart + lead) * Cell:0.##}\" y=\"{top + Row * 0.75:0.##}\" textLength=\"{trimmed.Length * Cell:0.##}\" lengthAdjust=\"spacingAndGlyphs\" fill=\"{fg ?? palette.Foreground}\"{(bold ? " font-weight=\"700\"" : "")}>{SecurityElement.Escape(trimmed)}</text>\n");
+                // Padding is left out and each stretch of words is pinned to its cells, so neither the font's own width
+                // nor a viewer that collapses spaces can move it.
+                foreach (System.Text.RegularExpressions.Match words in System.Text.RegularExpressions.Regex.Matches(text, @"\S+( \S+)*"))
+                    svg.Append(CultureInfo.InvariantCulture, $"<text x=\"{Pad + (runStart + words.Index) * Cell:0.##}\" y=\"{top + Row * 0.75:0.##}\" textLength=\"{words.Length * Cell:0.##}\" lengthAdjust=\"spacingAndGlyphs\" fill=\"{fg ?? palette.Foreground}\"{(bold ? " font-weight=\"700\"" : "")}>{SecurityElement.Escape(words.Value)}</text>\n");
                 run.Clear();
                 runStart = col;
             }

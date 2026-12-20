@@ -16,6 +16,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- b-speak downloads this instead; the measurements need the GPU without a profile. Keep it at Whisper.net's version. -->
+    <PackageReference Include="Whisper.net.Runtime.Vulkan" Version="1.9.1" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="BSpeak.TurnEval.Tests" />
   </ItemGroup>
 

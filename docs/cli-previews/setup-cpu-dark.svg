@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="604" viewBox="0 0 700 604">
+<rect width="100%" height="100%" rx="8" fill="#15191d"/>
+<g font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="14" xml:space="preserve">
+<text x="14" y="27.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">Setting up b-speak</text>
+<text x="14" y="45.5" textLength="613.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Downloads the speech models once, then checks b-speak can speak and hear.</text>
+<text x="14" y="81.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
+<text x="30.8" y="81.5" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Voice activity</text>
+<text x="358.4" y="81.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">2 MB</text>
+<text x="408.8" y="81.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">already here</text>
+<text x="14" y="99.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
+<text x="30.8" y="99.5" textLength="268.8" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Speech to text: Whisper small.en</text>
+<text x="341.6" y="99.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">465 MB</text>
+<text x="408.8" y="99.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">already here</text>
+<text x="14" y="117.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#ca564d">✗</text>
+<text x="30.8" y="117.5" textLength="277.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">GPU backend: Whisper Vulkan 1.9.1</text>
+<text x="408.8" y="117.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">did not download</text>
+<text x="14" y="135.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
+<text x="30.8" y="135.5" textLength="210" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Voice: Phonon 31M English</text>
+<text x="350" y="135.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">52 MB</text>
+<text x="408.8" y="135.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">downloaded in 3.8s</text>
+<text x="14" y="153.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
+<text x="30.8" y="153.5" textLength="268.8" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Voice runner: Gradium ptts 0.7.1</text>
+<text x="350" y="153.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">41 MB</text>
+<text x="408.8" y="153.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">downloaded in 2.9s</text>
+<text x="14" y="171.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
+<text x="30.8" y="171.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Voice: Kokoro fp32</text>
+<text x="341.6" y="171.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">310 MB</text>
+<text x="408.8" y="171.5" textLength="142.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">downloaded in 22s</text>
+<text x="14" y="189.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
+<text x="30.8" y="189.5" textLength="235.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">End of turn: Smart Turn v3.2</text>
+<text x="358.4" y="189.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">8 MB</text>
+<text x="408.8" y="189.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">downloaded in 0.7s</text>
+<text x="30.8" y="207.5" textLength="226.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">7 models, 878 MB, 1 missing</text>
+<text x="14" y="243.5" textLength="336" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">Checking that b-speak can speak and hear</text>
+<text x="14" y="261.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
+<text x="30.8" y="261.5" textLength="210" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Loaded the speech engines</text>
+<text x="257.6" y="261.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">3.1s</text>
+<text x="14" y="279.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
+<text x="30.8" y="279.5" textLength="176.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Spoke a test sentence</text>
+<text x="224" y="279.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">5.8s</text>
+<text x="14" y="297.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
+<text x="30.8" y="297.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Heard it back</text>
+<text x="156.8" y="297.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">1.2s</text>
+<text x="30.8" y="333.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Said</text>
+<text x="106.4" y="333.5" textLength="436.8" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Atlas, please run the tests and tell me what breaks.</text>
+<text x="30.8" y="351.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Heard</text>
+<text x="106.4" y="351.5" textLength="436.8" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Atlas, please run the tests and tell me what breaks.</text>
+<text x="560" y="351.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓ same words</text>
+<text x="30.8" y="369.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Voice</text>
+<text x="106.4" y="369.5" textLength="294" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Miles, on Phonon (its local server)</text>
+<text x="30.8" y="387.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Hearing</text>
+<text x="106.4" y="387.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#b17000">Whisper on the CPU</text>
+<text x="30.8" y="405.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Speed</text>
+<text x="106.4" y="405.5" textLength="478.8" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">first sound after 290 ms, a sentence transcribed in 3.7 s</text>
+<text x="14" y="441.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#b17000">!</text>
+<text x="30.8" y="441.5" textLength="520.8" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">Speech to text is on the CPU, which is much slower than a GPU.</text>
+<text x="30.8" y="459.5" textLength="655.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">The GPU backend did not download (No such host is known. (api.nuget.org:443)).</text>
+<text x="30.8" y="477.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Download it with</text>
+<text x="173.6" y="477.5" textLength="142.8" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">bspeak model pull</text>
+<text x="316.4" y="477.5" textLength="201.6" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">, then restart the host:</text>
+<text x="526.4" y="477.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">bspeak host delete</text>
+<text x="677.6" y="477.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">.</text>
+<text x="30.8" y="495.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">If</text>
+<text x="56" y="495.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">the</text>
+<text x="89.6" y="495.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">CPU</text>
+<text x="123.2" y="495.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">is</text>
+<text x="148.4" y="495.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">fine,</text>
+<text x="198.8" y="495.5" textLength="268.8" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">bspeak model patch --backend cpu</text>
+<text x="476" y="495.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">stops</text>
+<text x="526.4" y="495.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">this</text>
+<text x="568.4" y="495.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">warning.</text>
+<text x="14" y="531.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
+<text x="30.8" y="531.5" textLength="142.8" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">b-speak is ready.</text>
+<text x="30.8" y="549.5" textLength="142.8" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Start a room with</text>
+<text x="182" y="549.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">bspeak host post</text>
+<text x="316.4" y="549.5" textLength="159.6" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">, and watch it with</text>
+<text x="484.4" y="549.5" textLength="126" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">bspeak room tui</text>
+<text x="610.4" y="549.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">.</text>
+<text x="30.8" y="567.5" textLength="546" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Agents join through the b-speak skill. To give it to Claude Code:</text>
+<text x="30.8" y="585.5" textLength="243.6" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">bspeak skill install --claude</text>
+</g>
+</svg>

@@ -1,3 +1,5 @@
+using BSpeak.Infrastructure.Speech;
+
 namespace BSpeak.Cli.Ui;
 
 /// <summary>
@@ -33,6 +35,13 @@ public static class SetupScreen
         return rows;
     }
 
+    /// <summary>Before the questions: that there are some, and that Enter is a fine answer to all of them.</summary>
+    public static List<Line> ChooseIntro(Caps caps) =>
+    [
+        new(),
+        .. Layout.Hint(caps, "First, which models to use. Press Enter at each question to keep what is set, which is right for most people.", "", Theme.Text),
+    ];
+
     /// <summary>"Checking b-speak" and what the self-test does.</summary>
     public static List<Line> SelfTestHeader(Caps caps, bool play)
     {
@@ -65,6 +74,7 @@ public static class SetupScreen
             "text to speech runner" => $"Voice runner: {detail}",
             "text to speech" => $"Voice: {detail}",
             "end of turn" => $"End of turn: {detail}",
+            "GPU backend" => $"GPU backend: {detail}",
             _ => $"{Capitalize(kind)}: {detail}",
         };
     }
@@ -80,6 +90,7 @@ public static class SetupScreen
         : what.StartsWith("Phonon ", StringComparison.OrdinalIgnoreCase) ? "Voice: Phonon 31M English"
         : what.StartsWith("Kokoro ", StringComparison.OrdinalIgnoreCase) ? $"Voice: {what}"
         : what.StartsWith("Smart Turn", StringComparison.OrdinalIgnoreCase) ? $"End of turn: {what}"
+        : what == GpuBackend.What ? $"GPU backend: Whisper Vulkan {GpuBackendPackage.Current.Version}"
         : Capitalize(what);
 
     private static string Capitalize(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
@@ -133,7 +144,7 @@ public static class SetupScreen
         Row("Heard", heard.Length == 0 ? "(nothing)" : heard, heard.Length == 0 ? Theme.Muted : null, verdict);
         Row("Voice", $"{r.Voice}, on {EngineName(r.TtsProvider)}");
         foreach (var skipped in r.TtsSkipped) Row("", $"skipped {skipped}", Theme.Muted);
-        Row("Hearing", HearingText(r.WhisperRuntime));
+        Row("Hearing", r.SttBackend is { } backend ? $"Whisper {ModelScreen.Where(backend)}" : HearingText(r.WhisperRuntime), r.SttBackend is { Unexpected: true } ? Theme.Warn : null);
         var timings = new List<string>();
         if (r.FirstAudioMs >= 0) timings.Add($"first sound after {Ms(r.FirstAudioMs)}");
         if (r.TurnDetected) timings.Add($"a sentence transcribed in {Ms(r.SttMs)}");
@@ -168,6 +179,9 @@ public static class SetupScreen
     public static string Ms(long ms) => ms < 1000 ? $"{ms} ms" : $"{ms / 1000.0:0.0} s";
 
     public static string Took(TimeSpan t) => t.TotalSeconds < 10 ? $"{t.TotalSeconds:0.0}s" : t.TotalMinutes < 1 ? $"{t.TotalSeconds:0}s" : $"{(int)t.TotalMinutes}m{t.Seconds:00}s";
+
+    /// <summary>The GPU is not in use and nobody chose that: why, and what to do, after a blank line. Nothing otherwise.</summary>
+    public static List<Line> Backend(Caps caps, SelfTestResult r) => r.SttBackend is { Unexpected: true } backend ? [new Line(), .. ModelScreen.Warning(caps, backend)] : [];
 
     /// <summary>How it ended well: b-speak is ready, and what to do next.</summary>
     public static List<Line> Ready(Caps caps) =>

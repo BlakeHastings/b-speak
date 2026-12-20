@@ -8,15 +8,23 @@
     <PackageReference Include="KokoroSharp" Version="0.6.7" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.1" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.22.0" />
+    <!-- The GPU build of this version (Whisper.net.Runtime.Vulkan) is a download, not a package here: GpuBackend.cs
+         pins its version and checksums. Change them together; a test fails until they agree. -->
     <PackageReference Include="Whisper.net" Version="1.9.1" />
     <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
-    <PackageReference Include="Whisper.net.Runtime.Vulkan" Version="1.9.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="BSpeak.Infrastructure.Tests" />
+    <InternalsVisibleTo Include="BSpeak.Cli.Tests" />
   </ItemGroup>
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- Function pointers into the Vulkan loader and ggml, to see which device speech to text runs on. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
 </Project>

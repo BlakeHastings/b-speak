@@ -9,7 +9,8 @@ namespace BSpeak.Host;
 /// <param name="TtsSkipped">Providers passed over on the way down the list, with why.</param>
 /// <param name="Recording">The WAV this run is recording to, when audio.recordSessionsDir is set.</param>
 /// <param name="Floor">The rule deciding when an agent may speak after you stop: Smart Turn, or the fixed gap and why.</param>
-public sealed record AudioStatus(string State, string? Error, string? Input, string? Output, string Stt, string Tts, IReadOnlyList<string> TtsSkipped, string? Recording = null, string? Floor = null);
+/// <param name="SttBackend">Where local speech to text really runs, and why when that is the CPU. Null until it has loaded, with audio off, and for a remote endpoint.</param>
+public sealed record AudioStatus(string State, string? Error, string? Input, string? Output, string Stt, string Tts, IReadOnlyList<string> TtsSkipped, string? Recording = null, string? Floor = null, SttBackendStatus? SttBackend = null);
 
 /// <summary>
 /// Brings the audio side up in the background: downloads missing models, loads the speech engines,
@@ -25,6 +26,17 @@ public sealed class AudioRuntime(BSpeakConfig config, RoomService room, Playback
     private TextToSpeechChain? _tts;
     private UserFloor? _floor;
     private SmartTurnJudge? _smartTurn;
+    private volatile SttBackendStatus? _sttBackend;
+    private readonly TaskCompletionSource _sttDecided = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>
+    /// How long a host start waits for the GPU backend to download. Whisper's library is chosen once per process, so a
+    /// host that starts without it stays on the CPU until it restarts; most connections need a few seconds.
+    /// </summary>
+    internal static readonly TimeSpan GpuBackendWait = TimeSpan.FromSeconds(30);
+
+    /// <summary>Ends when it is known what speech to text runs on, or that there will be none.</summary>
+    public Task SttDecided => _sttDecided.Task;
 
     /// <summary>The playback device once audio is up, for volume changes.</summary>
     public RenderDevice? Render => _render;
@@ -46,7 +58,7 @@ public sealed class AudioRuntime(BSpeakConfig config, RoomService room, Playback
 
     public AudioStatus Status => new(_state, _error, _capture?.DeviceName, _render?.DeviceName, Describe(config.Stt),
         _tts?.Active ?? $"not started (will try {string.Join(", then ", config.Tts.Providers)})", _tts?.Skipped ?? [], Recording,
-        _floor?.Mode ?? (_state is "off" or "failed" ? $"typed only: the floor opens {config.Room.UserGapMs} ms after each typed utterance" : null));
+        _floor?.Mode ?? (_state is "off" or "failed" ? $"typed only: the floor opens {config.Room.UserGapMs} ms after each typed utterance" : null), _sttBackend);
 
     private static string Describe(SttOptions o) => o.Provider.Equals("whisper", StringComparison.OrdinalIgnoreCase)
         ? $"whisper {o.Model}{(WhisperSpeechToText.Runtime == "unknown" ? "" : $" on {WhisperSpeechToText.Runtime}")}"
@@ -57,6 +69,7 @@ public sealed class AudioRuntime(BSpeakConfig config, RoomService room, Playback
         if (!config.Audio.Enabled)
         {
             _state = "off";
+            _sttDecided.TrySetResult();
             router.Use(fallback);
             logger.LogInformation("[audio] disabled: speech is printed here, and you type with: bspeak utterance post \"...\"");
             return;
@@ -66,15 +79,25 @@ public sealed class AudioRuntime(BSpeakConfig config, RoomService room, Playback
         {
             _state = "downloading models";
             var store = new ModelStore(Profile.ModelsDir, config.Stt, config.Tts, logger, config.Turn);
+            var gpuBackend = store.EnsureGpuBackendAsync(ct); // alongside the rest, which rarely has anything to download
             await store.EnsureCoreAsync(ct);
             var floor = await StartFloorAsync(store, ct);
 
+            var plan = await PlanSttAsync(store, gpuBackend, ct);
             _state = "loading models";
             var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
             var vad = new SileroVad(store.SileroPath);
-            var stt = SpeechEngines.CreateStt(config.Stt, store, http);
+            var stt = SpeechEngines.CreateStt(config.Stt, store, http, plan);
+            if (stt is WhisperSpeechToText { Backend: { } backend })
+            {
+                _sttBackend = backend;
+                LogBackend(backend);
+                WhenDownloaded(gpuBackend, store);
+            }
+            _sttDecided.TrySetResult();
+            var warmUp = System.Diagnostics.Stopwatch.StartNew();
             await stt.TranscribeAsync(new float[16_000], ct); // warm up: the first call compiles GPU shaders
-            if (stt is WhisperSpeechToText) logger.LogInformation("[stt] whisper {Model} on {Runtime}", config.Stt.Model, WhisperSpeechToText.Runtime);
+            var duringPause = TranscribeDuringPause(stt, warmUp.Elapsed);
 
             _state = "starting text to speech";
             _tts = await SpeechEngines.StartTtsAsync(config.Tts, store, http, logger, ct);
@@ -91,11 +114,10 @@ public sealed class AudioRuntime(BSpeakConfig config, RoomService room, Playback
 
             var playback = new AudioPlayback(_render, tts, logger);
             playback.Attach(room);
-            var earlyEnd = StartEarlyEnd(stt);
+            var earlyEnd = StartEarlyEnd(duringPause);
             var observer = new TurnObserver(Turns, logger, StartRecording(), config.Audio, floor, earlyEnd);
             var capture = new CapturePipeline(_capture, _render, vad, stt, room, config.Audio, logger, observer, floor,
-                // A remote endpoint would be sent (and may charge for) the audio of every pause, so it waits for the turn to end.
-                transcribeDuringPause: stt is WhisperSpeechToText, earlyEnd: earlyEnd);
+                transcribeDuringPause: duringPause, earlyEnd: earlyEnd);
             router.Use(playback);
             _state = "ready";
             logger.LogInformation("[audio] ready. Talk whenever you like.");
@@ -107,6 +129,7 @@ public sealed class AudioRuntime(BSpeakConfig config, RoomService room, Playback
         {
             _state = "failed";
             _error = ex.Message;
+            _sttDecided.TrySetResult();
             logger.LogError(ex, "[audio] could not start audio; speech will be printed instead");
             router.Use(fallback);
         }
@@ -120,6 +143,59 @@ public sealed class AudioRuntime(BSpeakConfig config, RoomService room, Playback
             _smartTurn?.Dispose();
         }
     }
+
+    /// <summary>
+    /// What speech to text will run on, once the GPU backend is here or is not coming in time. After an update from a
+    /// build that shipped it, this is where a machine that kept no copy gets it back without anyone running setup.
+    /// </summary>
+    private async Task<SttBackendStatus?> PlanSttAsync(ModelStore store, Task<string?> download, CancellationToken ct)
+    {
+        if (!download.IsCompleted)
+        {
+            logger.LogInformation("[stt] waiting up to {Seconds} s for the GPU backend to download", GpuBackendWait.TotalSeconds);
+            await Task.WhenAny(download, Task.Delay(GpuBackendWait, ct));
+            ct.ThrowIfCancellationRequested();
+        }
+        var plan = SttBackend.Plan(config.Stt, store.Gpu);
+        if (plan?.Why is not (SttBackend.NotDownloaded or SttBackend.Damaged)) return plan;
+        if (!download.IsCompleted) return SttBackend.OnCpu(plan.Setting, SttBackend.Downloading);
+        return await download is { } error ? SttBackend.OnCpu(plan.Setting, SttBackend.DownloadFailed, error) : plan;
+    }
+
+    /// <summary>A backend that arrives too late for this run is used by the next one; say so once it is here.</summary>
+    private void WhenDownloaded(Task<string?> download, ModelStore store)
+    {
+        if (_sttBackend is not { Why: SttBackend.Downloading } waiting) return;
+        _ = download.ContinueWith(done =>
+        {
+            if (!done.IsCompletedSuccessfully) return;
+            _sttBackend = done.Result is { } error ? SttBackend.OnCpu(waiting.Setting, SttBackend.DownloadFailed, error) : SttBackend.OnCpu(waiting.Setting, SttBackend.Restart);
+            LogBackend(_sttBackend);
+        }, TaskScheduler.Default);
+    }
+
+    private void LogBackend(SttBackendStatus backend)
+    {
+        if (backend.Unexpected) logger.LogWarning("[stt] whisper {Model} runs on the CPU, which is much slower. {Detail} {Fix}", config.Stt.Model, backend.Detail, backend.Fix?.Replace("`", ""));
+        else logger.LogInformation("[stt] whisper {Model} on {Runtime}{Device}", config.Stt.Model, WhisperSpeechToText.Runtime, backend.Device is { } d ? $" ({d})" : "");
+    }
+
+    /// <summary>
+    /// Whether to start transcribing during the pause that may end a turn. Not for a remote endpoint, which would be
+    /// sent (and may charge for) the audio of every pause. On the CPU only when a run fits in the pause: a run dropped
+    /// because you carried on keeps the CPU busy until its encoder is done, whatever is cancelled, so on a slow CPU
+    /// every pause you talk through would hold up the transcript you are waiting for (3.7 s became 6.8 s).
+    /// </summary>
+    private bool TranscribeDuringPause(ISpeechToText stt, TimeSpan run)
+    {
+        if (stt is not WhisperSpeechToText) return false;
+        var fits = FitsInPause(_sttBackend, run, config.Audio);
+        if (!fits) logger.LogInformation("[stt] a run takes {Ms} ms on this CPU, so transcribing starts when a turn ends, not during the pause", (int)run.TotalMilliseconds);
+        return fits;
+    }
+
+    internal static bool FitsInPause(SttBackendStatus? backend, TimeSpan run, AudioOptions audio) =>
+        backend is not { OnCpu: true } || run.TotalMilliseconds <= audio.EndOfTurnSilenceMs - audio.TranscribeAfterSilenceMs;
 
     /// <summary>
     /// The floor rule: Smart Turn when <c>turn.smartTurn</c> is on and the model downloads and loads (loaded and warmed
@@ -154,11 +230,11 @@ public sealed class AudioRuntime(BSpeakConfig config, RoomService room, Playback
 
     /// <summary>
     /// The rule that may end a turn before the whole silence, or null when <c>turn.earlyEnd</c> is off or what it needs is
-    /// not there: Smart Turn, and a transcript during the pause (local Whisper).
+    /// not there: Smart Turn, and a transcript during the pause (local Whisper that is quick enough).
     /// </summary>
-    private EarlyEnd? StartEarlyEnd(ISpeechToText stt)
+    private EarlyEnd? StartEarlyEnd(bool duringPause)
     {
-        var early = config.Turn.EarlyEnd && _smartTurn is not null && stt is WhisperSpeechToText && config.Audio.TranscribeAfterSilenceMs > 0
+        var early = config.Turn.EarlyEnd && _smartTurn is not null && duringPause && config.Audio.TranscribeAfterSilenceMs > 0
             ? new EarlyEnd(config.ToEarlyEndOptions(), _smartTurn.Judge, logger)
             : null;
         logger.LogInformation("[turn] a turn ends after {Silence} ms of silence{Early}", config.Audio.EndOfTurnSilenceMs,

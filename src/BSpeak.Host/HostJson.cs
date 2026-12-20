@@ -67,6 +67,7 @@ namespace BSpeak.Host;
 [JsonSerializable(typeof(IEnumerable<EventView>))]
 [JsonSerializable(typeof(IReadOnlyList<AudioDevice>))]
 [JsonSerializable(typeof(IReadOnlyList<ModelFile>))]
+[JsonSerializable(typeof(SttBackendStatus))]
 [JsonSerializable(typeof(IReadOnlyList<DiscoveredRoom>))]
 // The events GET /api/events shows, each by its own type (JsonMetadataTests checks that none is missing)
 [JsonSerializable(typeof(ParticipantJoined))]

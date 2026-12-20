@@ -29,6 +29,8 @@ bspeak setup
 
 This downloads about 900 MB of speech models once, then speaks a test sentence and transcribes it back. It prints `"ok": true` when everything works, or `"ok": false` with the reason. It can take several minutes the first time (it prints progress every 50 MB); let it finish.
 
+On Windows and Linux (x64) with a GPU, that includes a small download so speech to text runs on it. `sttBackend` in the result says where it runs. If `uses` is `cpu` and `why` is neither `chosen` nor `not-supported`, tell the user what `detail` and `fix` say: b-speak still works, but answers seconds later. `bspeak model get` lists other models to choose from.
+
 b-speak runs a small background process (the host) that keeps the models loaded; it starts on its own whenever a `bspeak` command needs it. That is expected. `bspeak host delete` stops it.
 
 If Docker is running, b-speak uses it for the fastest voice. Without Docker it steps down to other voices on its own, so Docker is optional. Warnings that a voice is "unavailable" or "skipped" are expected while it steps down: nothing needs fixing as long as setup ends with `"ok": true`. `"played": false` just means it did not play the test sentence aloud.

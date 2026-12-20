@@ -25,6 +25,14 @@ hostpid() { grep -o '"pid": [0-9]*' "$BSPEAK_HOME/host.json" 2>/dev/null | grep 
 "$B" turns put sideways > /dev/null 2>&1; check 2 $? "an unknown turn mode is a usage error"
 "$B" listening patch --mode sometimes > /dev/null 2>&1; check 2 $? "an unknown listening mode is a usage error"
 [ ! -f "$BSPEAK_HOME/host.json" ] && [ ! -f "$BSPEAK_HOME/host.log" ]; check 0 $? "an unknown command or an invalid value starts no host"
+# Choosing models works with plain arguments, never prompts when piped, and starts no host.
+"$B" model patch < /dev/null > /dev/null 2>&1; check 2 $? "model patch with nothing to change is a usage error when piped, not a prompt"
+"$B" model patch --stt huge > /dev/null 2>&1; check 2 $? "an unknown speech to text model is refused"
+"$B" model patch --backend cpu | grep -q '"setting": "stt.backend"'; check 0 $? "model patch changes the backend"
+"$B" model get | grep -q '"why": "chosen"'; check 0 $? "model get says the CPU was chosen"
+grep -q '"userGapMs": 300' "$BSPEAK_HOME/config.json"; check 0 $? "model patch leaves the other settings alone"
+"$B" model patch --backend auto > /dev/null; check 0 $? "and changes it back"
+[ ! -f "$BSPEAK_HOME/host.json" ]; check 0 $? "choosing models starts no host"
 "$B" participant post --name Atlas > /dev/null; check 0 $? "join Atlas (auto-starts the host)"
 # host post on a running host reports it and starts nothing.
 posted=$(hostpid)

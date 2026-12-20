@@ -46,7 +46,7 @@ public static class RoomDemo
     // Everyone but Orion has a wait open; Orion is off working, so the view shows them busy.
     private static JsonObject Status(string[]? here = null, bool listening = true, string turns = "open", JsonObject[]? hands = null, bool network = false) => O(
         ("version", "0.4.0"),
-        ("audio", O(("state", "ready"))),
+        ("audio", O(("state", "ready"), ("sttBackend", O(("setting", "auto"), ("uses", "vulkan"))))),
         ("network", O(("enabled", network), ("name", "Studio"), ("port", 47474))),
         ("room", O(
             ("listening", listening), ("mode", "always"), ("turns", turns), ("hands", new JsonArray([.. hands ?? []])),

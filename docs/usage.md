@@ -25,6 +25,8 @@ Ask your agent to talk ("let's talk using b-speak"). It joins the room, says hel
 
 You need a **headset**, so the microphone does not hear the agents. With speakers, set `"audio": { "muteMicWhilePlaying": true }`; you then cannot interrupt by talking.
 
+If it mishears you or answers slowly, `bspeak model patch` asks which speech to text model, backend and voice to use. See [Models and the GPU](configuration.md#models-and-the-gpu).
+
 ## Several agents: hands up
 
 With several agents in the room they take turns on their own: they answer when addressed and wait for the floor. When that gets busy, switch to hands up.
@@ -114,5 +116,5 @@ The JSON is the interface agents parse, so it is kept byte for byte stable ([cli
 ```sh
 bspeak utterance post "Atlas, what's the status?"   # type as if you had said it
 bspeak host post --no-audio --foreground            # a host in this terminal that prints speech instead of playing it
-bspeak selftest --play                              # speak a sentence and transcribe it back
+bspeak selftest --play                              # speak a sentence and transcribe it back, and say whether that used the GPU
 ```

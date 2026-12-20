@@ -95,7 +95,7 @@ public static class SelfTest
         return -1;
     }
 
-    /// <summary>The self-test for agents and scripts: progress on the terminal, then the result as JSON. Its output never changes.</summary>
+    /// <summary>The self-test for agents and scripts: progress on the terminal, then the result as JSON. It may gain fields, never lose or change one.</summary>
     public static async Task<int> RunAsync(bool play, string? provider = null)
     {
         using var factory = Ui.Progress.Loggers();
@@ -193,7 +193,8 @@ public static class SelfTest
             WhisperRuntime: stt is WhisperSpeechToText ? WhisperSpeechToText.Runtime : null,
             TtsProvider: tts.Active,
             TtsSkipped: tts.Skipped,
-            Played: play);
+            Played: play,
+            SttBackend: (stt as WhisperSpeechToText)?.Backend);
     }
 }
 
@@ -201,11 +202,11 @@ public static class SelfTest
 public sealed record SelfTestResult(
     bool Ok, string Said, string Heard, string Voice, double SpeechSeconds, bool VoiceDetected, bool TurnDetected,
     long LoadMs, long FirstTtsMs, long TtsMs, long ShortTtsMs, long FirstAudioMs, long FirstSttMs, long SttMs,
-    string? WhisperRuntime, string TtsProvider, IReadOnlyList<string> TtsSkipped, bool Played)
+    string? WhisperRuntime, string TtsProvider, IReadOnlyList<string> TtsSkipped, bool Played, SttBackendStatus? SttBackend = null)
 {
-    /// <summary>The JSON selftest and setup print: the same fields, in the same order, as they always have.</summary>
+    /// <summary>The JSON selftest and setup print.</summary>
     internal SelfTestOutput ToJson() => new(
         Ok, Said, Heard, Voice, SpeechSeconds, VoiceDetected, TurnDetected,
         LoadMs, FirstTtsMs, TtsMs, ShortTtsMs, FirstAudioMs, FirstSttMs, SttMs,
-        WhisperRuntime, TtsProvider, TtsSkipped, Played);
+        WhisperRuntime, TtsProvider, TtsSkipped, Played, SttBackend);
 }

@@ -11,6 +11,12 @@ public sealed class SttOptions
 
     public string Language { get; set; } = "en";
 
+    /// <summary>
+    /// Where local Whisper runs: "auto" (the GPU through Vulkan when there is one, else the CPU), "vulkan" (the same,
+    /// and downloads the GPU backend even when no GPU was found) or "cpu". It always falls back to the CPU.
+    /// </summary>
+    public string Backend { get; set; } = SttBackend.Auto;
+
     /// <summary>Base URL ending in /v1 for the "openai" provider, for example a LiteLLM gateway.</summary>
     public string? Endpoint { get; set; }
 

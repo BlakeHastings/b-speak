@@ -4,7 +4,7 @@ How b-speak looks in a terminal. Read this before changing anything a person see
 
 ## The one rule that comes first
 
-**Machine output never changes.** Every command that prints JSON prints exactly the same JSON, with no color, spinner, banner or extra line, whatever the terminal. `bspeak brief get` is plain text for agents and is just as fixed. The skill, `scripts/smoke.sh` and agents in the wild parse these. `MachineOutputTests` compares them byte for byte with a recording made before the theme.
+**Machine output never changes.** Every command that prints JSON prints exactly the same JSON, with no color, spinner, banner or extra line, whatever the terminal. `bspeak brief get` is plain text for agents and is just as fixed. The skill, `scripts/smoke.sh` and agents in the wild parse these. `MachineOutputTests` compares them byte for byte with a recording. JSON may gain a field, on purpose and with the recording updated; nothing in it is renamed, removed or given another meaning.
 
 Styling is for these places only: the help, the welcome (bare `bspeak`), `room tui`, `update` and `update check`, `setup` and `selftest`, the screens of the commands a person runs (below), and progress while a person waits. Progress goes to stderr, never stdout.
 
@@ -12,7 +12,7 @@ Styling is for these places only: the help, the welcome (bare `bspeak`), `room t
 
 ## Command screens
 
-The commands help lists under "Commands you run" show a screen instead of JSON at a terminal: `host post`, `get`, `patch` and `delete`, `room list`, `version`, `config get`, `device list`, `model list`, `voice list`, `volume`, `listening`, `turns` and `skill install`, and their errors. (`setup`, `selftest`, `update` and `room tui` have screens of their own.) They are built from the pieces in `Ui/Layout.cs`, so they look like one product:
+The commands help lists under "Commands you run" show a screen instead of JSON at a terminal: `host post`, `get`, `patch` and `delete`, `room list`, `version`, `config get`, `device list`, `model list`, `model get`, `model patch`, `voice list`, `volume`, `listening`, `turns` and `skill install`, and their errors. (`setup`, `selftest`, `update` and `room tui` have screens of their own.) They are built from the pieces in `Ui/Layout.cs`, so they look like one product:
 
 - **A headline**: a glyph and a bold sentence. ✓ done, ✗ failed (the message from the JSON, not the JSON), ! attention, ● running or on, ○ not running or off.
 - **A card**: labelled rows under the headline, labels gray and padded so the values line up. Text values wrap under themselves; a path stays whole so it can be copied.
@@ -24,17 +24,27 @@ What each screen says:
 
 | Command | Shows |
 |---|---|
-| `host get`, `host post` | Running since when, the build and pid, audio (on, off, starting, or failed with the error), microphone and speakers, who is in the room in their agent colors, whether it is shared: the name, port, addresses, how another machine joins, and the NO AUTHENTICATION warning in amber. With no host running, `host get` says so and starts nothing. |
+| `host get`, `host post` | Running since when, the build and pid, audio (on, off, starting, or failed with the error), microphone and speakers, what it hears with and whether that is on the GPU, who is in the room in their agent colors, whether it is shared: the name, port, addresses, how another machine joins, and the NO AUTHENTICATION warning in amber. With no host running, `host get` says so and starts nothing. |
 | `host patch`, `host delete` | Shared or no longer shared; stopped, or nothing to stop. |
 | `room list` | A table of rooms (name, address:port, version, how many agents), or "No rooms found" with what to check: sharing, the firewall, `--discovery-port`, `--timeout`. |
 | `version` | Version, channel, install method, platform, folder, and whether a downloaded update is waiting. |
 | `config get` | Where the file is and only the settings that differ from the defaults. A setting whose name holds key, token or secret is shown as "(set, not shown)". `--json` gives every setting. |
 | `device list` | Microphones and speakers, ● on the one b-speak uses, the system default noted. A setting that matches no device is called out in amber. |
-| `model list` | Each model, here with its size or missing, and how to get what is missing. |
+| `model list` | Each model, here with its size or missing, how to get what is missing, and where speech to text runs. |
+| `model get` | Three lists (speech to text model, where it runs, voice engines): ● on what is in use, what each one means in a few plain words, and "in use", "ready", "download 141 MB" or "needs Docker". |
+| `model patch` | What changed, from what, and what is left to do: a download, a host restart. With no options at a terminal it asks first (see The questions). |
 | `voice list` | Each voice, the agent using it, and the one the next agent gets. |
 | `skill install` | Where it went, how it stays up to date, and what to do next. |
 
 `dotnet run --project tools/BSpeak.Previews` draws each of these, with their empty and error cases.
+
+**On the CPU, and nobody chose it**: an amber "! Speech to text is on the CPU", the reason, what to run, and how to stop the warning (`ModelScreen.Warning`). `setup`, `selftest`, `model list` and `model get` show it whole, `host get` under "Hears with", `room tui` as one line under its header. Choosing the CPU, or having no GPU build for the platform, is a plain "on the CPU" with no warning.
+
+## The questions
+
+`setup` and `model patch` ask at most three: the speech to text model, where it runs, and which voice engine goes first. Each is a bold title, one gray line, the choices numbered with the current one in bold, and `Pick 1-6, or press Enter for small.en:`. Enter keeps what is set, so Enter alone is always a fine way through. A name works as well as a number; anything else asks again.
+
+Nothing ever prompts unless a person can answer: the input and both outputs are terminals, without `--json` or `--yes`, and no agent harness or CI runner is driving (`Picker.CanAsk` lists the variables it looks for). Every answer can also be given as an option.
 
 ## When there is color, and when there is not
 
@@ -141,13 +151,13 @@ The mark is the waveform of someone saying "b-speak", two rows tall: a short bur
 
 `bspeak setup` at a terminal, top to bottom:
 
-1. A header: `Setting up b-speak`, and one muted line on what it does (downloads the models once, then checks b-speak can speak and hear). With `--play`, a line saying the sentence will play through the speakers.
-2. One line per model, with a plain name ("Voice activity", "Speech to text: Whisper small.en", "Voice: Phonon 31M English"), names padded so the sizes line up: a tick and "already here", or, while it downloads, the waveform bar with sizes and speed, then a tick and "downloaded in 4.1s", or a cross and "did not download". A model made of several files is one line. Paths and sources are left to `--json` and `model list`. Then the total: "6 models, 878 MB, all here".
+1. A header: `Setting up b-speak`, and one muted line on what it does (downloads the models once, then checks b-speak can speak and hear). With `--play`, a line saying the sentence will play through the speakers. Then the questions, unless `--yes`, and what they changed.
+2. One line per model, with a plain name ("Voice activity", "Speech to text: Whisper small.en", "GPU backend: Whisper Vulkan 1.9.1", "Voice: Phonon 31M English"), names padded so the sizes line up: a tick and "already here", or, while it downloads, the waveform bar with sizes and speed, then a tick and "downloaded in 4.1s", or a cross and "did not download". A model made of several files is one line. Paths and sources are left to `--json` and `model list`. The GPU backend is optional: if it does not download, its line gets a cross, a warning says why, and setup goes on. Then the total: "7 models, 913 MB, all here".
 3. The self-test, one tick per step: loaded the speech engines, spoke a test sentence, heard it back (played it, with `--play`).
-4. A short result: what it said, what it heard and whether they match, the voice and its engine, where Whisper ran ("Whisper on the GPU (Vulkan)"), and two timings: time to first sound and time to transcribe a sentence.
+4. A short result: what it said, what it heard and whether they match, the voice and its engine, where Whisper ran ("Whisper on the GPU (NVIDIA GeForce RTX 4070, Vulkan)"), and two timings: time to first sound and time to transcribe a sentence. On the CPU when nobody chose it, the warning follows.
 5. The ending: "b-speak is ready." with the next steps (`bspeak host post`, `bspeak room tui`, and the skill for agents), or a failure in one sentence, the error in gray, and what to try next.
 
-`bspeak selftest` at a terminal shows a `Checking b-speak` header, then steps 3 to 5. Exit codes are the JSON commands' own: 0 when b-speak is ready, 1 otherwise. `bspeak setup --demo` plays a scripted setup of about ten seconds with fake downloads, touching nothing; `--demo --fail` fails a download.
+`bspeak selftest` at a terminal shows a `Checking b-speak` header, then steps 3 to 5. Exit codes are the JSON commands' own: 0 when b-speak is ready, 1 otherwise. `bspeak setup --demo` plays a scripted setup of about fifteen seconds, questions included, with fake downloads, touching nothing; `--demo --fail` fails a download.
 
 ## Writing
 

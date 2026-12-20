@@ -136,7 +136,8 @@ public static class Profile
           // "audio": { "inputDevice": "default", "outputDevice": "default", "endOfTurnSilenceMs": 750 },
           // When an agent may start talking after you stop: Smart Turn hears whether you finished.
           // "turn": { "smartTurn": true, "floorMinSilenceMs": 1200, "floorThreshold": 0.7, "floorCapMs": 2500 },
-          // "stt": { "provider": "whisper", "model": "small.en" },
+          // Speech to text and the voices: bspeak model patch asks, or changes them here for you.
+          // "stt": { "provider": "whisper", "model": "small.en", "backend": "auto" },
           // Let agents on other machines join (no authentication: anyone on the network can listen and speak).
           // "host": { "network": true }, "room": { "name": "Desk" },
           // Send this machine's commands to a room on another machine (or set BSPEAK_ROOM):
