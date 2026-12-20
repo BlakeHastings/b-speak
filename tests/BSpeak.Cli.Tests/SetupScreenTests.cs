@@ -77,7 +77,7 @@ public sealed class SetupFlowTests
         Assert.Contains("52 MB  downloaded in", err);
         Assert.Contains("2 models, 54 MB, all here", text);
         Assert.Contains("Heard    Atlas, please run the tests and tell me what breaks.  + same words", text);
-        Assert.Contains("Whisper on the GPU (Vulkan)", text);
+        Assert.Contains("Whisper on the GPU (NVIDIA GeForce RTX 4070, Vulkan)", text);
         Assert.Contains("first sound after 290 ms, a sentence transcribed in 410 ms", text);
         Assert.Contains("b-speak is ready.", text);
         Assert.Contains("bspeak host post", text);
@@ -150,7 +150,7 @@ public sealed class SetupFlowTests
     {
         var ok = new StringWriter();
         Assert.Equal(ExitCodes.Ok, await SetupCommand.Demo(Plain, fail: false, paced: false, ok).SetupAsync());
-        Assert.Contains("6 models, 878 MB, all here", ok.ToString());
+        Assert.Contains("7 models, 935 MB, all here", ok.ToString());
         var failed = new StringWriter();
         Assert.Equal(ExitCodes.Rule, await SetupCommand.Demo(Plain, fail: true, paced: false, failed).SetupAsync());
         Assert.Contains("Voice: Kokoro fp32 did not download", failed.ToString());
@@ -163,6 +163,7 @@ public sealed class SetupFlowTests
     [InlineData("text to speech (Phonon 31M English)", "Voice: Phonon 31M English")]
     [InlineData("text to speech (Kokoro fp32)", "Voice: Kokoro fp32")]
     [InlineData("end of turn (Smart Turn v3.2)", "End of turn: Smart Turn v3.2")]
+    [InlineData("GPU backend (Whisper Vulkan 1.9.1)", "GPU backend: Whisper Vulkan 1.9.1")]
     [InlineData("something new", "Something new")]
     public void Models_have_plain_names(string listed, string plain) => Assert.Equal(plain, SetupScreen.PlainName(listed));
 
@@ -171,6 +172,7 @@ public sealed class SetupFlowTests
     [InlineData("Whisper small.en", "Speech to text: Whisper small.en")]
     [InlineData("Phonon tokenizer.json", "Voice: Phonon 31M English")]
     [InlineData("Gradium ptts 0.7.1", "Voice runner: Gradium ptts 0.7.1")]
+    [InlineData("GPU backend", "GPU backend: Whisper Vulkan 1.9.1")]
     [InlineData("Kokoro fp32", "Voice: Kokoro fp32")]
     [InlineData("Smart Turn v3.2", "End of turn: Smart Turn v3.2")]
     public void Downloads_have_the_same_plain_names(string logged, string plain) => Assert.Equal(plain, SetupScreen.PlainDownload(logged));

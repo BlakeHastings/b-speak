@@ -1,5 +1,7 @@
 using System.Text.Json;
 using BSpeak.Cli.Ui;
+using BSpeak.Host;
+using BSpeak.Infrastructure.Speech;
 
 namespace BSpeak.Cli.Tui;
 
@@ -67,6 +69,9 @@ public sealed class RoomScreen
     public DateTimeOffset? UserSpeakingSince { get; private set; }
     public int? Volume { get; set; }
     public string? Version { get; private set; }
+
+    /// <summary>Where the host's speech to text runs, once it has loaded and when it is local.</summary>
+    public SttBackendStatus? Hearing { get; private set; }
 
     /// <summary>The audio side's state from the host: starting, ready, off or failed.</summary>
     public string? Audio { get; private set; }
@@ -244,7 +249,11 @@ public sealed class RoomScreen
     public void Sync(JsonElement host)
     {
         Version = host.TryGetProperty("version", out var v) ? v.GetString() : Version;
-        if (host.TryGetProperty("audio", out var audio) && audio.TryGetProperty("state", out var state)) Audio = state.GetString();
+        if (host.TryGetProperty("audio", out var audio) && audio.TryGetProperty("state", out var state))
+        {
+            Audio = state.GetString();
+            Hearing = audio.TryGetProperty("sttBackend", out var backend) ? backend.Deserialize(Json.Options.Info<SttBackendStatus>()) : null;
+        }
         if (host.TryGetProperty("network", out var network) && network.TryGetProperty("enabled", out var enabled))
             Shared = enabled.GetBoolean() ? (network.GetProperty("name").GetString() ?? "", network.GetProperty("port").GetInt32()) : null;
         if (!host.TryGetProperty("room", out var room)) return;
@@ -353,7 +362,11 @@ public sealed class RoomScreen
         var g = glyphs ?? Glyphs.Unicode;
         width = Math.Max(20, width);
         height = Math.Max(4, height);
-        var rows = new List<Line> { Header(now, width, g), Connection(width, g), new() };
+        var rows = new List<Line> { Header(now, width, g), Connection(width, g) };
+        // Why it is slow, and where the fix is: gone as soon as the CPU is chosen or the GPU is in use.
+        if (Disconnected is null && Hearing is { Unexpected: true, Detail: { } reason })
+            rows.Add(new Line(new Seg($"       {g.Warn} ", Theme.Warn), new Seg(reason, Theme.Warn), new Seg(" What to do: ", Theme.Muted), new Seg("bspeak host get", Theme.Command)));
+        rows.Add(new());
 
         if (Disconnected is { } why)
         {
@@ -432,6 +445,7 @@ public sealed class RoomScreen
                 _ => $"audio {audio}",
             }, audio is "failed" ? Theme.Fail : Theme.Muted);
         if (Version is { } version) line.Add($" {g.Dot} v{version}", Theme.Muted);
+        if (Hearing is { } hearing) line.Add($" {g.Dot} ", Theme.Muted).Add(hearing.OnCpu ? "hearing on the CPU" : "hearing on the GPU", hearing.Unexpected ? Theme.Warn : Theme.Muted);
         return line.Fit(width, g);
     }
 

@@ -59,8 +59,18 @@ public sealed class ModelStore(string modelsDir, SttOptions stt, TtsOptions tts,
         return files;
     }
 
+    /// <summary>That Whisper model is downloaded.</summary>
+    public bool HasWhisper(string model) => Here(Path.Combine(modelsDir, $"ggml-{model}.bin"));
+
+    public bool HasKokoro => Here(KokoroPath);
+
+    /// <summary>The Phonon voice and what runs it are downloaded (or tts.phonon.path names a runner).</summary>
+    public bool HasPhonon => Here(Path.Combine(PhononModelDir, "model.q8.gguf")) && (!string.IsNullOrWhiteSpace(tts.Phonon.Path) || FindPtts() is not null);
+
+    private static bool Here(string path) => File.Exists(path) && new FileInfo(path).Length > 0;
+
     private static ModelFile Describe(string name, string path, string source) =>
-        new(name, path, source, File.Exists(path) && new FileInfo(path).Length > 0, File.Exists(path) ? new FileInfo(path).Length : 0);
+        new(name, path, source, Here(path), File.Exists(path) ? new FileInfo(path).Length : 0);
 
     /// <summary>Downloads what voice detection and speech to text need.</summary>
     public async Task EnsureCoreAsync(CancellationToken ct = default)

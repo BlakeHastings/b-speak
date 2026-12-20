@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using BSpeak.Host;
+using BSpeak.Infrastructure.Speech;
 
 namespace BSpeak.Cli.Ui;
 
@@ -101,7 +102,12 @@ public static class Screens
         if (Str(audio, "output") is { } output) card.Row("Speakers", output, Theme.Text);
         if (state != "off")
         {
-            if (Str(audio, "stt") is { } stt) card.Row("Hears with", stt, Theme.Text);
+            if (Str(audio, "stt") is { } stt)
+            {
+                var backend = audio?["sttBackend"]?.Deserialize(Json.Options.Info<SttBackendStatus>());
+                card.Row("Hears with", backend is null ? stt : $"{stt}, {ModelScreen.Where(backend)}", backend is { Unexpected: true } ? Theme.Warn : Theme.Text);
+                if (backend is { Unexpected: true }) card.Note($"{backend.Detail} {backend.Fix}".Trim());
+            }
             if (Str(audio, "tts") is { } tts) card.Row("Speaks with", tts, Theme.Text);
         }
         if (Str(audio, "recording") is { } recording) card.Row("Recording", recording, Theme.Text);
@@ -347,7 +353,8 @@ public static class Screens
     // ---- models ----
 
     /// <summary><c>model list</c>: each model file, here (with its size) or missing.</summary>
-    public static List<Line> Models(Caps caps, IReadOnlyList<ModelFileInfo> files, string dir)
+    /// <param name="backend">Where speech to text runs, or will. Null when it is remote.</param>
+    public static List<Line> Models(Caps caps, IReadOnlyList<ModelFileInfo> files, string dir, SttBackendStatus? backend = null)
     {
         var g = caps.Glyphs;
         var rows = new List<Line> { new(new Seg("Models  ", Theme.Heading), new Seg(dir, Theme.Accent)) };
@@ -363,6 +370,9 @@ public static class Screens
         rows.AddRange(missing == 0
             ? Layout.Hint(caps, $"All {files.Count} are here.", "")
             : Layout.Hint(caps, $"{missing} {(missing == 1 ? "is" : "are")} missing. `bspeak model pull` downloads {(missing == 1 ? "it" : "them")}, and `bspeak setup` also checks they work.", ""));
+        if (backend is { Unexpected: true }) rows.AddRange([new Line(), .. ModelScreen.Warning(caps, backend), new Line()]);
+        else if (backend is not null) rows.AddRange(Layout.Hint(caps, $"Speech to text runs {ModelScreen.Where(backend)}.", ""));
+        rows.AddRange(Layout.Hint(caps, "Choose other models: `bspeak model get`", ""));
         return rows;
     }
 

@@ -75,9 +75,16 @@ public static class ConfigFile
         var after = Encoding.UTF8.GetString(utf8.AsSpan(objectStart + 1));
         var rest = after.TrimStart(' ', '\t');
         var comma = empty ? "" : ",";
-        if (rest.Length == 0 || rest[0] is not ('\r' or '\n' or '/'))
+        if (rest.Length == 0 || (rest[0] is not ('\r' or '\n') && !rest.StartsWith("//")))
             return (objectStart + 1, 0, $" {property}{comma}{(after.Length > 0 && after[0] is ' ' or '\t' ? "" : " ")}");
+        // The end of the brace's line, after any comment on it.
+        var lineEnd = after.IndexOfAny(['\r', '\n']);
+        if (lineEnd < 0) lineEnd = after.Length;
         var newline = after.Contains("\r\n") ? "\r\n" : "\n";
-        return (objectStart + 1, 0, $"{newline}{new string(' ', 2 * (level + 1))}{property}{comma}");
+        // Indented as the next line is, when that is inside this object.
+        var next = after[lineEnd..].TrimStart('\r', '\n');
+        var indent = next[..^next.TrimStart(' ', '\t').Length];
+        if (empty || indent.Length == 0) indent = new string(' ', 2 * (level + 1));
+        return (objectStart + 1 + Encoding.UTF8.GetByteCount(after.AsSpan(0, lineEnd)), 0, $"{newline}{indent}{property}{comma}");
     }
 }

@@ -26,6 +26,9 @@ public sealed class SetupCommand
     /// <summary>Runs the self-test, reporting its steps as progress lines, and downloads through the logger.</summary>
     public required Func<ILogger, Task<SelfTestResult>> Test { get; init; }
 
+    /// <summary>Asks which models and backend to use, and writes the answers. Null when there is nobody to ask.</summary>
+    public Func<Task<IReadOnlyList<SettingChange>>>? Choose { get; init; }
+
     /// <summary>The self-test also plays the sentence through the speakers.</summary>
     public bool Play { get; init; }
 
@@ -38,15 +41,26 @@ public sealed class SetupCommand
     public static bool ForPerson(Args args) => UpdateCommand.ForPerson(args);
 
     /// <summary>The real thing, against this machine's profile.</summary>
-    public static SetupCommand ForThisMachine(bool play, string? provider = null)
+    /// <param name="ask">Offer the choice of models and backend first.</param>
+    public static SetupCommand ForThisMachine(bool play, string? provider = null, bool ask = false)
     {
-        var config = Profile.LoadConfig();
+        // The config is read again at each step: the answers change it.
+        static ModelStore Store(ILogger logger)
+        {
+            var config = Profile.LoadConfig();
+            return new ModelStore(Profile.ModelsDir, config.Stt, config.Tts, logger, config.Turn);
+        }
         return new SetupCommand
         {
             Caps = Term.Out,
             Play = play,
-            Models = () => new ModelStore(Profile.ModelsDir, config.Stt, config.Tts, NullLogger.Instance, config.Turn).List(),
-            Download = logger => new ModelStore(Profile.ModelsDir, config.Stt, config.Tts, logger, config.Turn).EnsureAsync(),
+            Choose = ask ? async () =>
+            {
+                var now = await ModelCommand.ChoicesAsync();
+                return ModelCommand.Apply(now, new Picker(Term.Out).Ask(now));
+            } : null,
+            Models = () => Store(NullLogger.Instance).List(),
+            Download = logger => Store(logger).EnsureAsync(),
             Test = logger => SelfTest.MeasureAsync(play, provider, logger),
         };
     }
@@ -54,7 +68,14 @@ public sealed class SetupCommand
     /// <summary>The models, then the self-test.</summary>
     public async Task<int> SetupAsync()
     {
-        Print([.. SetupScreen.Header(Caps, Play), new Line()]);
+        Print(SetupScreen.Header(Caps, Play));
+        if (Choose is not null)
+        {
+            Print(SetupScreen.ChooseIntro(Caps));
+            var changed = await Choose();
+            if (changed.Count > 0) Print([new Line(), Layout.Done(Caps, "Saved in config.json."), .. ModelScreen.Changes(Caps, changed)]);
+        }
+        Print([new Line()]);
 
         var before = Models();
         foreach (var model in before.Where(m => m.Present)) Print([SetupScreen.Present(Caps, SetupScreen.PlainName(model.Name), model.Bytes)]);
@@ -112,7 +133,7 @@ public sealed class SetupCommand
                 return ExitCodes.Rule;
             }
         }
-        Print([new Line(), .. SetupScreen.Result(Caps, result), new Line()]);
+        Print([new Line(), .. SetupScreen.Result(Caps, result), .. SetupScreen.Backend(Caps, result), new Line()]);
         Print(result.Ok ? SetupScreen.Ready(Caps) : SetupScreen.HeardFailure(Caps, result));
         return result.Ok ? ExitCodes.Ok : ExitCodes.Rule;
     }
@@ -170,7 +191,17 @@ public sealed class SetupCommand
                 _bytes = bytes;
                 Progress.Bytes(bytes, Value("Total") as long?);
             }
-            else if (logLevel >= LogLevel.Warning) Progress.Warn(Strip(formatter(state, exception)));
+            else if (logLevel >= LogLevel.Warning)
+            {
+                // The GPU backend is optional: its download failing is a cross and a warning, and setup goes on.
+                if (Active && Value("What") as string == GpuBackend.What)
+                {
+                    Fail();
+                    Current = null;
+                    Active = false;
+                }
+                Progress.Warn(Strip(formatter(state, exception)));
+            }
             else if (logLevel == LogLevel.Information && !format.StartsWith("[models]")) Progress.Detail(Strip(formatter(state, exception)));
         }
 
@@ -197,7 +228,7 @@ public sealed class SetupCommand
     // ---- the demo: the same flow, against fake models and a fake self-test, touching nothing ----
 
     /// <summary>
-    /// <c>bspeak setup --demo</c>: a scripted setup of about ten seconds. Two models are here, four download, and the
+    /// <c>bspeak setup --demo</c>: a scripted setup of about ten seconds. Two models are here, the GPU backend and the rest download, and the
     /// self-test passes. Nothing is downloaded, played or written. <c>--fail</c> fails a download instead.
     /// </summary>
     public static Task<int> DemoAsync(bool fail) => Demo(Term.Out, fail, Progress.Interactive).SetupAsync();
@@ -207,6 +238,7 @@ public sealed class SetupCommand
     [
         ("voice activity (Silero)", ["Silero VAD"], 2L << 20, true),
         ("speech to text (Whisper small.en)", ["Whisper small.en"], 465L << 20, true),
+        ($"GPU backend (Whisper Vulkan {GpuBackendPackage.Current.Version})", [GpuBackend.What], 57L << 20, false),
         ("text to speech (Phonon 31M English)", ["Phonon config.json", "Phonon model.q8.gguf"], 52L << 20, false),
         ("text to speech runner (Gradium ptts 0.7.1)", ["Gradium ptts 0.7.1"], 41L << 20, false),
         ("text to speech (Kokoro fp32)", ["Kokoro fp32"], 310L << 20, false),
@@ -220,7 +252,8 @@ public sealed class SetupCommand
         Ok: true, Said: "Atlas, please run the tests and tell me what breaks.", Heard: " Atlas, please run the tests and tell me what breaks.",
         Voice: "Miles", SpeechSeconds: 3.42, VoiceDetected: true, TurnDetected: true,
         LoadMs: 3120, FirstTtsMs: 2210, TtsMs: 640, ShortTtsMs: 180, FirstAudioMs: 290, FirstSttMs: 1240, SttMs: 410,
-        WhisperRuntime: "Vulkan", TtsProvider: "phonon-server", TtsSkipped: [], Played: false);
+        WhisperRuntime: "Vulkan", TtsProvider: "phonon-server", TtsSkipped: [], Played: false,
+        SttBackend: new SttBackendStatus(SttBackend.Auto, SttBackend.Vulkan, "NVIDIA GeForce RTX 4070", null, null, null));
 
     public static SetupCommand Demo(Caps caps, bool fail, bool paced, TextWriter? output = null)
     {

@@ -42,7 +42,8 @@ exit 0
     "tts": "not started (will try phonon-server, then phonon, then kokoro)",
     "ttsSkipped": [],
     "recording": null,
-    "floor": "typed only: the floor opens 300 ms after each typed utterance"
+    "floor": "typed only: the floor opens 300 ms after each typed utterance",
+    "sttBackend": null
   },
   "room": {
     "participants": [],
@@ -97,7 +98,8 @@ exit 0
     "tts": "not started (will try phonon-server, then phonon, then kokoro)",
     "ttsSkipped": [],
     "recording": null,
-    "floor": "typed only: the floor opens 300 ms after each typed utterance"
+    "floor": "typed only: the floor opens 300 ms after each typed utterance",
+    "sttBackend": null
   },
   "room": {
     "participants": [],
@@ -152,7 +154,8 @@ exit 0
     "tts": "not started (will try phonon-server, then phonon, then kokoro)",
     "ttsSkipped": [],
     "recording": null,
-    "floor": "typed only: the floor opens 300 ms after each typed utterance"
+    "floor": "typed only: the floor opens 300 ms after each typed utterance",
+    "sttBackend": null
   },
   "room": {
     "participants": [],
@@ -207,7 +210,8 @@ exit 0
     "tts": "not started (will try phonon-server, then phonon, then kokoro)",
     "ttsSkipped": [],
     "recording": null,
-    "floor": "typed only: the floor opens 300 ms after each typed utterance"
+    "floor": "typed only: the floor opens 300 ms after each typed utterance",
+    "sttBackend": null
   },
   "room": {
     "participants": [],
@@ -307,6 +311,7 @@ exit 0
       "provider": "whisper",
       "model": "small.en",
       "language": "en",
+      "backend": "auto",
       "endpoint": null,
       "apiKey": null,
       "remoteModel": "whisper-1"

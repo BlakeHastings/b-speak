@@ -94,9 +94,9 @@ internal static class PersonOutput
         return ExitCodes.Ok;
     }
 
-    public static int Models(IReadOnlyList<ModelFile> files)
+    public static int Models(IReadOnlyList<ModelFile> files, SttBackendStatus? backend)
     {
-        Screens.Print(Screens.Models(Term.Out, files.Select(f => new Screens.ModelFileInfo(f.Name, f.Present, f.Bytes)).ToList(), Path.GetFullPath(Profile.ModelsDir)));
+        Screens.Print(Screens.Models(Term.Out, files.Select(f => new Screens.ModelFileInfo(f.Name, f.Present, f.Bytes)).ToList(), Path.GetFullPath(Profile.ModelsDir), backend));
         return ExitCodes.Ok;
     }
 
