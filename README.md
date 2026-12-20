@@ -79,11 +79,12 @@ It runs `bspeak room list` to find the room, then joins with `BSPEAK_ROOM=Studio
 
 ## Configure
 
-Settings live in `~/.bspeak/config.json`, written on first run. Edit it, then restart the host with `bspeak host delete` (the next command starts it again). The ones people change most:
+`bspeak model patch` asks which speech models to use and whether to use the GPU. Everything else is in `~/.bspeak/config.json`, written on first run. Edit it, then restart the host with `bspeak host delete` (the next command starts it again). The ones people change most:
 
 | Setting | Default | |
 |---|---|---|
 | `stt.model` | `small.en` | `large-v3-turbo` is more accurate and slower |
+| `stt.backend` | `auto` | Speech to text uses your GPU when it can; `cpu` leaves the GPU alone |
 | `tts.providers` | `["phonon-server", "phonon", "kokoro"]` | Tried in order; the first that runs here speaks |
 | `audio.inputDevice`, `audio.outputDevice` | `default` | A name fragment or index from `bspeak device list` |
 | `audio.endOfTurnSilenceMs` | `750` | How long a pause ends your turn |

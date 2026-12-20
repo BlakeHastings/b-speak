@@ -69,7 +69,7 @@ public sealed record ModelChoices(
         if (gpu.Supported)
         {
             var here = gpu.Check() == GpuBackendState.Ready;
-            backends.Add(new Choice(SttBackend.Vulkan, "the same, and downloads the GPU backend even if no GPU is found", setting == SttBackend.Vulkan, here, here ? null : "download", 35));
+            backends.Add(new Choice(SttBackend.Vulkan, "as auto, but downloads the backend even with no GPU", setting == SttBackend.Vulkan, here, here ? null : "download", 35));
         }
         else if (setting == SttBackend.Vulkan)
             backends.Add(new Choice(SttBackend.Vulkan, "the same as auto on this platform", true, false, "Windows or Linux on x64"));

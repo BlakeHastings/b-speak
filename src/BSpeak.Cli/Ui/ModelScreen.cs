@@ -20,7 +20,8 @@ public static class ModelScreen
 
     /// <summary>The same as a sentence, with the reason when it is the CPU and nobody chose that.</summary>
     public static string NowText(SttBackendStatus now, bool running) =>
-        $"{(running ? "Running" : "Will run")} {Where(now)}.{(now.Unexpected ? $" {now.Detail}" : "")}";
+        !running && now.Why is SttBackend.NotDownloaded ? "There is a GPU. Using it takes one small download."
+        : $"{(running ? "Running" : "Will run")} {Where(now)}.{(now.Unexpected ? $" {now.Detail}" : "")}";
 
     /// <summary>
     /// The warning when the CPU is in use and nobody chose it: why, and what to run. Nothing when all is as it should be.

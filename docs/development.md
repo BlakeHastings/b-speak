@@ -59,7 +59,7 @@ The design is layered: the domain knows nothing about audio, models or the CLI. 
 |---|---|
 | `src/BSpeak.Domain` | Room and Speech aggregates, events, rules (addressing, control phrases, spoken text) |
 | `src/BSpeak.Application` | `RoomService`: commands, policies, waits, ports, the agent brief |
-| `src/BSpeak.Infrastructure.Speech` | Silero VAD, Whisper and remote STT, Kokoro, Phonon and remote TTS, model downloads |
+| `src/BSpeak.Infrastructure.Speech` | Silero VAD, Whisper and remote STT, Kokoro, Phonon and remote TTS, model downloads (the GPU backend's pins are in `GpuBackend.cs`: change them with Whisper.net's version) |
 | `src/BSpeak.Infrastructure.Audio` | PortAudio capture and render, endpointer, resampling, the capture and playback pipelines |
 | `src/BSpeak.Host` | The resident host: config, HTTP API, audio runtime, updates |
 | `src/BSpeak.Cli` | The `bspeak` command, the help, and `room tui` |

@@ -3,10 +3,12 @@
 <g font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="14" xml:space="preserve">
 <text x="14" y="27.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
 <text x="30.8" y="27.5" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Silero VAD</text>
-<text x="131.6" y="27.5" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#7a828c">2 MB  0.4s</text>
+<text x="131.6" y="27.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">2 MB</text>
+<text x="182" y="27.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">0.4s</text>
 <text x="14" y="45.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
 <text x="30.8" y="45.5" textLength="126" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Smart Turn v3.2</text>
-<text x="173.6" y="45.5" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#7a828c">8 MB  1.1s</text>
+<text x="173.6" y="45.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">8 MB</text>
+<text x="224" y="45.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">1.1s</text>
 <rect x="14" y="63.5" width="8.45" height="4.55" fill="#059488"/>
 <rect x="22.4" y="65.75" width="8.45" height="2.3" fill="#059488"/>
 <rect x="30.8" y="63.5" width="8.45" height="4.55" fill="#059488"/>

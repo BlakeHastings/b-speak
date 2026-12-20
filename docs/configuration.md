@@ -1,8 +1,9 @@
 # Configuration
 
-`~/.bspeak/config.json` is written on first run. Edit it, then restart the host: `bspeak host delete` stops it, and the next `bspeak` command starts it again. `bspeak config get` shows where the file is and what it says.
+`~/.bspeak/config.json` is written on first run. The speech models are easier to change with `bspeak model patch`, which asks. For the rest, edit the file. Then restart the host: `bspeak host delete` stops it, and the next `bspeak` command starts it again. `bspeak config get` shows where the file is and what it says.
 
 - [Settings](#settings)
+- [Models and the GPU](#models-and-the-gpu)
 - [Updates](#updates)
 - [Diagnostics](#diagnostics)
 
@@ -11,11 +12,12 @@
 | Setting | Default | |
 |---|---|---|
 | `stt.provider`, `stt.model` | `whisper`, `small.en` | Or `large-v3-turbo` for accuracy; `openai` with `stt.endpoint` for a remote `/v1/audio/transcriptions` |
+| `stt.backend` | `auto` | Where Whisper runs: `auto` (the GPU when there is one, else the CPU), `vulkan` or `cpu`. See [Models and the GPU](#models-and-the-gpu) |
 | `tts.providers` | `["phonon-server", "phonon", "kokoro"]` | Tried in order: the first that runs on this machine speaks, and the next takes over if it fails. `phonon-server` runs Gradium's streaming server in Docker for you (container `bspeak-phonon`, left running between hosts; `docker rm -f bspeak-phonon` removes it); `phonon` is their CLI; Kokoro runs anywhere. `openai` with `tts.openAi.endpoint` adds any `/v1/audio/speech` server (Gradium's streaming `ptts-openai-server`, a LiteLLM gateway) |
 | `tts.phonon.voices`, `tts.kokoro.voices` | six built-in voices each | Phonon names come from Gradium's catalog; voices map across providers by position |
 | `audio.inputDevice`, `audio.outputDevice` | `default` | A name fragment or index from `bspeak device list` |
 | `audio.endOfTurnSilenceMs` | `750` | How long a pause ends your turn and sends your words to the agents (they start thinking; they may not speak yet). A turn you have clearly finished may end a little sooner: `turn.earlyEnd` |
-| `audio.transcribeAfterSilenceMs` | `200` | Speech to text starts after this much quiet, while the pause that may end your turn is still running, so your words are usually ready the moment the turn ends. If you carry on, that run is thrown away. It does not change when a turn ends. Higher throws fewer runs away (less GPU or CPU work in your pauses) and may deliver later; `0` waits for the turn to end. Local Whisper only: a remote endpoint is only ever sent finished turns |
+| `audio.transcribeAfterSilenceMs` | `200` | Speech to text starts after this much quiet, while the pause that may end your turn is still running, so your words are usually ready the moment the turn ends. On a CPU too slow to finish within the pause it waits for the turn to end, as a run thrown away would hold up the next one. If you carry on, that run is thrown away. It does not change when a turn ends. Higher throws fewer runs away (less GPU or CPU work in your pauses) and may deliver later; `0` waits for the turn to end. Local Whisper only: a remote endpoint is only ever sent finished turns |
 | `audio.bargeInDuckDb` | `-12` | When you seem to start talking over an agent, its voice drops by this much at once, and stops only once the sound has lasted long enough to be speech (about 0.3 s). A cough or a click is dropped as noise and the agent carries on at full level. `null` stops the agent at the first sound, cough or not |
 | `turn.smartTurn` | `true` | Decide when an agent may start talking (the floor) with Pipecat's Smart Turn model (8.7 MB, downloaded on first use), which hears whether you sound finished. `false`, or a missing or failing model, opens the floor `turn.floorFallbackGapMs` after you stop. `bspeak host get` shows which rule is in force under `audio.floor` |
 | `turn.floorMinSilenceMs` | `1200` | The floor never opens before this much silence. Lower answers sooner and talks over more thinking pauses |
@@ -34,6 +36,42 @@
 | `host.network` | `false` | `true` shares every host the CLI starts on the local network, with no authentication. Without it, a room is local until you share it: `bspeak host post --network`, or `bspeak host patch --network on` while it runs ([remote-agents.md](remote-agents.md)) |
 | `port` | `0` | The TCP port a shared room listens on (`0` means 47474). A host started local listens on it for this machine's own commands instead (`0` picks a free port), so sharing that host later needs another port: `bspeak host patch --network on --port <n>`. `--port` on `host post` or `host patch` overrides it |
 | `room.name` | the machine name | What agents on other machines join the room by |
+
+## Models and the GPU
+
+`bspeak model get` shows the speech to text models, where they run and the voice engines, with what is in use and what needs a download. `bspeak model patch` changes them:
+
+```sh
+bspeak model patch                                  # at a terminal: asks, and Enter keeps what is set
+bspeak model patch --stt base.en --backend cpu      # or say it
+bspeak model patch --tts kokoro,phonon              # the voice engines to try, in order
+```
+
+It changes only those settings in `config.json` and keeps your comments. A running host keeps its old settings until it restarts. `bspeak setup` asks the same questions at a terminal (`--yes` skips them).
+
+**The GPU backend.** On Windows and Linux (x64), Whisper uses a GPU from any maker through Vulkan. That needs an extra 35 MB download, which `bspeak setup`, `bspeak model pull` and the host's first start fetch when Vulkan offers a GPU. It is the official [Whisper.net.Runtime.Vulkan](https://www.nuget.org/packages/Whisper.net.Runtime.Vulkan) package from nuget.org, checked against a checksum built into b-speak, and kept in `~/.bspeak/models/whisper-vulkan-<version>`. On Apple silicon Whisper uses Metal, with nothing to download.
+
+| `stt.backend` | |
+|---|---|
+| `auto` | The GPU when there is one. Downloads the GPU backend only when Vulkan offers a GPU |
+| `vulkan` | The same, and downloads the GPU backend even when no GPU was found |
+| `cpu` | Never the GPU, and no warning about it |
+
+Whatever is set, b-speak falls back to the CPU rather than not start. On a desktop CPU a 4 second sentence takes `small.en` about 3.7 seconds, against a quarter of a second on its GPU; `base.en` takes about 1 second on the CPU.
+
+**When it is on the CPU and you did not choose that**, `bspeak setup`, `selftest`, `host get`, `model list` and the room view say why and what to run, and your agent tells you once. In JSON it is `audio.sttBackend` in `bspeak host get`, with the reason in `why`:
+
+| `why` | |
+|---|---|
+| `chosen` | `stt.backend` is `cpu` |
+| `not-supported` | There is no GPU build for this platform |
+| `no-device` | Vulkan found no GPU, or only a software one (such as llvmpipe), which runs on the CPU |
+| `not-downloaded`, `download-failed`, `downloading` | The backend is not here. A host waits up to 30 seconds for it when it starts, then goes on with the CPU |
+| `restart-needed` | It arrived after this host started |
+| `damaged` | A file does not match its checksum. `bspeak model pull` replaces it |
+| `load-failed` | It is here but did not load, or the GPU would not take the model, for example with no memory left |
+
+The GPU named is the first one Whisper's own device list offers, which is the one it uses. b-speak does not measure whether that GPU is faster than your CPU: `bspeak selftest` shows how long a sentence takes.
 
 ## Updates
 

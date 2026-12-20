@@ -228,7 +228,7 @@ public sealed class SetupCommand
     // ---- the demo: the same flow, against fake models and a fake self-test, touching nothing ----
 
     /// <summary>
-    /// <c>bspeak setup --demo</c>: a scripted setup of about ten seconds. Two models are here, the GPU backend and the rest download, and the
+    /// <c>bspeak setup --demo</c>: a scripted setup of about fifteen seconds. The questions answer themselves with Enter. Two models are here, the GPU backend and the rest download, and the
     /// self-test passes. Nothing is downloaded, played or written. <c>--fail</c> fails a download instead.
     /// </summary>
     public static Task<int> DemoAsync(bool fail) => Demo(Term.Out, fail, Progress.Interactive).SetupAsync();
@@ -255,6 +255,30 @@ public sealed class SetupCommand
         WhisperRuntime: "Vulkan", TtsProvider: "phonon-server", TtsSkipped: [], Played: false,
         SttBackend: new SttBackendStatus(SttBackend.Auto, SttBackend.Vulkan, "NVIDIA GeForce RTX 4070", null, null, null));
 
+    /// <summary>The demo's choices, for a machine with a GPU and without Docker.</summary>
+    public static ModelChoices DemoChoices(bool backendHere) => new("whisper", "small.en",
+        [
+            new("tiny.en", "fastest, gets the most words wrong", false, false, "download", 74),
+            new("base.en", "quick even on a CPU, some words wrong", false, false, "download", 141),
+            new("small.en", "good; quick on a GPU, seconds on a CPU", true, true, null, 465),
+            new("medium.en", "better with accents and noise, for a GPU", false, false, "download", 1462),
+            new("large-v3-turbo", "nearly the best, for a GPU", false, true, null, 1549),
+            new("large-v3", "the best and the slowest, for a strong GPU", false, false, "download", 2951),
+        ],
+        SttBackend.Auto, backendHere ? DemoResult.SttBackend : SttBackend.OnCpu(SttBackend.Auto, SttBackend.NotDownloaded), false,
+        [
+            new(SttBackend.Auto, "the GPU when there is one, else the CPU", true, true),
+            new(SttBackend.Vulkan, "as auto, but downloads the backend even with no GPU", false, backendHere, backendHere ? null : "download", 35),
+            new(SttBackend.Cpu, "never the GPU, which leaves it to other programs", false, true),
+        ],
+        ["phonon-server", "phonon", "kokoro"],
+        [
+            new("phonon-server", "Phonon in Docker, starts speaking soonest", true, false, "Docker"),
+            new("phonon", "Phonon without Docker, a little slower to start", true, backendHere, backendHere ? null : "download"),
+            new("kokoro", "runs on any machine, slowest to start speaking", true, backendHere, backendHere ? null : "download"),
+            new("openai", "an OpenAI-compatible speech server of yours", false, false, "tts.openAi.endpoint"),
+        ]);
+
     public static SetupCommand Demo(Caps caps, bool fail, bool paced, TextWriter? output = null)
     {
         async Task Wait(double seconds) { if (paced) await Task.Delay(TimeSpan.FromSeconds(seconds)); }
@@ -263,6 +287,16 @@ public sealed class SetupCommand
         {
             Caps = caps,
             Output = output,
+            Choose = () =>
+            {
+                new Picker(caps, output, () =>
+                {
+                    if (paced) Thread.Sleep(1500);
+                    (output ?? Console.Out).WriteLine(); // the Enter a person would press
+                    return "";
+                }).Ask(DemoChoices(backendHere: false));
+                return Task.FromResult<IReadOnlyList<SettingChange>>([]);
+            },
             Models = () => [.. DemoModels.Select(m => new ModelFile(m.Name, $"models/{m.Files[^1]}", "demo", here.Contains(m.Name), here.Contains(m.Name) ? m.Bytes : 0))],
             Download = async logger =>
             {

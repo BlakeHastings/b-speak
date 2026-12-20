@@ -24,7 +24,7 @@
 <text x="30.8" y="225.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Voice</text>
 <text x="106.4" y="225.5" textLength="294" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Miles, on Phonon (its local server)</text>
 <text x="30.8" y="243.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Hearing</text>
-<text x="106.4" y="243.5" textLength="226.8" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Whisper on the GPU (Vulkan)</text>
+<text x="106.4" y="243.5" textLength="436.8" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Whisper on the GPU (NVIDIA GeForce RTX 4070, Vulkan)</text>
 <text x="30.8" y="261.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Speed</text>
 <text x="106.4" y="261.5" textLength="487.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">first sound after 290 ms, a sentence transcribed in 410 ms</text>
 <text x="14" y="297.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>

@@ -1,29 +1,37 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="700" height="262" viewBox="0 0 700 262">
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="280" viewBox="0 0 700 280">
 <rect width="100%" height="100%" rx="8" fill="#15191d"/>
 <g font-family="Cascadia Mono, Consolas, Menlo, monospace" font-size="14" xml:space="preserve">
 <text x="14" y="27.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">Setting up b-speak</text>
 <text x="14" y="45.5" textLength="613.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Downloads the speech models once, then checks b-speak can speak and hear.</text>
 <text x="14" y="81.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
 <text x="30.8" y="81.5" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Voice activity</text>
-<text x="358.4" y="81.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">2 MB  already here</text>
+<text x="358.4" y="81.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">2 MB</text>
+<text x="408.8" y="81.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">already here</text>
 <text x="14" y="99.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
 <text x="30.8" y="99.5" textLength="268.8" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Speech to text: Whisper small.en</text>
-<text x="341.6" y="99.5" textLength="168" lengthAdjust="spacingAndGlyphs" fill="#7a828c">465 MB  already here</text>
+<text x="341.6" y="99.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">465 MB</text>
+<text x="408.8" y="99.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">already here</text>
 <text x="14" y="117.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
-<text x="30.8" y="117.5" textLength="210" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Voice: Phonon 31M English</text>
-<text x="350" y="117.5" textLength="210" lengthAdjust="spacingAndGlyphs" fill="#7a828c">52 MB  downloaded in 3.8s</text>
+<text x="30.8" y="117.5" textLength="277.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">GPU backend: Whisper Vulkan 1.9.1</text>
+<text x="350" y="117.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">57 MB</text>
+<text x="408.8" y="117.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">downloaded in 2.6s</text>
 <text x="14" y="135.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
-<text x="30.8" y="135.5" textLength="268.8" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Voice runner: Gradium ptts 0.7.1</text>
-<text x="350" y="135.5" textLength="210" lengthAdjust="spacingAndGlyphs" fill="#7a828c">41 MB  downloaded in 2.9s</text>
-<text x="14" y="153.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#ca564d">✗</text>
-<text x="30.8" y="153.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Voice: Kokoro fp32</text>
-<text x="408.8" y="153.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">did not download</text>
-<text x="14" y="189.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#ca564d">✗</text>
-<text x="30.8" y="189.5" textLength="546" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">Voice: Kokoro fp32 did not download, so b-speak is not ready yet.</text>
-<text x="30.8" y="207.5" textLength="621.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Response status code does not indicate success: 503 (Service Unavailable).</text>
-<text x="30.8" y="225.5" textLength="277.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">The models already here stay. Run</text>
-<text x="316.4" y="225.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">bspeak setup</text>
-<text x="425.6" y="225.5" textLength="201.6" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">again to fetch the rest.</text>
-<text x="30.8" y="243.5" textLength="646.8" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">If it keeps failing, check that github.com and huggingface.co can be reached.</text>
+<text x="30.8" y="135.5" textLength="210" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Voice: Phonon 31M English</text>
+<text x="350" y="135.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">52 MB</text>
+<text x="408.8" y="135.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">downloaded in 3.8s</text>
+<text x="14" y="153.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
+<text x="30.8" y="153.5" textLength="268.8" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Voice runner: Gradium ptts 0.7.1</text>
+<text x="350" y="153.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">41 MB</text>
+<text x="408.8" y="153.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">downloaded in 2.9s</text>
+<text x="14" y="171.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#ca564d">✗</text>
+<text x="30.8" y="171.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">Voice: Kokoro fp32</text>
+<text x="408.8" y="171.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">did not download</text>
+<text x="14" y="207.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#ca564d">✗</text>
+<text x="30.8" y="207.5" textLength="546" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1" font-weight="700">Voice: Kokoro fp32 did not download, so b-speak is not ready yet.</text>
+<text x="30.8" y="225.5" textLength="621.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">Response status code does not indicate success: 503 (Service Unavailable).</text>
+<text x="30.8" y="243.5" textLength="277.2" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">The models already here stay. Run</text>
+<text x="316.4" y="243.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#059488" font-weight="700">bspeak setup</text>
+<text x="425.6" y="243.5" textLength="201.6" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">again to fetch the rest.</text>
+<text x="30.8" y="261.5" textLength="646.8" lengthAdjust="spacingAndGlyphs" fill="#d5dbe1">If it keeps failing, check that github.com and huggingface.co can be reached.</text>
 </g>
 </svg>
