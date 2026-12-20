@@ -13,7 +13,7 @@
 <text x="408.8" y="99.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#7a828c">already here</text>
 <text x="14" y="117.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
 <text x="30.8" y="117.5" textLength="277.2" lengthAdjust="spacingAndGlyphs" fill="#1f2328">GPU backend: Whisper Vulkan 1.9.1</text>
-<text x="350" y="117.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">57 MB</text>
+<text x="350" y="117.5" textLength="42" lengthAdjust="spacingAndGlyphs" fill="#7a828c">35 MB</text>
 <text x="408.8" y="117.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">downloaded in 2.6s</text>
 <text x="14" y="135.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
 <text x="30.8" y="135.5" textLength="210" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Voice: Phonon 31M English</text>
@@ -31,7 +31,7 @@
 <text x="30.8" y="189.5" textLength="235.2" lengthAdjust="spacingAndGlyphs" fill="#1f2328">End of turn: Smart Turn v3.2</text>
 <text x="358.4" y="189.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7a828c">8 MB</text>
 <text x="408.8" y="189.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#7a828c">downloaded in 0.7s</text>
-<text x="30.8" y="207.5" textLength="218.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">7 models, 935 MB, all here</text>
+<text x="30.8" y="207.5" textLength="218.4" lengthAdjust="spacingAndGlyphs" fill="#7a828c">7 models, 913 MB, all here</text>
 <text x="14" y="243.5" textLength="336" lengthAdjust="spacingAndGlyphs" fill="#1f2328" font-weight="700">Checking that b-speak can speak and hear</text>
 <text x="14" y="261.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2e9848">✓</text>
 <text x="30.8" y="261.5" textLength="210" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Loaded the speech engines</text>

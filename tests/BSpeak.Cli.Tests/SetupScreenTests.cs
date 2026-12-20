@@ -150,7 +150,7 @@ public sealed class SetupFlowTests
     {
         var ok = new StringWriter();
         Assert.Equal(ExitCodes.Ok, await SetupCommand.Demo(Plain, fail: false, paced: false, ok).SetupAsync());
-        Assert.Contains("7 models, 935 MB, all here", ok.ToString());
+        Assert.Contains("7 models, 913 MB, all here", ok.ToString());
         var failed = new StringWriter();
         Assert.Equal(ExitCodes.Rule, await SetupCommand.Demo(Plain, fail: true, paced: false, failed).SetupAsync());
         Assert.Contains("Voice: Kokoro fp32 did not download", failed.ToString());

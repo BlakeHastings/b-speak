@@ -238,7 +238,7 @@ public sealed class SetupCommand
     [
         ("voice activity (Silero)", ["Silero VAD"], 2L << 20, true),
         ("speech to text (Whisper small.en)", ["Whisper small.en"], 465L << 20, true),
-        ($"GPU backend (Whisper Vulkan {GpuBackendPackage.Current.Version})", [GpuBackend.What], 57L << 20, false),
+        ($"GPU backend (Whisper Vulkan {GpuBackendPackage.Current.Version})", [GpuBackend.What], 35L << 20, false),
         ("text to speech (Phonon 31M English)", ["Phonon config.json", "Phonon model.q8.gguf"], 52L << 20, false),
         ("text to speech runner (Gradium ptts 0.7.1)", ["Gradium ptts 0.7.1"], 41L << 20, false),
         ("text to speech (Kokoro fp32)", ["Kokoro fp32"], 310L << 20, false),

@@ -94,7 +94,7 @@ List<Line> SelfTestSteps(bool heard) =>
     new(),
 ];
 var setupReady = SetupTop(7);
-setupReady.AddRange([SetupScreen.Total(7, 7, 935L << 20), new Line()]);
+setupReady.AddRange([SetupScreen.Total(7, 7, 913L << 20), new Line()]);
 setupReady.AddRange(SelfTestSteps(heard: true));
 setupReady.AddRange([.. SetupScreen.Result(color, SetupCommand.DemoResult), new Line(), .. SetupScreen.Ready(color)]);
 var setupDownloading = SetupTop(5);
