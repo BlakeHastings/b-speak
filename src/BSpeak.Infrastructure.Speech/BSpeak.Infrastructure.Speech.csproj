@@ -5,11 +5,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="KokoroSharp" Version="0.6.7" />
+    <PackageReference Include="KokoroSharp" Version="0.8.5" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.1" />
-    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.22.0" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
     <!-- The GPU build of this version (Whisper.net.Runtime.Vulkan) is a download, not a package here: GpuBackend.cs
          pins its version and checksums. Change them together; a test fails until they agree. -->
+    <PackageReference Include="NAudio.Core" Version="2.4.0" />
     <PackageReference Include="Whisper.net" Version="1.9.1" />
     <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
   </ItemGroup>
